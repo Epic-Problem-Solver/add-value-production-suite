@@ -1,0 +1,47 @@
+{
+  "name": "add-value-production-suite",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "verify": "tsc --noEmit && eslint . && npm run check:tokens && npm run check:contrast && npm run check:copy && npm run check:licenses && npm run test && npm run test:e2e && npm run test:pdf",
+    "check:tokens": "node scripts/check-tokens.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check:copy": "node scripts/check-copy.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "test": "vitest run --exclude tests/pdf/**",
+    "test:e2e": "playwright test",
+    "test:pdf": "vitest run tests/pdf",
+    "screenshots": "playwright test tests/e2e/screenshots.spec.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vite": "^7.2.6",
+    "vitest": "^4.0.15"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

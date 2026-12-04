@@ -1,0 +1,131 @@
+/* Add Value Production Suite tokens.
+   Copy to src/ui/tokens.css. Components use these custom properties only.
+   PDFs use src/pdf/print-tokens.ts (black on white) and never read this file.
+   Contrast pairs are listed in docs/spec.md section 6. Checked 3 Dec 2026. */
+
+:root {
+  color-scheme: light dark;
+
+  --font-ui: system-ui, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+  --font-script: "Courier Prime", "Courier New", Courier, monospace;
+
+  --font-size-xs: 12px;
+  --font-size-sm: 14px;
+  --font-size-md: 16px;
+  --font-size-lg: 20px;
+  --font-size-xl: 24px;
+  --font-size-2xl: 32px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-control: 4px;
+  --radius-panel: 8px;
+  --shadow-menu: 0 4px 16px color-mix(in srgb, var(--color-text) 18%, transparent);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --nav-collapse: 720px;
+
+  /* Roomy is the safe default (phone, unknown devices, first paint). */
+  --density-row: 44px;
+  --density-row-tight: 40px;
+  --density-strip: 44px;
+  --density-pad-y: 12px;
+  --density-pad-x: 16px;
+  --density-gap: 12px;
+  --density-target: 44px;
+  --density-font-body: var(--font-size-md);
+  --density-font-small: var(--font-size-sm);
+  --density-mode: roomy;
+}
+
+/* Compact: wide window and a fine pointer with hover (mouse or trackpad). */
+@media (min-width: 720px) and (pointer: fine) and (hover: hover) {
+  :root {
+    --density-row: 32px;
+    --density-row-tight: 28px;
+    --density-strip: 32px;
+    --density-pad-y: 6px;
+    --density-pad-x: 12px;
+    --density-gap: 8px;
+    --density-target: 24px;
+    --density-font-body: var(--font-size-sm);
+    --density-font-small: var(--font-size-xs);
+    --density-mode: compact;
+  }
+}
+
+/* Touch laptop: compact typography and list rows, but 44 px hit areas
+   and 44 px stripboard rows, because a touch screen is also present. */
+@media (min-width: 720px) and (pointer: fine) and (hover: hover) and (any-pointer: coarse) {
+  :root {
+    --density-target: 44px;
+    --density-strip: 44px;
+    --density-mode: compact-touch;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0c0c0d;
+  --color-surface: #161618;
+  --color-surface-2: #1f1f22;
+  --color-text: #f2f2f0;
+  --color-text-muted: #a6a6a0;
+  --color-text-disabled: #888882;
+  --color-border: #6b6b70;
+  --color-accent: #ffb454;
+  --color-accent-hover: #ffc473;
+  --color-accent-pressed: #e6a04c;
+  --color-on-accent: #0c0c0d;
+  --color-accent-text: #ffb454;
+  --color-accent-text-hover: #ffc473;
+  --color-danger: #ff6b6b;
+  --color-success: #5fd08a;
+  --color-focus: #ffb454;
+  --color-strip-ink: #111111;
+  --color-strip-edge: #111111;
+  --color-strip-int-day: #ffffff;
+  --color-strip-ext-day: #fff3a6;
+  --color-strip-int-night: #b9d3ff;
+  --color-strip-ext-night: #b8e6c1;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #ffffff;
+  --color-surface: #f5f5f3;
+  --color-surface-2: #ebebe8;
+  --color-text: #141414;
+  --color-text-muted: #55554f;
+  --color-text-disabled: #63635f;
+  --color-border: #7a7a74;
+  --color-accent: #ffb454;
+  --color-accent-hover: #ffc473;
+  --color-accent-pressed: #e6a04c;
+  --color-on-accent: #0c0c0d;
+  --color-accent-text: #8a4b00;
+  --color-accent-text-hover: #6e3b00;
+  --color-danger: #b3261e;
+  --color-success: #1e6b3a;
+  --color-focus: #8a4b00;
+  --color-strip-ink: #111111;
+  --color-strip-edge: #111111;
+  --color-strip-int-day: #ffffff;
+  --color-strip-ext-day: #fff3a6;
+  --color-strip-int-night: #b9d3ff;
+  --color-strip-ext-night: #b8e6c1;
+}
+
+/* Supporters credits roll (spec section 3.4 and 6). Not density-dependent. */
+:root {
+  --credits-speed: 60;          /* px per second */
+  --credits-max-seconds: 180;   /* the roll never runs longer than this */
+  --credits-col-min: 220px;     /* columns = floor(width / this) */
+  --credits-passes: 2;          /* the roll stops itself after this many passes */
+}

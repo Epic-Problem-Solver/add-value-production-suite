@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--density-font-body);
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.4;
+}
+
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.screen {
+  padding: var(--density-pad-y) var(--density-pad-x);
+}
+
+h1 {
+  font-size: var(--font-size-lg);
+  font-weight: 650;
+  margin: 0;
+}
