@@ -105,6 +105,8 @@ export const copy = {
   storageMayClear: 'This browser may clear saved data. Save your project file often.',
   exportHeading: 'Export',
   exportEverything: 'Export everything',
+  fdxUnreadable:
+    "This Final Draft file couldn't be read. Re-save it from Final Draft and try again.",
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FinalDraft DocumentType="Script" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading" Number="1">
+      <Text>INT. BARN - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MAYA lifts the </Text>
+      <Text>lamp</Text>
+      <Text>.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAYA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Found it.</Text>
+    </Paragraph>
+  </Content>
+  <TagData>
+    <TagCategories>
+      <TagCategory Id="c1" Name="Cast" Number="1"/>
+      <TagCategory Id="c2" Name="Props" Number="2"/>
+    </TagCategories>
+    <TagDefinitions>
+      <TagDefinition Id="d1" CatId="c1" Name="Maya" Number="1"/>
+      <TagDefinition Id="d2" CatId="c2" Name="Lamp" Number="2"/>
+      <TagDefinition Id="d3" CatId="c2" Name="Barn door" Number="3"/>
+    </TagDefinitions>
+    <Tags>
+      <Tag Number="1" DefId="d1"/>
+      <Tag Number="2" DefId="d2"/>
+      <Tag Number="3" DefId="d3"/>
+    </Tags>
+  </TagData>
+</FinalDraft>

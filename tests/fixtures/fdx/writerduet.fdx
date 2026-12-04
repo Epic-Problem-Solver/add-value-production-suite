@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- WriterDuet exports Final Draft XML, with General paragraphs and DualDialogue. -->
+<FinalDraft DocumentType="Script" Template="No" Version="3">
+  <TitlePage>
+    <Content>
+      <Paragraph Type="Title">
+        <Text>Writer Night</Text>
+      </Paragraph>
+      <Paragraph Type="Author">
+        <Text>Ada</Text>
+      </Paragraph>
+    </Content>
+  </TitlePage>
+  <Content>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. KITCHEN - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The kettle clicks off.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ADA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(quietly)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It&apos;s late.</Text>
+    </Paragraph>
+    <Paragraph Type="Character" DualDialogue="Yes">
+      <Text>BEN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I know.</Text>
+    </Paragraph>
+    <Paragraph Type="General">
+      <Text>They both look at the door.</Text>
+    </Paragraph>
+  </Content>
+</FinalDraft>

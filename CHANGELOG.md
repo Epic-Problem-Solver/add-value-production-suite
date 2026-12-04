@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.2
+
+- Final Draft import reads the script and its tags. A file that is not valid XML is refused and creates nothing.
+
 ### step 2.1
 
 - Fountain import reads a script into scenes, including speaking characters and dual dialogue.

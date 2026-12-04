@@ -7,6 +7,7 @@ The Go launcher is not built yet. Copied and adapted source is listed here with 
 | File in this repo | Source | Commit | Licence | Copyright |
 |---|---|---|---|---|
 | `src/import/fountain.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/afterwriting-parser.ts` (`parse`, `regex`, `lexer`) and `src/token.ts` | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
+| `src/import/fdx.ts` | [wildwinter/screenplay-tools](https://github.com/wildwinter/screenplay-tools) `javascript/src/fdx/parser.js` (`FDXParser` paragraph types) | `e3659406de7ab293b17125e065ed8b4f9af74203` | MIT | (c) 2024 Ian Thomas |
 
 The VS Code imports, config loader, and HTML preview from that parser are not included. Scene classification, dual dialogue, and the emphasis lexer are.
 
