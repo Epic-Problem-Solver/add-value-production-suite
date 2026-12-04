@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 1.1
+
+- Immutable project document, zod schema, and commands. Undo and redo keep up to 200 previous documents.
+
 ### step 0.3
 
 - Installable PWA. An update shows "Update ready. Reload to update." and does not reload on its own. Reload flushes autosave and stays disabled during an export.

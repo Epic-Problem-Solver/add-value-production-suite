@@ -2,7 +2,7 @@
 
 Add Value Production Suite is AGPL-3.0-or-later. Direct dependencies are listed below. `npm run check:licenses` scans every installed package and fails the build when a licence is outside the allowlist: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, OFL-1.1, GPL-3.0, AGPL-3.0.
 
-No source files are copied yet. Fonts are not bundled yet. The Go launcher is not built yet. When those land, this file records the source URL, commit, licence, and copyright line.
+No application source files are copied yet. The Go launcher is not built yet. When those land, this file records the source URL, commit, licence, and copyright line.
 
 | Package | Version | Licence |
 |---|---|---|
@@ -24,6 +24,7 @@ No source files are copied yet. Fonts are not bundled yet. The Go launcher is no
 | @types/react-dom | 19.3.0 | MIT |
 | vite-plugin-pwa | 2.0.0 | MIT |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
+| zod | 4.6.7 | MIT |
 
 Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
 
