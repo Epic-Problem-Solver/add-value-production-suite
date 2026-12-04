@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 1.4
+
+- Settings > Export writes the project as JSON. The file has no API key field.
+
 ### step 1.3
 
 - A project file is a zip named .avps. Save writes it. An older file is upgraded in memory, and a newer file is refused.

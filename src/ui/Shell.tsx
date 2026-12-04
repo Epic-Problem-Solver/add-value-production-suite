@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { saveBundleFile } from '../export/save-bundle'
 import { supported } from '../files/save'
 import { writeOpenProject } from '../files/session'
 import type { Project } from '../model'
@@ -9,7 +10,7 @@ import { Home } from './Home'
 import { navItems } from './modules'
 import { useProjectLibrary } from './project-library'
 import { applyTheme, readThemeChoice, subscribeSystemTheme, writeThemeChoice, type ThemeChoice } from './theme'
-import { subscribeExporting } from './update'
+import { setExporting as markExporting, subscribeExporting } from './update'
 
 type ViewId = 'home' | (typeof navItems)[number][0]
 
@@ -176,12 +177,15 @@ export function Shell() {
             />
           ) : null}
           {view === 'settings' ? (
-            <Appearance
-              choice={themeChoice}
-              density={density}
-              onChoice={chooseTheme}
-              persistenceDenied={library.persistenceDenied}
-            />
+            <>
+              <Appearance
+                choice={themeChoice}
+                density={density}
+                onChoice={chooseTheme}
+                persistenceDenied={library.persistenceDenied}
+              />
+              <ExportProject project={openProject} />
+            </>
           ) : null}
         </main>
       </div>
@@ -228,6 +232,34 @@ function Appearance({
       <p className="layout-line" data-testid="layout-line">
         {densitySentence(density)}
       </p>
+    </section>
+  )
+}
+
+function ExportProject({ project }: { project: Project | undefined }) {
+  const busy = useRef(false)
+  const [holding, setHolding] = useState(false)
+  async function onExport() {
+    if (!project || busy.current) return
+    busy.current = true
+    setHolding(true)
+    markExporting(true)
+    try {
+      await saveBundleFile(project)
+    } catch {
+      // The project stays as it is. A failed save leaves the file unwritten.
+    } finally {
+      busy.current = false
+      setHolding(false)
+      markExporting(false)
+    }
+  }
+  return (
+    <section>
+      <h2>{copy.exportHeading}</h2>
+      <button type="button" disabled={!project || holding} onClick={() => void onExport()}>
+        {copy.exportEverything}
+      </button>
     </section>
   )
 }

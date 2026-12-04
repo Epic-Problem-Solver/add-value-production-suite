@@ -103,6 +103,8 @@ export const copy = {
   saving: 'Saving…',
   saved: 'Saved',
   storageMayClear: 'This browser may clear saved data. Save your project file often.',
+  exportHeading: 'Export',
+  exportEverything: 'Export everything',
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:
