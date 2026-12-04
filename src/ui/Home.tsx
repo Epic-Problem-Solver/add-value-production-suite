@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { pickProjectFile } from '../files/save'
 import { moduleKeys, type ModuleKey, type Project } from '../model'
 import type { StoredProject } from '../store/db'
 import { copy, deleteProjectConfirm, fill } from './copy'
@@ -74,6 +75,32 @@ export function Home({
   const archived = records?.filter((row) => row.project.archived) ?? []
   const shown = archivedOpen ? [...active, ...archived] : active
 
+  async function chooseProjectFile() {
+    try {
+      const file = await pickProjectFile()
+      if (!file) return
+      setOpenName(file.name)
+      const result = await library.openArchive(new Uint8Array(await file.arrayBuffer()), file.handle)
+      if (result.kind === 'opened') onOpen(result.id)
+    } catch {
+      // A cancelled picker or a file the browser cannot read leaves the library unchanged.
+    }
+  }
+
+  function onProjectFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setOpenName(file.name)
+    void file
+      .arrayBuffer()
+      .then(async (buffer) => {
+        const result = await library.openArchive(new Uint8Array(buffer))
+        if (result.kind === 'opened') onOpen(result.id)
+      })
+      .catch(() => undefined)
+  }
+
   return (
     <div className="home">
       <div className="home-actions">
@@ -91,7 +118,7 @@ export function Home({
         >
           {copy.openSample}
         </button>
-        <button type="button" onClick={() => openRef.current?.click()}>
+        <button type="button" onClick={() => void chooseProjectFile()}>
           {copy.openProjectFile}
         </button>
         {archived.length > 0 ? (
@@ -120,7 +147,7 @@ export function Home({
         tabIndex={-1}
         aria-hidden="true"
         accept=".avps,application/zip"
-        onChange={(event) => takeFile(event, setOpenName)}
+        onChange={onProjectFile}
       />
       {importName ? <p className="file-name">{importName}</p> : null}
       {openName ? <p className="file-name">{openName}</p> : null}

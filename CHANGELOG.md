@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 1.3
+
+- A project file is a zip named .avps. Save writes it. An older file is upgraded in memory, and a newer file is refused.
+
 ### step 1.2
 
 - Projects stay on this device. Home lists them, and undo brings back a deleted project.

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supported } from '../files/save'
+import { writeOpenProject } from '../files/session'
 import type { Project } from '../model'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
@@ -40,6 +42,7 @@ export function Shell() {
   const [exporting, setExporting] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
+  const savingFile = useRef(false)
   const library = useProjectLibrary(setStatus)
   const openProject = library.records?.find((row) => row.project.id === openId)?.project
   const hidden = new Set<string>(openProject?.hiddenModules ?? [])
@@ -88,6 +91,31 @@ export function Shell() {
     headingRef.current?.focus()
   }, [view])
 
+  const saveFile = useCallback(async () => {
+    if (!openProject || savingFile.current) return
+    savingFile.current = true
+    setStatus(copy.saving)
+    try {
+      const result = await writeOpenProject(openProject)
+      setStatus(result === 'saved' ? copy.projectFileSaved : '')
+    } catch {
+      setStatus('')
+    } finally {
+      savingFile.current = false
+    }
+  }, [openProject])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      if (event.repeat) return
+      void saveFile()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [saveFile])
+
   function chooseTheme(choice: ThemeChoice) {
     setThemeChoice(choice)
     const applied = writeThemeChoice(choice)
@@ -123,8 +151,8 @@ export function Shell() {
           <p className="status" role="status">
             {status}
           </p>
-          <button type="button" className="primary" disabled>
-            {copy.saveProjectFile}
+          <button type="button" className="primary" disabled={!openProject} onClick={() => void saveFile()}>
+            {supported ? copy.saveProjectFile : copy.downloadProjectFile}
           </button>
         </header>
         {view === 'home' ? null : (

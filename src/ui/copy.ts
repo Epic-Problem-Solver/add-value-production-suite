@@ -103,6 +103,10 @@ export const copy = {
   saving: 'Saving…',
   saved: 'Saved',
   storageMayClear: 'This browser may clear saved data. Save your project file often.',
+  newerFile:
+    'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
+  upgradedFile:
+    "This project was upgraded from an older format. Saving will update the file. Older versions of the app can't open it after that.",
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {

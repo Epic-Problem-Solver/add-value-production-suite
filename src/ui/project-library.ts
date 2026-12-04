@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openArchiveBytes } from '../files/open'
 import { apply, createProject, type Command, type Project } from '../model'
 import { harvestMoon, SAMPLE_PROJECT_ID } from '../sample/harvest-moon'
 import {
+  backupLegacyProject,
   listStoredProjects,
   persistDeviceStorage,
   replaceProjects,
+  saveMedia,
+  saveOriginal,
+  saveProjectHandle,
   saveStoredProject,
   type StoredProject,
 } from '../store/db'
 import { bindProjectWriter, flushScheduledProject } from '../store/schedule'
 import { registerAutosaveFlush } from './update'
 import { copy } from './copy'
+
+type OpenArchiveOutcome = { kind: 'opened'; id: string } | { kind: 'newer' } | { kind: 'rejected' }
 
 const HISTORY_LIMIT = 200
 
@@ -30,7 +37,7 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
   const queue = useRef(Promise.resolve())
   const waiters = useRef<Array<() => void>>([])
 
-  const run = useCallback((task: () => Promise<void>) => {
+  const run = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
     const next = queue.current.then(task, task)
     queue.current = next.then(
       () => undefined,
@@ -272,6 +279,70 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     return recordsRef.current?.find((row) => row.project.id === id)?.project
   }, [])
 
+  const openArchive = useCallback(
+    (bytes: Uint8Array, handle?: FileSystemFileHandle): Promise<OpenArchiveOutcome> => {
+      return run(async () => {
+        await whenLoaded()
+        const loaded = recordsRef.current
+        if (!readable.current || !loaded) {
+          if (!readable.current) refuse()
+          return { kind: 'rejected' as const }
+        }
+        const opened = openArchiveBytes(bytes)
+        if (opened.kind === 'newer') {
+          setStatus(copy.newerFile)
+          return { kind: 'newer' as const }
+        }
+        if (opened.kind === 'rejected') return { kind: 'rejected' as const }
+        const rev = revision.current
+        try {
+          if (opened.migrated && opened.legacy !== undefined) {
+            await backupLegacyProject(opened.project.id, opened.legacy, opened.project)
+          }
+          for (const item of opened.media) {
+            await saveMedia(item.hash, {
+              mime: item.mime,
+              name: item.name,
+              data: bytesToArrayBuffer(item.bytes),
+            })
+          }
+          for (const item of opened.originals) {
+            await saveOriginal(opened.project.id, item.name, bytesToArrayBuffer(item.bytes))
+          }
+          const base = recordsRef.current ?? loaded
+          const next = [
+            ...base.map((row) => row.project).filter((project) => project.id !== opened.project.id),
+            opened.project,
+          ]
+          setStatus(copy.saving)
+          const saved = await replaceProjects(next)
+          past.current = [...past.current, base].slice(-HISTORY_LIMIT)
+          future.current = []
+          if (handle) {
+            try {
+              await saveProjectHandle(opened.project.id, handle)
+            } catch {
+              // The project is on this device. The next save can ask for a file again.
+            }
+          }
+          if (revision.current === rev) {
+            recordsRef.current = saved
+            setRecords(saved)
+            setError(false)
+            setStatus(opened.migrated ? copy.upgradedFile : copy.saved)
+          }
+          const granted = await persistDeviceStorage()
+          if (revision.current === rev) setPersistenceDenied(granted === false)
+          return { kind: 'opened' as const, id: opened.project.id }
+        } catch {
+          if (revision.current === rev) refuse()
+          return { kind: 'rejected' as const }
+        }
+      })
+    },
+    [refuse, run, setStatus, whenLoaded],
+  )
+
   return {
     records,
     error,
@@ -284,5 +355,12 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     remove,
     undo,
     redo,
+    openArchive,
   }
+}
+
+function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(copy).set(bytes)
+  return copy
 }

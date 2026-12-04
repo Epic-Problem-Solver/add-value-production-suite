@@ -11,7 +11,8 @@ export interface StoredBackup {
   id: string
   projectId: string
   savedAt: string
-  project: Project
+  project?: Project
+  legacy?: unknown
 }
 
 export interface StoredMedia {
@@ -25,21 +26,27 @@ interface AvpsDb extends DBSchema {
   contacts: { key: string; value: Contact }
   media: { key: string; value: StoredMedia }
   backups: { key: string; value: StoredBackup; indexes: { 'by-project': string } }
+  handles: { key: string; value: FileSystemFileHandle }
 }
 
 const DATABASE = 'avps'
+const DATABASE_VERSION = 2
+const ORIGINAL_PREFIX = 'original:'
 
 let opening: Promise<IDBPDatabase<AvpsDb>> | null = null
 
 function open(): Promise<IDBPDatabase<AvpsDb>> {
   if (!opening) {
-    opening = openDB<AvpsDb>(DATABASE, 1, {
-      upgrade(database) {
-        database.createObjectStore('projects', { keyPath: 'project.id' })
-        database.createObjectStore('contacts', { keyPath: 'id' })
-        database.createObjectStore('media')
-        const backups = database.createObjectStore('backups', { keyPath: 'id' })
-        backups.createIndex('by-project', 'projectId')
+    opening = openDB<AvpsDb>(DATABASE, DATABASE_VERSION, {
+      upgrade(database, oldVersion) {
+        if (oldVersion < 1) {
+          database.createObjectStore('projects', { keyPath: 'project.id' })
+          database.createObjectStore('contacts', { keyPath: 'id' })
+          database.createObjectStore('media')
+          const backups = database.createObjectStore('backups', { keyPath: 'id' })
+          backups.createIndex('by-project', 'projectId')
+        }
+        if (oldVersion < 2) database.createObjectStore('handles')
       },
     })
   }
@@ -81,11 +88,61 @@ export async function saveStoredProject(project: Project): Promise<void> {
 
 export async function deleteStoredProject(id: string): Promise<void> {
   const database = await open()
-  const tx = database.transaction(['projects', 'backups'], 'readwrite')
+  const tx = database.transaction(['projects', 'backups', 'handles', 'media'], 'readwrite')
   const backups = await tx.objectStore('backups').index('by-project').getAll(id)
   for (const backup of backups) await tx.objectStore('backups').delete(backup.id)
   await tx.objectStore('projects').delete(id)
+  await tx.objectStore('handles').delete(id)
+  const media = tx.objectStore('media')
+  const prefix = `${ORIGINAL_PREFIX}${id}:`
+  for (const key of await media.getAllKeys()) {
+    if (typeof key === 'string' && key.startsWith(prefix)) await media.delete(key)
+  }
   await tx.done
+}
+
+export async function backupLegacyProject(projectId: string, legacy: unknown, project: Project): Promise<void> {
+  const database = await open()
+  const tx = database.transaction('backups', 'readwrite')
+  const backups = tx.objectStore('backups')
+  const backup: StoredBackup = {
+    id: newId(),
+    projectId,
+    savedAt: new Date().toISOString(),
+    legacy,
+    project,
+  }
+  await backups.add(backup)
+  const all = await backups.index('by-project').getAll(projectId)
+  for (const expired of expiredBackupIds(all)) await backups.delete(expired)
+  await tx.done
+}
+
+export async function getProjectHandle(projectId: string): Promise<FileSystemFileHandle | null> {
+  const database = await open()
+  return (await database.get('handles', projectId)) ?? null
+}
+
+export async function saveProjectHandle(projectId: string, handle: FileSystemFileHandle): Promise<void> {
+  const database = await open()
+  await database.put('handles', handle, projectId)
+}
+
+export async function saveOriginal(projectId: string, name: string, data: ArrayBuffer): Promise<void> {
+  const database = await open()
+  await database.put('media', { mime: 'application/pdf', name, data }, `${ORIGINAL_PREFIX}${projectId}:${name}`)
+}
+
+export async function listOriginals(projectId: string): Promise<{ name: string; data: ArrayBuffer }[]> {
+  const database = await open()
+  const prefix = `${ORIGINAL_PREFIX}${projectId}:`
+  const found: { name: string; data: ArrayBuffer }[] = []
+  for (const key of await database.getAllKeys('media')) {
+    if (typeof key !== 'string' || !key.startsWith(prefix)) continue
+    const row = await database.get('media', key)
+    if (row) found.push({ name: key.slice(prefix.length), data: row.data })
+  }
+  return found
 }
 
 export async function replaceProjects(next: Project[]): Promise<StoredProject[]> {

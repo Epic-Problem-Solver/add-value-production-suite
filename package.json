@@ -22,6 +22,8 @@
     "screenshots": "playwright test tests/e2e/screenshots.spec.ts"
   },
   "dependencies": {
+    "browser-fs-access": "^0.39.0",
+    "fflate": "^0.8.3",
     "idb": "^8.0.4",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.2.0",
