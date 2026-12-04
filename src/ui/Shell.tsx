@@ -1,38 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Project } from '../model'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
+import { Home } from './Home'
+import { navItems } from './modules'
+import { useProjectLibrary } from './project-library'
 import { applyTheme, readThemeChoice, subscribeSystemTheme, writeThemeChoice, type ThemeChoice } from './theme'
 import { subscribeExporting } from './update'
 
-const sections = [
-  ['script', 'Script'],
-  ['breakdown', 'Breakdown'],
-  ['elements', 'Elements'],
-  ['stripboard', 'Stripboard'],
-  ['reports', 'Reports'],
-  ['call-sheets', 'Call sheets'],
-  ['sides', 'Sides'],
-  ['contacts', 'Contacts'],
-  ['locations', 'Locations'],
-  ['settings', 'Settings'],
-] as const
+type ViewId = 'home' | (typeof navItems)[number][0]
 
-type SectionId = (typeof sections)[number][0]
-
-function sectionFromHash(hash: string): SectionId {
+function viewFromHash(hash: string): ViewId {
   const id = hash.replace(/^#\/?/, '')
-  const match = sections.find(([key]) => key === id)
-  return match ? match[0] : 'script'
+  if (id === '' || id === 'home') return 'home'
+  const match = navItems.find(([key]) => key === id)
+  return match ? match[0] : 'home'
 }
 
-function sectionLabel(id: SectionId): string {
-  const match = sections.find(([key]) => key === id)
-  return match ? match[1] : 'Script'
+function viewLabel(id: ViewId): string {
+  if (id === 'home') return copy.homeHeading
+  const match = navItems.find(([key]) => key === id)
+  return match ? match[1] : copy.homeHeading
+}
+
+function firstSection(project: Project | undefined): (typeof navItems)[number][0] {
+  const hidden = new Set<string>(project?.hiddenModules ?? [])
+  const match = navItems.find(([id]) => id === 'settings' || !hidden.has(id))
+  return match ? match[0] : 'settings'
 }
 
 export function Shell() {
-  const [section, setSection] = useState<SectionId>(() => sectionFromHash(window.location.hash))
+  const [view, setView] = useState<ViewId>(() => viewFromHash(window.location.hash))
+  const [openId, setOpenId] = useState<string | null>(null)
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readThemeChoice())
   const [density, setDensity] = useState<DensityMode>('roomy')
   const [status, setStatus] = useState('')
@@ -40,6 +40,10 @@ export function Shell() {
   const [exporting, setExporting] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
+  const library = useProjectLibrary(setStatus)
+  const openProject = library.records?.find((row) => row.project.id === openId)?.project
+  const hidden = new Set<string>(openProject?.hiddenModules ?? [])
+  const visibleNav = navItems.filter(([id]) => id === 'settings' || !hidden.has(id))
 
   useEffect(() => {
     applyTheme(themeChoice)
@@ -63,7 +67,7 @@ export function Shell() {
   }, [])
 
   useEffect(() => {
-    const onHash = () => setSection(sectionFromHash(window.location.hash))
+    const onHash = () => setView(viewFromHash(window.location.hash))
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -82,12 +86,21 @@ export function Shell() {
 
   useEffect(() => {
     headingRef.current?.focus()
-  }, [section])
+  }, [view])
 
   function chooseTheme(choice: ThemeChoice) {
     setThemeChoice(choice)
     const applied = writeThemeChoice(choice)
     setStatus(applied === 'light' ? copy.themeLight : copy.themeDark)
+  }
+
+  function open(id: string) {
+    const project = library.projectById(id)
+    setOpenId(id)
+    const next = firstSection(project)
+    const hash = `#/${next}`
+    if (window.location.hash === hash) setView(next)
+    else window.location.hash = hash
   }
 
   return (
@@ -100,32 +113,49 @@ export function Shell() {
           </button>
         </div>
       ) : null}
-      <div className="shell">
-      <header className="topbar">
-        <p className="brand">{copy.appName}</p>
-        <div className="spacer" />
-        <p className="status" role="status">
-          {status}
-        </p>
-        <button type="button" className="primary" disabled>
-          {copy.saveProjectFile}
-        </button>
-      </header>
-      <nav className="nav" aria-label={copy.appName}>
-        {sections.map(([id, label]) => (
-          <a key={id} href={`#/${id}`} aria-current={section === id ? 'page' : undefined}>
-            {label}
+      <div className={view === 'home' ? 'shell home-shell' : 'shell'}>
+        <header className="topbar">
+          <a className="brand" href="#/home">
+            {copy.appName}
           </a>
-        ))}
-      </nav>
-      <main className="screen">
-        <h1 ref={headingRef} tabIndex={-1}>
-          {sectionLabel(section)}
-        </h1>
-        {section === 'settings' ? (
-          <Appearance choice={themeChoice} density={density} onChoice={chooseTheme} />
-        ) : null}
-      </main>
+          {view !== 'home' && openProject ? <p className="project-title">{openProject.title}</p> : null}
+          <div className="spacer" />
+          <p className="status" role="status">
+            {status}
+          </p>
+          <button type="button" className="primary" disabled>
+            {copy.saveProjectFile}
+          </button>
+        </header>
+        {view === 'home' ? null : (
+          <nav className="nav" aria-label={copy.appName}>
+            {visibleNav.map(([id, label]) => (
+              <a key={id} href={`#/${id}`} aria-current={view === id ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
+        <main className="screen">
+          <h1 ref={headingRef} tabIndex={-1}>
+            {viewLabel(view)}
+          </h1>
+          {view === 'home' ? (
+            <Home
+              library={library}
+              onOpen={open}
+              focusHeading={() => headingRef.current?.focus()}
+            />
+          ) : null}
+          {view === 'settings' ? (
+            <Appearance
+              choice={themeChoice}
+              density={density}
+              onChoice={chooseTheme}
+              persistenceDenied={library.persistenceDenied}
+            />
+          ) : null}
+        </main>
       </div>
     </div>
   )
@@ -135,10 +165,12 @@ function Appearance({
   choice,
   density,
   onChoice,
+  persistenceDenied,
 }: {
   choice: ThemeChoice
   density: DensityMode
   onChoice: (choice: ThemeChoice) => void
+  persistenceDenied: boolean
 }) {
   const options: { value: ThemeChoice; label: string }[] = [
     { value: 'system', label: copy.themeSystem },
@@ -164,6 +196,7 @@ function Appearance({
         ))}
       </fieldset>
       <p className="help">{copy.themeHelp}</p>
+      {persistenceDenied ? <p className="help">{copy.storageMayClear}</p> : null}
       <p className="layout-line" data-testid="layout-line">
         {densitySentence(density)}
       </p>

@@ -44,7 +44,7 @@ test('installed app loads offline and a new build waits for Reload', async ({ br
     await expect(page.locator('html')).toHaveAttribute('data-build-id', 'one')
     await context.setOffline(true)
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-build-id', 'one')
     await context.setOffline(false)
     await build('two')

@@ -34,7 +34,7 @@ async function tokenHeight(page: Page, token: string) {
 
 test('keyboard reaches every nav item', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/')
+  await page.goto('/#/script')
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   const seen: string[] = []
   for (let i = 0; i < nav.length + 3; i += 1) {

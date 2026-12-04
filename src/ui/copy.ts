@@ -86,6 +86,23 @@ export const copy = {
   updateOffline: "You're offline. Try again when you're online.",
   updateFailed: "Couldn't check for updates. Try again, or open the releases page.",
   support: 'Support: GitHub Discussions, or email {address}. We reply within 3 business days.',
+  homeHeading: 'Home',
+  homeEmpty: 'No projects yet. Import a script or open the sample project.',
+  newProject: 'New project',
+  openSample: 'Open sample project',
+  openProjectFile: 'Open project file',
+  showArchived: 'Show archived ({n})',
+  projectsUnreadable:
+    "Couldn't read saved projects on this device. Open your project file instead.",
+  renameProject: 'Rename project',
+  archiveProject: 'Archive project',
+  restoreProject: 'Restore project',
+  hideUnused: 'Hide unused features',
+  group: 'Group',
+  projectTitle: 'Project title',
+  saving: 'Saving…',
+  saved: 'Saved',
+  storageMayClear: 'This browser may clear saved data. Save your project file often.',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {

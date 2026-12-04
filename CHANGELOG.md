@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 1.2
+
+- Projects stay on this device. Home lists them, and undo brings back a deleted project.
+
 ### step 1.1
 
 - Immutable project document, zod schema, and commands. Undo and redo keep up to 200 previous documents.

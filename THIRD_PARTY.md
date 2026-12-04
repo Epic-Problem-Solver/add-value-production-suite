@@ -25,6 +25,7 @@ No application source files are copied yet. The Go launcher is not built yet. Wh
 | vite-plugin-pwa | 2.0.0 | MIT |
 | pdfjs-dist | 6.5.438 | Apache-2.0 |
 | zod | 4.6.7 | MIT |
+| idb | 8.0.4 | ISC |
 
 Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
 
