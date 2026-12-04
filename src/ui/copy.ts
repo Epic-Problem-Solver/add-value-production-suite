@@ -107,6 +107,8 @@ export const copy = {
   exportEverything: 'Export everything',
   fdxUnreadable:
     "This Final Draft file couldn't be read. Re-save it from Final Draft and try again.",
+  pdfNoText:
+    'This PDF has no text to read. Export the script from your writing app as PDF, FDX or Fountain.',
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.3
+
+- Text import finds scene headings, then reads them as Fountain. A text-layer PDF keeps its page numbers and the original file. A PDF with no text is refused. Scene eighths stay unset until pagination. The PDF page count is the import report page count until then.
+
 ### step 2.2
 
 - Final Draft import reads the script and its tags. A file that is not valid XML is refused and creates nothing.
