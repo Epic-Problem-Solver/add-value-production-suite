@@ -2,7 +2,13 @@
 
 Add Value Production Suite is AGPL-3.0-or-later. Direct dependencies are listed below. `npm run check:licenses` scans every installed package and fails the build when a licence is outside the allowlist: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, OFL-1.1, GPL-3.0, AGPL-3.0.
 
-No application source files are copied yet. The Go launcher is not built yet. When those land, this file records the source URL, commit, licence, and copyright line.
+The Go launcher is not built yet. Copied and adapted source is listed here with its URL, commit, licence, and copyright line.
+
+| File in this repo | Source | Commit | Licence | Copyright |
+|---|---|---|---|---|
+| `src/import/fountain.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/afterwriting-parser.ts` (`parse`, `regex`, `lexer`) and `src/token.ts` | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
+
+The VS Code imports, config loader, and HTML preview from that parser are not included. Scene classification, dual dialogue, and the emphasis lexer are.
 
 | Package | Version | Licence |
 |---|---|---|

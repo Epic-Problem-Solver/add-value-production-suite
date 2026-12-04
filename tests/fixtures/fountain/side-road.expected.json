@@ -1,0 +1,89 @@
+{
+  "sceneCount": 6,
+  "pageCount": 0,
+  "titlePage": {
+    "title": "Side Road",
+    "author": "Ada"
+  },
+  "characters": ["MAYA", "JON", "BO", "NIA"],
+  "issues": [
+    { "line": 30, "kind": "empty-scene", "text": "INT. EMPTY LOFT - DAY" },
+    { "line": 32, "kind": "unreadable-heading", "text": "INT." },
+    { "line": 36, "kind": "cont-d", "text": "BO (CONT'D)" },
+    { "line": 41, "kind": "odd-cue", "text": "NIA (V.O.)" }
+  ],
+  "scenes": [
+    {
+      "number": "1",
+      "intExt": "INT",
+      "set": "FARMHOUSE",
+      "timeOfDay": "DAY",
+      "heading": "INT. FARMHOUSE - DAY",
+      "lineStart": 4,
+      "lineEnd": 13,
+      "synopsis": "The loft is cold",
+      "characters": ["MAYA"],
+      "dual": []
+    },
+    {
+      "number": "2",
+      "intExt": "EXT",
+      "set": "FIELD",
+      "timeOfDay": "NIGHT",
+      "heading": "EXT. FIELD - NIGHT",
+      "lineStart": 14,
+      "lineEnd": 21,
+      "synopsis": "",
+      "characters": ["JON", "MAYA"],
+      "dual": []
+    },
+    {
+      "number": "3",
+      "intExt": "INT/EXT",
+      "set": "BARN DOOR",
+      "timeOfDay": "DUSK",
+      "heading": "INT/EXT. BARN DOOR - DUSK",
+      "lineStart": 22,
+      "lineEnd": 29,
+      "synopsis": "",
+      "characters": ["MAYA", "JON"],
+      "dual": [["MAYA", "JON"]]
+    },
+    {
+      "number": "4",
+      "intExt": "INT",
+      "set": "EMPTY LOFT",
+      "timeOfDay": "DAY",
+      "heading": "INT. EMPTY LOFT - DAY",
+      "lineStart": 30,
+      "lineEnd": 33,
+      "synopsis": "",
+      "characters": [],
+      "dual": []
+    },
+    {
+      "number": "5",
+      "intExt": "EXT",
+      "set": "ROAD",
+      "timeOfDay": "DAY",
+      "heading": "EXT. ROAD - DAY",
+      "lineStart": 34,
+      "lineEnd": 38,
+      "synopsis": "",
+      "characters": ["BO"],
+      "dual": []
+    },
+    {
+      "number": "6",
+      "intExt": "EXT",
+      "set": "PORCH",
+      "timeOfDay": "DAY",
+      "heading": "EXT. PORCH - DAY",
+      "lineStart": 39,
+      "lineEnd": 42,
+      "synopsis": "",
+      "characters": ["NIA"],
+      "dual": []
+    }
+  ]
+}

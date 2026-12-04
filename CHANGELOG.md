@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.1
+
+- Fountain import reads a script into scenes, including speaking characters and dual dialogue.
+
 ### step 1.4
 
 - Settings > Export writes the project as JSON. The file has no API key field.
