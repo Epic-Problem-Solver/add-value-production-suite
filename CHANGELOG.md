@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 0.3
+
+- Installable PWA. An update shows "Update ready. Reload to update." and does not reload on its own. Reload flushes autosave and stays disabled during an export.
+
 ### step 0.2
 
 - App shell, system theme with Light and Dark pins, and density that follows the window and pointer.

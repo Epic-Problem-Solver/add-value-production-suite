@@ -3,6 +3,22 @@
    PDFs use src/pdf/print-tokens.ts (black on white) and never read this file.
    Contrast pairs are listed in docs/spec.md section 6. Checked 3 Dec 2026. */
 
+@font-face {
+  font-family: "Courier Prime";
+  src: url("/fonts/script-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  src: url("/fonts/script-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
 

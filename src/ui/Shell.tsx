@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { applyTheme, readThemeChoice, subscribeSystemTheme, writeThemeChoice, type ThemeChoice } from './theme'
+import { subscribeExporting } from './update'
 
 const sections = [
   ['script', 'Script'],
@@ -34,6 +36,8 @@ export function Shell() {
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readThemeChoice())
   const [density, setDensity] = useState<DensityMode>('roomy')
   const [status, setStatus] = useState('')
+  const [updateReady, setUpdateReady] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
 
@@ -65,6 +69,18 @@ export function Shell() {
   }, [])
 
   useEffect(() => {
+    document.documentElement.dataset.buildId = __BUILD_ID__
+    return subscribeExporting(setExporting)
+  }, [])
+
+  useEffect(() => {
+    listenForAppUpdate(() => {
+      setUpdateReady(true)
+      setStatus(copy.updateReady)
+    })
+  }, [])
+
+  useEffect(() => {
     headingRef.current?.focus()
   }, [section])
 
@@ -75,7 +91,16 @@ export function Shell() {
   }
 
   return (
-    <div className="shell">
+    <div className="app">
+      {updateReady && !exporting ? (
+        <div className="update-banner">
+          <p>{copy.updateReady}</p>
+          <button type="button" className="primary" onClick={() => void reloadReadyUpdate()}>
+            {copy.reload}
+          </button>
+        </div>
+      ) : null}
+      <div className="shell">
       <header className="topbar">
         <p className="brand">{copy.appName}</p>
         <div className="spacer" />
@@ -101,6 +126,7 @@ export function Shell() {
           <Appearance choice={themeChoice} density={density} onChoice={chooseTheme} />
         ) : null}
       </main>
+      </div>
     </div>
   )
 }

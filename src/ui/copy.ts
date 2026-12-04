@@ -81,6 +81,7 @@ export const copy = {
   getTheSource: 'Get the source',
   whatsNew: "What's new",
   updateReady: 'Update ready. Reload to update.',
+  reload: 'Reload',
   checking: 'Checking for updates…',
   updateOffline: "You're offline. Try again when you're online.",
   updateFailed: "Couldn't check for updates. Try again, or open the releases page.",

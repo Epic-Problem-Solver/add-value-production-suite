@@ -22,6 +22,12 @@ No source files are copied yet. Fonts are not bundled yet. The Go launcher is no
 | @types/node | 24.19.4 | MIT |
 | @types/react | 19.3.3 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
+| vite-plugin-pwa | 2.0.0 | MIT |
+| pdfjs-dist | 6.5.438 | Apache-2.0 |
+
+Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
+
+pdf.js (Apache-2.0) is bundled for later PDF import. Its worker is precached with the rest of the build. Copyright Mozilla and contributors.
 
 `@axe-core/playwright` is MPL-2.0. The spec requires it for the accessibility checks. MPL-2.0 section 3.3 allows the rest of this project to stay under AGPL-3.0, so `check:licenses` allows that one licence in addition to the list in the build prompt. It does not allow other licences.
 
