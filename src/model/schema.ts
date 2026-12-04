@@ -482,7 +482,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     scenes: z.array(sceneSchema).optional(),
   }),
   z.strictObject({ type: z.literal('set-script-locked'), locked: z.boolean() }),
-  z.strictObject({ type: z.literal('add-scene'), scene: sceneSchema }),
+  z.strictObject({ type: z.literal('add-scene'), scene: sceneSchema, afterSceneId: id.optional() }),
   z.strictObject({ type: z.literal('update-scene'), sceneId: id, patch: scenePatchSchema }),
   z.strictObject({ type: z.literal('omit-scene'), sceneId: id, omitted: z.boolean() }),
   z.strictObject({ type: z.literal('add-category'), category: categorySchema }),

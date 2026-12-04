@@ -7,6 +7,7 @@ The Go launcher is not built yet. Copied and adapted source is listed here with 
 | File in this repo | Source | Commit | Licence | Copyright |
 |---|---|---|---|---|
 | `src/import/fountain.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/afterwriting-parser.ts` (`parse`, `regex`, `lexer`) and `src/token.ts` | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
+| `src/numbering/insert.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/scenenumbering.ts` (letter series; displayed as `12A`) | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
 | `src/import/fdx.ts` | [wildwinter/screenplay-tools](https://github.com/wildwinter/screenplay-tools) `javascript/src/fdx/parser.js` (`FDXParser` paragraph types) | `e3659406de7ab293b17125e065ed8b4f9af74203` | MIT | (c) 2024 Ian Thomas |
 | `src/import/pdf.ts` | [nachobust/FilmOrganizer](https://github.com/nachobust/FilmOrganizer) `src/pdf-import.ts` (`parsePDF`, `parasFromLayout`) | `f3e4252ad03a78aeff54aa1dc09f9ffd2d882107` | MIT | (c) 2026 nachobust |
 

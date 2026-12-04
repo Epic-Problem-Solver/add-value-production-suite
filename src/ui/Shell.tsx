@@ -3,11 +3,12 @@ import type { ImportedScript } from '../import/script'
 import { saveBundleFile } from '../export/save-bundle'
 import { supported } from '../files/save'
 import { writeOpenProject } from '../files/session'
-import type { Project } from '../model'
+import { newId, type Project } from '../model'
+import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
-import { Breakdown, ImportScreen } from './ImportScreen'
+import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
 import { Home } from './Home'
 import { navItems } from './modules'
 import { useProjectLibrary } from './project-library'
@@ -201,7 +202,42 @@ export function Shell() {
             />
           ) : null}
           <ImportScreen visible={view === 'script'} registerPick={registerPick} onAccept={acceptImport} />
-          {view === 'breakdown' ? <Breakdown project={openProject} /> : null}
+          {view === 'script' && openProject?.script ? (
+            <ScriptSettings
+              locked={openProject.script.locked}
+              onLock={(locked) => {
+                if (!openProject) return
+                void library.change(openProject.id, { type: 'set-script-locked', locked })
+              }}
+            />
+          ) : null}
+          {view === 'breakdown' ? (
+            <Breakdown
+              project={openProject}
+              onInsert={(sceneId) => {
+                if (!openProject?.script) return
+                const previous = openProject.scenes.find((scene) => scene.id === sceneId)?.number
+                const number = insertNumber(
+                  previous,
+                  openProject.scenes.map((scene) => scene.number),
+                  openProject.script.locked,
+                )
+                void library.change(openProject.id, {
+                  type: 'add-scene',
+                  scene: insertedScene(newId(), number),
+                  afterSceneId: sceneId,
+                })
+              }}
+              onOmit={(sceneId, omitted) => {
+                if (!openProject) return
+                void library.change(openProject.id, { type: 'omit-scene', sceneId, omitted })
+              }}
+              onNumber={(sceneId, number) => {
+                if (!openProject) return
+                void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
+              }}
+            />
+          ) : null}
           {view === 'settings' ? (
             <>
               <Appearance

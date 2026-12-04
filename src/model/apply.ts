@@ -51,11 +51,20 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
       if (!project.script) throw new ApplyError('There is no script to lock.')
       project.script = { ...project.script, locked: command.locked }
       return
-    case 'add-scene':
+    case 'add-scene': {
       assertNewId(project.scenes, command.scene.id, 'scene')
       assertScene(command.scene)
-      project.scenes = [...project.scenes, command.scene]
+      if (!command.afterSceneId) {
+        project.scenes = [...project.scenes, command.scene]
+        return
+      }
+      const index = project.scenes.findIndex((scene) => scene.id === command.afterSceneId)
+      if (index < 0) throw new ApplyError('There is no scene to insert after.')
+      const scenes = project.scenes.slice()
+      scenes.splice(index + 1, 0, command.scene)
+      project.scenes = scenes
       return
+    }
     case 'update-scene': {
       const scene = requireById(project.scenes, command.sceneId, 'scene')
       if (command.patch.locationId) requireById(project.locations, command.patch.locationId, 'location')

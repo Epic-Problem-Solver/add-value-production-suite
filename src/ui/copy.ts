@@ -117,6 +117,15 @@ export const copy = {
   noProblems: 'No problems found.',
   importReportHeading: 'Import check report',
   breakdownEmpty: 'No script yet. Import one, or add scenes by hand.',
+  scriptSettings: 'Script settings',
+  lockScript: 'Lock script',
+  unlockScript: 'Unlock script',
+  scriptLocked: 'Script is locked. Unlock in Script settings to edit text.',
+  sceneNumber: 'Scene number',
+  insertScene: 'Insert scene',
+  omitScene: 'Omit scene',
+  restoreScene: 'Restore scene',
+  omitted: 'OMITTED',
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:

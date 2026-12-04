@@ -223,14 +223,64 @@ function sourceLines(source: string): string[] {
   return lines
 }
 
-export function Breakdown({ project }: { project: Project | undefined }) {
+export function ScriptSettings({ locked, onLock }: { locked: boolean; onLock: (locked: boolean) => void }) {
+  return (
+    <section className="script-settings">
+      <h2>{copy.scriptSettings}</h2>
+      <button type="button" onClick={() => onLock(!locked)}>
+        {locked ? copy.unlockScript : copy.lockScript}
+      </button>
+    </section>
+  )
+}
+
+export function Breakdown({
+  project,
+  onInsert,
+  onOmit,
+  onNumber,
+}: {
+  project: Project | undefined
+  onInsert: (sceneId: string) => void
+  onOmit: (sceneId: string, omitted: boolean) => void
+  onNumber: (sceneId: string, number: string) => void
+}) {
   const scenes = project?.scenes ?? []
   if (!project?.script || scenes.length === 0) return <p>{copy.breakdownEmpty}</p>
+  const locked = project.script.locked
   return (
-    <ol className="scene-list">
-      {scenes.map((scene) => (
-        <li key={scene.id}>{scene.heading}</li>
-      ))}
-    </ol>
+    <>
+      {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
+      <ol className="scene-list">
+        {scenes.map((scene) => (
+          <li key={scene.id}>
+            <div className="scene-row">
+              <span>{scene.omitted ? copy.omitted : scene.heading}</span>
+              <label>
+                {copy.sceneNumber}
+                <input
+                  key={scene.number}
+                  defaultValue={scene.number}
+                  onBlur={(event) => {
+                    const next = event.target.value.trim()
+                    if (!next || next === scene.number) {
+                      event.target.value = scene.number
+                      return
+                    }
+                    onNumber(scene.id, next)
+                  }}
+                />
+              </label>
+              <button type="button" onClick={() => onInsert(scene.id)}>
+                {copy.insertScene}
+              </button>
+              <button type="button" onClick={() => onOmit(scene.id, !scene.omitted)}>
+                {scene.omitted ? copy.restoreScene : copy.omitScene}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
   )
 }

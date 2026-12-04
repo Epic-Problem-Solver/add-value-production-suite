@@ -376,7 +376,7 @@ export type Command =
   | { type: 'set-settings'; settings: Partial<ProjectSettings> }
   | { type: 'set-script'; script: Script | null; scenes?: Scene[] }
   | { type: 'set-script-locked'; locked: boolean }
-  | { type: 'add-scene'; scene: Scene }
+  | { type: 'add-scene'; scene: Scene; afterSceneId?: Id }
   | { type: 'update-scene'; sceneId: Id; patch: ScenePatch }
   | { type: 'omit-scene'; sceneId: Id; omitted: boolean }
   | { type: 'add-category'; category: Category }

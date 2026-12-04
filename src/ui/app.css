@@ -344,6 +344,29 @@ summary {
   padding-left: var(--space-4);
 }
 
+.scene-note {
+  margin: 0 0 var(--space-3);
+}
+
+.scene-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--density-gap);
+  margin-top: var(--space-3);
+}
+
+.scene-row label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.script-settings h2 {
+  margin: 0 0 var(--space-3);
+}
+
 .import-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

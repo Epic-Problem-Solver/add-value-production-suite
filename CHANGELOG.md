@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.5
+
+- Scene numbers stay put when the script is locked. A scene inserted after 12 becomes 12A. An omitted scene stays in the list as OMITTED and can be restored.
+
 ### step 2.4
 
 - The import check report shows the source beside the parsed scenes, lists cues and all-caps action lines, and opens the breakdown.
