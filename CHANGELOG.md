@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.6
+
+- Each scene records its length in eighths from the Letter or A4 page layout. Page count follows that layout.
+
 ### step 2.5
 
 - Scene numbers stay put when the script is locked. A scene inserted after 12 becomes 12A. An omitted scene stays in the list as OMITTED and can be restored.

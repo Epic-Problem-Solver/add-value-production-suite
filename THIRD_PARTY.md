@@ -8,10 +8,14 @@ The Go launcher is not built yet. Copied and adapted source is listed here with 
 |---|---|---|---|---|
 | `src/import/fountain.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/afterwriting-parser.ts` (`parse`, `regex`, `lexer`) and `src/token.ts` | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
 | `src/numbering/insert.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/scenenumbering.ts` (letter series; displayed as `12A`) | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
+| `src/paginate/liner.ts` | [piersdeseilligny/betterfountain](https://github.com/piersdeseilligny/betterfountain) `src/pdf/liner.ts` (`split_text`, page breaks) | `4f109ec1575c6ceb508a82310969f256cb41a0f7` | MIT | (c) 2018 Piers Deseilligny |
+| `src/paginate/profiles.ts` | [ifrost/afterwriting-labs](https://github.com/ifrost/afterwriting-labs) `js/utils/print-profiles.js` (Letter and A4 line widths) | `9ce868c8d047eccfab6d88333af1ed3148569687` | MIT | (c) 2015-2020 Piotr Jamróz |
 | `src/import/fdx.ts` | [wildwinter/screenplay-tools](https://github.com/wildwinter/screenplay-tools) `javascript/src/fdx/parser.js` (`FDXParser` paragraph types) | `e3659406de7ab293b17125e065ed8b4f9af74203` | MIT | (c) 2024 Ian Thomas |
 | `src/import/pdf.ts` | [nachobust/FilmOrganizer](https://github.com/nachobust/FilmOrganizer) `src/pdf-import.ts` (`parsePDF`, `parasFromLayout`) | `f3e4252ad03a78aeff54aa1dc09f9ffd2d882107` | MIT | (c) 2026 nachobust |
 
 The VS Code imports, config loader, and HTML preview from that parser are not included. Scene classification, dual dialogue, and the emphasis lexer are.
+
+afterwriting-labs ships no LICENSE file. Its README states MIT. Copyright (c) 2015-2020 Piotr Jamróz. Permission is granted, free of charge, to deal in the software without restriction, including the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies, provided the copyright notice and this permission notice are included. The software is provided as is, without warranty.
 
 | Package | Version | Licence |
 |---|---|---|
