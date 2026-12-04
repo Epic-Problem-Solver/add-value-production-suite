@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Add Value Production Suite</title>
+    <script>
+      (function () {
+        var choice = 'system'
+        try {
+          var stored = localStorage.getItem('avps-theme')
+          if (stored === 'light' || stored === 'dark' || stored === 'system') choice = stored
+        } catch (error) {
+          choice = 'system'
+        }
+        var dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        var theme = choice === 'system' ? (dark ? 'dark' : 'light') : choice
+        document.documentElement.setAttribute('data-theme', theme)
+        document.documentElement.setAttribute('data-theme-choice', choice)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

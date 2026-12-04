@@ -12,4 +12,14 @@ describe('token rules', () => {
     const css = await readFile(new URL('../../src/ui/app.css', import.meta.url), 'utf8')
     expect(findViolations(css)).toEqual([])
   })
+
+  it('keeps the touch-laptop fixture aligned with the any-pointer media query', async () => {
+    const css = await readFile(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8')
+    const decls = (block: string) =>
+      [...block.matchAll(/--[\w-]+:\s*[^;]+;/g)].map((match) => match[0].replace(/\s/g, '')).sort()
+    const fixtureAt = css.indexOf("html[data-fixture='touch-laptop']")
+    const media = css.slice(css.indexOf('any-pointer: coarse'), fixtureAt)
+    const fixture = css.slice(fixtureAt, css.indexOf('}', fixtureAt))
+    expect(decls(media)).toEqual(decls(fixture))
+  })
 })

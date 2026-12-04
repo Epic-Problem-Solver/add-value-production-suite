@@ -39,9 +39,11 @@
   --density-pad-x: 16px;
   --density-gap: 12px;
   --density-target: 44px;
+  --density-primary: 44px;
   --density-font-body: var(--font-size-md);
   --density-font-small: var(--font-size-sm);
   --density-mode: roomy;
+  --border-width: 1px;
 }
 
 /* Compact: wide window and a fine pointer with hover (mouse or trackpad). */
@@ -54,6 +56,7 @@
     --density-pad-x: 12px;
     --density-gap: 8px;
     --density-target: 24px;
+    --density-primary: 32px;
     --density-font-body: var(--font-size-sm);
     --density-font-small: var(--font-size-xs);
     --density-mode: compact;
@@ -65,9 +68,20 @@
 @media (min-width: 720px) and (pointer: fine) and (hover: hover) and (any-pointer: coarse) {
   :root {
     --density-target: 44px;
+    --density-primary: 44px;
     --density-strip: 44px;
     --density-mode: compact-touch;
   }
+}
+
+/* Headless Chromium cannot emulate any-pointer while pointer stays fine.
+   This fixture repeats the touch-laptop declarations so tests can apply them.
+   A unit test fails if the two blocks drift. */
+html[data-fixture='touch-laptop'] {
+  --density-target: 44px;
+  --density-primary: 44px;
+  --density-strip: 44px;
+  --density-mode: compact-touch;
 }
 
 [data-theme="dark"] {

@@ -1,9 +1,5 @@
-import { copy } from './ui/copy'
+import { Shell } from './ui/Shell'
 
 export function App() {
-  return (
-    <main className="screen">
-      <h1>{copy.appName}</h1>
-    </main>
-  )
+  return <Shell />
 }
