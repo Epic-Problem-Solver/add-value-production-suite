@@ -109,6 +109,14 @@ export const copy = {
     "This Final Draft file couldn't be read. Re-save it from Final Draft and try again.",
   pdfNoText:
     'This PDF has no text to read. Export the script from your writing app as PDF, FDX or Fountain.',
+  importDrop: 'Drop a script here, or choose a file. Fountain, Final Draft (.fdx), text or PDF.',
+  importReading: 'Reading script…',
+  importProgress: 'Reading script… {n}%',
+  imported: 'Imported {scenes} scenes, {pages} pages.',
+  openBreakdown: 'Open breakdown',
+  noProblems: 'No problems found.',
+  importReportHeading: 'Import check report',
+  breakdownEmpty: 'No script yet. Import one, or add scenes by hand.',
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:

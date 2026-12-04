@@ -11,18 +11,18 @@ type Library = ReturnType<typeof useProjectLibrary>
 export function Home({
   library,
   onOpen,
+  onImport,
   focusHeading,
 }: {
   library: Library
   onOpen: (id: string) => void
+  onImport: () => void
   focusHeading: () => void
 }) {
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
-  const [importName, setImportName] = useState('')
   const [openName, setOpenName] = useState('')
-  const importRef = useRef<HTMLInputElement>(null)
   const openRef = useRef<HTMLInputElement>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -107,7 +107,7 @@ export function Home({
         <button type="button" onClick={() => void library.create()}>
           {copy.newProject}
         </button>
-        <button type="button" className="primary" onClick={() => importRef.current?.click()}>
+        <button type="button" className="primary" onClick={onImport}>
           {copy.importScript}
         </button>
         <button
@@ -132,15 +132,6 @@ export function Home({
         ) : null}
       </div>
       <input
-        ref={importRef}
-        className="file-input"
-        type="file"
-        tabIndex={-1}
-        aria-hidden="true"
-        accept=".fountain,.fdx,.txt,.pdf,text/plain"
-        onChange={(event) => takeFile(event, setImportName)}
-      />
-      <input
         ref={openRef}
         className="file-input"
         type="file"
@@ -149,7 +140,6 @@ export function Home({
         accept=".avps,application/zip"
         onChange={onProjectFile}
       />
-      {importName ? <p className="file-name">{importName}</p> : null}
       {openName ? <p className="file-name">{openName}</p> : null}
       {library.error ? <p className="error">{copy.projectsUnreadable}</p> : null}
       {records !== null && records.length === 0 && !library.error ? <p>{copy.homeEmpty}</p> : null}
@@ -347,12 +337,6 @@ function TitleField({
 function toggleHidden(project: Project, key: ModuleKey, hidden: boolean): ModuleKey[] {
   if (hidden) return project.hiddenModules.includes(key) ? project.hiddenModules : [...project.hiddenModules, key]
   return project.hiddenModules.filter((item) => item !== key)
-}
-
-function takeFile(event: ChangeEvent<HTMLInputElement>, setName: (name: string) => void) {
-  const file = event.target.files?.[0]
-  setName(file?.name ?? '')
-  event.target.value = ''
 }
 
 function formatSavedAt(iso: string, timeZone: string): string {

@@ -213,19 +213,24 @@ test('six saves keep only five backups', async ({ page }) => {
 test('chosen files show their names and do not become projects', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText(copy.homeEmpty)).toBeVisible()
-  await page.locator('input[accept*="fountain"]').setInputFiles({
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: copy.importScript }).click()
+  const dialog = await chooser
+  await dialog.setFiles({
     name: 'scene.fountain',
     mimeType: 'text/plain',
     buffer: Buffer.from('Title: Scene\n'),
   })
-  await expect(page.getByText('scene.fountain')).toBeVisible()
+  await expect(page.getByRole('heading', { name: copy.importReportHeading })).toBeVisible()
+  await page.goto('/#/home')
+  await expect(page.getByRole('link', { name: 'scene.fountain' })).toHaveCount(0)
+  await expect(page.getByText(copy.homeEmpty)).toBeVisible()
   await page.locator('input[accept*="avps"]').setInputFiles({
     name: 'harvest.avps',
     mimeType: 'application/zip',
     buffer: Buffer.from('not a project'),
   })
   await expect(page.getByText('harvest.avps')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'scene.fountain' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'harvest.avps' })).toHaveCount(0)
   await expect(page.getByText(copy.homeEmpty)).toBeVisible()
 })

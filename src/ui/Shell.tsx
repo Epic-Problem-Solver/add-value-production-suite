@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ImportedScript } from '../import/script'
 import { saveBundleFile } from '../export/save-bundle'
 import { supported } from '../files/save'
 import { writeOpenProject } from '../files/session'
@@ -6,6 +7,7 @@ import type { Project } from '../model'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
+import { Breakdown, ImportScreen } from './ImportScreen'
 import { Home } from './Home'
 import { navItems } from './modules'
 import { useProjectLibrary } from './project-library'
@@ -44,6 +46,7 @@ export function Shell() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
+  const pickRef = useRef<() => void>(() => {})
   const library = useProjectLibrary(setStatus)
   const openProject = library.records?.find((row) => row.project.id === openId)?.project
   const hidden = new Set<string>(openProject?.hiddenModules ?? [])
@@ -123,6 +126,26 @@ export function Shell() {
     setStatus(applied === 'light' ? copy.themeLight : copy.themeDark)
   }
 
+  const registerPick = useCallback((pick: () => void) => {
+    pickRef.current = pick
+  }, [])
+
+  function pickScript() {
+    const hash = '#/script'
+    if (window.location.hash === hash) setView('script')
+    else window.location.hash = hash
+    pickRef.current()
+  }
+
+  async function acceptImport(result: ImportedScript, title: string) {
+    const id = await library.acceptImport(result, title)
+    if (!id) return
+    setOpenId(id)
+    const hash = '#/breakdown'
+    if (window.location.hash === hash) setView('breakdown')
+    else window.location.hash = hash
+  }
+
   function open(id: string) {
     const project = library.projectById(id)
     setOpenId(id)
@@ -173,9 +196,12 @@ export function Shell() {
             <Home
               library={library}
               onOpen={open}
+              onImport={pickScript}
               focusHeading={() => headingRef.current?.focus()}
             />
           ) : null}
+          <ImportScreen visible={view === 'script'} registerPick={registerPick} onAccept={acceptImport} />
+          {view === 'breakdown' ? <Breakdown project={openProject} /> : null}
           {view === 'settings' ? (
             <>
               <Appearance

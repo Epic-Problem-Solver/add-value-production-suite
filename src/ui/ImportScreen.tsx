@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { importScriptFile } from '../import/run'
+import { importTitle, type ImportedScript } from '../import/script'
+import type { Project } from '../model'
+import { copy, fill } from './copy'
+
+export function ImportScreen({
+  visible,
+  registerPick,
+  onAccept,
+}: {
+  visible: boolean
+  registerPick: (pick: () => void) => void
+  onAccept: (result: ImportedScript, title: string) => Promise<void>
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const reportRef = useRef<HTMLHeadingElement>(null)
+  const phase = useRef<'idle' | 'reading' | 'done'>('idle')
+  const [drag, setDrag] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [showReading, setShowReading] = useState(false)
+  const [showPercent, setShowPercent] = useState(false)
+  const [result, setResult] = useState<ImportedScript | null>(null)
+  const [error, setError] = useState('')
+  const [mark, setMark] = useState(0)
+  const [accepting, setAccepting] = useState(false)
+  const [fileName, setFileName] = useState('')
+
+  useEffect(() => {
+    registerPick(() => inputRef.current?.click())
+  }, [registerPick])
+
+  useEffect(() => {
+    if (result) reportRef.current?.focus()
+  }, [result])
+
+  async function read(file: File) {
+    phase.current = 'reading'
+    setReading(true)
+    setShowReading(false)
+    setShowPercent(false)
+    setResult(null)
+    setError('')
+    setMark(0)
+    setFileName(file.name)
+    const readingTimer = window.setTimeout(() => {
+      if (phase.current === 'reading') setShowReading(true)
+    }, 1000)
+    const percentTimer = window.setTimeout(() => {
+      if (phase.current === 'reading') setShowPercent(true)
+    }, 10000)
+    try {
+      if (new URLSearchParams(window.location.search).get('import') === 'slow') {
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 120_000)
+        })
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const imported = await importScriptFile(file.name, bytes)
+      if (phase.current !== 'reading') return
+      if (!imported.ok) {
+        setError(imported.message)
+        setResult(null)
+      } else {
+        setResult(imported)
+        setError('')
+      }
+    } catch {
+      if (phase.current === 'reading') {
+        setResult(null)
+        setError('')
+      }
+    } finally {
+      window.clearTimeout(readingTimer)
+      window.clearTimeout(percentTimer)
+      if (phase.current === 'reading') {
+        phase.current = 'done'
+        setReading(false)
+      }
+    }
+  }
+
+  function onFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) void read(file)
+  }
+
+  function focusLine(line: number) {
+    setMark(line)
+    document.getElementById(`source-line-${line}`)?.focus()
+  }
+
+  const rows = result
+    ? [
+        ...result.script.importReport.issues.map((issue) => ({ line: issue.line, text: issue.text })),
+        ...result.reviews.map((review) => ({ line: review.line, text: review.text })),
+      ].sort((a, b) => a.line - b.line || a.text.localeCompare(b.text))
+    : []
+  const lines = result ? sourceLines(result.script.fountain) : []
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        className="file-input"
+        type="file"
+        tabIndex={-1}
+        aria-hidden="true"
+        accept=".fountain,.fdx,.txt,.pdf,text/plain"
+        onChange={onFile}
+      />
+      {visible ? (
+    <div className="import">
+      <div
+        className="drop"
+        data-testid="drop-zone"
+        data-drag={drag ? 'over' : 'off'}
+        onDragEnter={(event) => {
+          event.preventDefault()
+          setDrag(true)
+        }}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDrag(true)
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDrag(false)
+          const file = event.dataTransfer.files[0]
+          if (file) void read(file)
+        }}
+      >
+        <p>{copy.importDrop}</p>
+        <button type="button" onClick={() => inputRef.current?.click()}>
+          {copy.importScript}
+        </button>
+      </div>
+      {reading && showReading ? (
+        <p className="loading">{showPercent ? fill(copy.importProgress, { n: '10' }) : copy.importReading}</p>
+      ) : null}
+      {error ? (
+        <p className="error" tabIndex={-1}>
+          {error}
+        </p>
+      ) : null}
+      {result ? (
+        <section className="report" aria-labelledby="import-report-heading">
+          <h2 id="import-report-heading" ref={reportRef} tabIndex={-1}>
+            {copy.importReportHeading}
+          </h2>
+          {rows.length === 0 ? <p>{copy.noProblems}</p> : null}
+          {rows.length > 0 ? (
+            <ul className="issue-list">
+              {rows.map((row) => (
+                <li key={`${row.line}-${row.text}`}>
+                  <a
+                    href={`#source-line-${row.line}`}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      focusLine(row.line)
+                    }}
+                  >
+                    {row.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="import-columns">
+            <pre className="source">
+              {lines.map((line, index) => {
+                const number = index + 1
+                return (
+                  <span
+                    key={number}
+                    id={`source-line-${number}`}
+                    tabIndex={-1}
+                    className={mark === number ? 'source-line line-mark' : 'source-line'}
+                  >
+                    {line.length > 0 ? line : ' '}
+                    {'\n'}
+                  </span>
+                )
+              })}
+            </pre>
+            <ol className="scene-list">
+              {result.scenes.map((scene) => (
+                <li key={scene.id}>{scene.heading}</li>
+              ))}
+            </ol>
+          </div>
+          <p>
+            {fill(copy.imported, {
+              scenes: String(result.script.importReport.sceneCount),
+              pages: String(result.script.importReport.pageCount),
+            })}
+          </p>
+          <button
+            type="button"
+            className="primary"
+            disabled={accepting}
+            onClick={() => {
+              if (accepting) return
+              setAccepting(true)
+              void onAccept(result, importTitle(fileName)).finally(() => setAccepting(false))
+            }}
+          >
+            {copy.openBreakdown}
+          </button>
+        </section>
+      ) : null}
+    </div>
+      ) : null}
+    </>
+  )
+}
+
+function sourceLines(source: string): string[] {
+  const lines = source.split(/\r\n|\r|\n/)
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  return lines
+}
+
+export function Breakdown({ project }: { project: Project | undefined }) {
+  const scenes = project?.scenes ?? []
+  if (!project?.script || scenes.length === 0) return <p>{copy.breakdownEmpty}</p>
+  return (
+    <ol className="scene-list">
+      {scenes.map((scene) => (
+        <li key={scene.id}>{scene.heading}</li>
+      ))}
+    </ol>
+  )
+}

@@ -29,6 +29,10 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    watch: {
+      // Screenshot writes during e2e must not reload the page under test.
+      ignored: ['**/docs/screenshots/**'],
+    },
   },
   preview: {
     host: '127.0.0.1',

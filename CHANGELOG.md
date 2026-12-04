@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 2.4
+
+- The import check report shows the source beside the parsed scenes, lists cues and all-caps action lines, and opens the breakdown.
+
 ### step 2.3
 
 - Text import finds scene headings, then reads them as Fountain. A text-layer PDF keeps its page numbers and the original file. A PDF with no text is refused. Scene eighths stay unset until pagination. The PDF page count is the import report page count until then.

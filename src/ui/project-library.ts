@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openArchiveBytes } from '../files/open'
+import type { ImportedScript } from '../import/script'
 import { apply, createProject, type Command, type Project } from '../model'
 import { harvestMoon, SAMPLE_PROJECT_ID } from '../sample/harvest-moon'
 import {
@@ -343,6 +344,56 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     [refuse, run, setStatus, whenLoaded],
   )
 
+  const acceptImport = useCallback(
+    (result: ImportedScript, title: string): Promise<string | null> => {
+      return run(async () => {
+        await whenLoaded()
+        const loaded = recordsRef.current
+        if (!readable.current || !loaded) {
+          if (!readable.current) refuse()
+          return null
+        }
+        let project = createProject({ title })
+        try {
+          project = apply(project, { type: 'set-script', script: result.script, scenes: result.scenes })
+          for (const category of result.categories) {
+            project = apply(project, { type: 'add-category', category })
+          }
+          for (const element of result.elements) {
+            project = apply(project, { type: 'add-element', element })
+          }
+        } catch {
+          return null
+        }
+        const rev = revision.current
+        try {
+          if (result.original) {
+            await saveOriginal(project.id, result.original.name, bytesToArrayBuffer(result.original.bytes))
+          }
+          const base = recordsRef.current ?? loaded
+          const next = [...base.map((row) => row.project), project]
+          setStatus(copy.saving)
+          const saved = await replaceProjects(next)
+          past.current = [...past.current, base].slice(-HISTORY_LIMIT)
+          future.current = []
+          if (revision.current === rev) {
+            recordsRef.current = saved
+            setRecords(saved)
+            setError(false)
+            setStatus(copy.saved)
+          }
+          const granted = await persistDeviceStorage()
+          if (revision.current === rev) setPersistenceDenied(granted === false)
+          return project.id
+        } catch {
+          if (revision.current === rev) refuse()
+          return null
+        }
+      })
+    },
+    [refuse, run, setStatus, whenLoaded],
+  )
+
   return {
     records,
     error,
@@ -356,6 +407,7 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     undo,
     redo,
     openArchive,
+    acceptImport,
   }
 }
 

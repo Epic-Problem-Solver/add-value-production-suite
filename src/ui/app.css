@@ -311,6 +311,66 @@ summary {
   color: var(--color-danger);
 }
 
+.drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--density-gap);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: var(--density-pad-y) var(--density-pad-x);
+  background: var(--color-surface);
+}
+
+.drop[data-drag='over'] {
+  border-color: var(--color-accent-text);
+  background: var(--color-surface-2);
+}
+
+.drop p,
+.loading,
+.import p {
+  margin: 0;
+}
+
+.loading,
+.report {
+  margin-top: var(--space-4);
+}
+
+.issue-list,
+.scene-list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.import-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--density-gap);
+  margin-top: var(--space-4);
+}
+
+html[data-nav='bottom'] .import-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.source {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-script);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.source-line {
+  display: block;
+}
+
+.line-mark {
+  background: var(--color-surface-2);
+}
+
 dialog {
   color: var(--color-text);
   background: var(--color-surface);
