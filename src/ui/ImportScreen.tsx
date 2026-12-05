@@ -3,6 +3,7 @@ import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
 import type { Command, Project } from '../model'
 import { copy, fill } from './copy'
+import { ScenePanel } from './ScenePanel'
 import { ScriptTagger } from './ScriptTagger'
 
 export function ImportScreen({
@@ -256,39 +257,49 @@ export function Breakdown({
   return (
     <>
       {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
-      <ol className="scene-list">
-        {scenes.map((scene) => (
-          <li key={scene.id}>
-            <div className="scene-row">
-              <button type="button" aria-pressed={scene.id === selected?.id} onClick={() => setSelectedId(scene.id)}>
-                {scene.omitted ? copy.omitted : scene.heading}
-              </button>
-              <label>
-                {copy.sceneNumber}
-                <input
-                  key={scene.number}
-                  defaultValue={scene.number}
-                  onBlur={(event) => {
-                    const next = event.target.value.trim()
-                    if (!next || next === scene.number) {
-                      event.target.value = scene.number
-                      return
-                    }
-                    onNumber(scene.id, next)
-                  }}
-                />
-              </label>
-              <button type="button" onClick={() => onInsert(scene.id)}>
-                {copy.insertScene}
-              </button>
-              <button type="button" onClick={() => onOmit(scene.id, !scene.omitted)}>
-                {scene.omitted ? copy.restoreScene : copy.omitScene}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ol>
-      {selected ? <ScriptTagger project={project} scene={selected} onCommand={onCommand} /> : null}
+      <div className="breakdown-columns">
+        <div>
+          <ol className="scene-list">
+            {scenes.map((scene) => (
+              <li key={scene.id}>
+                <div className="scene-row">
+                  <button
+                    type="button"
+                    aria-pressed={scene.id === selected?.id}
+                    onClick={() => setSelectedId(scene.id)}
+                  >
+                    {scene.omitted ? copy.omitted : scene.heading}
+                  </button>
+                  {scene.elementIds.length === 0 ? <span>{copy.notBrokenDown}</span> : null}
+                  <label>
+                    {copy.sceneNumber}
+                    <input
+                      key={scene.number}
+                      defaultValue={scene.number}
+                      onBlur={(event) => {
+                        const next = event.target.value.trim()
+                        if (!next || next === scene.number) {
+                          event.target.value = scene.number
+                          return
+                        }
+                        onNumber(scene.id, next)
+                      }}
+                    />
+                  </label>
+                  <button type="button" onClick={() => onInsert(scene.id)}>
+                    {copy.insertScene}
+                  </button>
+                  <button type="button" onClick={() => onOmit(scene.id, !scene.omitted)}>
+                    {scene.omitted ? copy.restoreScene : copy.omitScene}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {selected ? <ScriptTagger project={project} scene={selected} onCommand={onCommand} /> : null}
+        </div>
+        {selected ? <ScenePanel project={project} scene={selected} onCommand={onCommand} /> : null}
+      </div>
     </>
   )
 }

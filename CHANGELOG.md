@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.4
+
+- The selected scene has notes, a synopsis, a set, a shoot location, prep and shoot estimates, and a story day. Omit and restore stay on the scene row. A scene with no elements says it is not broken down.
+
 ### step 3.3
 
 - Select script text and tag it with keys 1 to 9 or Tag as. The tag keeps its words. If those words are deleted, the breakdown says the tag text was not found. An element can be added to a scene without appearing in the text.

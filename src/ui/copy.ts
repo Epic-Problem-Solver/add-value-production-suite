@@ -141,6 +141,18 @@ export const copy = {
   omitScene: 'Omit scene',
   restoreScene: 'Restore scene',
   omitted: 'OMITTED',
+  notBrokenDown: 'Not broken down',
+  setName: 'Set',
+  shootLocation: 'Shoot location',
+  noShootLocation: 'No shoot location',
+  locationsEmpty: 'No locations yet. Add the first shoot location.',
+  locationName: 'Location name',
+  addLocation: 'Add location',
+  storyDay: 'Story day',
+  synopsis: 'Synopsis',
+  sceneNotes: 'Scene notes',
+  prepMinutes: 'Prep minutes',
+  shootMinutes: 'Shoot minutes',
   newerFile:
     'This project was saved by a newer version of Production Suite. Check for updates, then open it again.',
   upgradedFile:
