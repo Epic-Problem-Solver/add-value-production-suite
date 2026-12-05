@@ -146,6 +146,7 @@ export const copy = {
   renameElements: 'Rename elements',
   removeEverywhere: 'Remove everywhere',
   readScript: 'Read script',
+  exportElementsCsv: 'Export elements CSV',
   pagesPerDay: 'Pages a day',
   suggestionsHeader: 'Suggested by the script reader ({count})',
   suggestedCount: 'Suggested ({count})',

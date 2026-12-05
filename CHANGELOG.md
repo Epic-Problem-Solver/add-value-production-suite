@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.7
+
+- Export elements CSV writes each element's name, categories, cast ID, notes, source, status, and scene numbers.
+
 ### step 3.6
 
 - The script reader suggests props, vehicles, animals, stunts, and effects. They stay suggestions until Accept or Reject. The breakdown shows an Estimate of pages, scenes, speaking roles, locations, and shoot days at an editable pages-per-day pace.

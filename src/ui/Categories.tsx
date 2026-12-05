@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { newId, unusedColor, unusedLetter, type Command, type Element, type Project } from '../model'
 import { copy, fill } from './copy'
+import { ExportElements } from './ExportElements'
 
 function elementLabel(element: Element): string {
   return element.castId ? `${element.castId} ${element.name}` : element.name
@@ -247,6 +248,7 @@ export function Categories({
           {copy.addElement}
         </button>
       </form>
+      <ExportElements project={project} />
       {project.elements.length === 0 ? <p>{copy.elementsEmpty}</p> : null}
       {notice ? (
         <p className="scene-note" role="status">
