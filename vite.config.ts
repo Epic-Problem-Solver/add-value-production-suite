@@ -20,7 +20,7 @@ export default defineConfig({
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2,txt,mjs,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2,txt,mjs,wasm,ttf}'],
         navigateFallback: 'index.html',
       },
       devOptions: { enabled: false },

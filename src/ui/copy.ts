@@ -176,6 +176,7 @@ export const copy = {
   suggestedCount: 'Suggested ({count})',
   elementCategories: 'Categories for this element',
   scriptSettings: 'Script settings',
+  exportScriptPdf: 'Export script PDF',
   lockScript: 'Lock script',
   unlockScript: 'Unlock script',
   scriptLocked: 'Script is locked. Unlock in Script settings to edit text.',

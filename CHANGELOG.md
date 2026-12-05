@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 5.1
+
+- Export script PDF writes the paginated script. Page numbers start on the second page. The file names the production, not this device.
+
 ### step 4.5
 
 - A schedule can be duplicated, renamed, or switched. Each change is its own undo step.

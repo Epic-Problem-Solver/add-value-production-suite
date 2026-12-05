@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
 import type { Command, Element, Project, Scene } from '../model'
@@ -226,13 +226,22 @@ function sourceLines(source: string): string[] {
   return lines
 }
 
-export function ScriptSettings({ locked, onLock }: { locked: boolean; onLock: (locked: boolean) => void }) {
+export function ScriptSettings({
+  locked,
+  onLock,
+  children,
+}: {
+  locked: boolean
+  onLock: (locked: boolean) => void
+  children?: ReactNode
+}) {
   return (
     <section className="script-settings">
       <h2>{copy.scriptSettings}</h2>
       <button type="button" onClick={() => onLock(!locked)}>
         {locked ? copy.unlockScript : copy.lockScript}
       </button>
+      {children}
     </section>
   )
 }

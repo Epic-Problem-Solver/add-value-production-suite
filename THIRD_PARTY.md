@@ -46,8 +46,11 @@ afterwriting-labs ships no LICENSE file. Its README states MIT. Copyright (c) 20
 | @dnd-kit/core | 6.3.1 | MIT |
 | @dnd-kit/sortable | 10.0.0 | MIT |
 | @dnd-kit/utilities | 3.2.2 | MIT |
+| pdf-lib | 1.17.1 | MIT |
+| @pdf-lib/fontkit | 1.1.1 | MIT |
+| pdfmake | 0.3.16 | MIT |
 
-Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
+Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. `src/pdf/script-latin-400.ttf` is the Regular face from that same commit, embedded in script PDFs. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
 
 pdf.js (Apache-2.0) is bundled for later PDF import. Its worker is precached with the rest of the build. Copyright Mozilla and contributors.
 

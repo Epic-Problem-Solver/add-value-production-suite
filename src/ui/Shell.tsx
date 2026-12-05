@@ -9,6 +9,7 @@ import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { Categories } from './Categories'
+import { ExportScript } from './ExportScript'
 import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
 import { Stripboard } from './Stripboard'
 import { Home } from './Home'
@@ -229,7 +230,9 @@ export function Shell() {
                 if (!openProject) return
                 void library.change(openProject.id, { type: 'set-script-locked', locked })
               }}
-            />
+            >
+              <ExportScript project={openProject} />
+            </ScriptSettings>
           ) : null}
           {view === 'breakdown' ? (
             <Breakdown

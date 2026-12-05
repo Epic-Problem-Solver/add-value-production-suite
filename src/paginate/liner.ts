@@ -5,8 +5,19 @@
 import { fountainRegex } from '../import/fountain'
 import type { PrintProfile } from './profiles'
 
+export type LayoutKind =
+  | 'scene_heading'
+  | 'action'
+  | 'character'
+  | 'parenthetical'
+  | 'dialogue'
+  | 'transition'
+  | 'blank'
+
 export interface LayoutLine {
   sceneIndex: number
+  kind: LayoutKind
+  text: string
 }
 
 /** Wrap `text` to `max` characters, breaking on the last space that fits. */
@@ -23,9 +34,9 @@ export function wrapText(text: string, max: number): string[] {
   return lines
 }
 
-function pushWrapped(lines: LayoutLine[], sceneIndex: number, text: string, max: number) {
+function pushWrapped(lines: LayoutLine[], sceneIndex: number, kind: LayoutKind, text: string, max: number) {
   const pieces = wrapText(text, max)
-  for (let piece = 0; piece < pieces.length; piece += 1) lines.push({ sceneIndex })
+  for (const piece of pieces) lines.push({ sceneIndex, kind, text: piece })
 }
 
 function widthFor(kind: string, profile: PrintProfile): number {
@@ -51,25 +62,25 @@ export function layoutLines(source: string, profile: PrintProfile): LayoutLine[]
     const text = (raw[index] ?? '').trim()
     if (!text) {
       dialogue = false
-      if (sceneIndex >= 0) lines.push({ sceneIndex })
+      if (sceneIndex >= 0) lines.push({ sceneIndex, kind: 'blank', text: '' })
       continue
     }
     if (fountainRegex.sceneHeading.test(text)) {
       dialogue = false
       sceneIndex += 1
-      pushWrapped(lines, sceneIndex, text, widthFor('scene_heading', profile))
+      pushWrapped(lines, sceneIndex, 'scene_heading', text, widthFor('scene_heading', profile))
       continue
     }
     if (sceneIndex < 0) continue
     const next = (raw[index + 1] ?? '').trim()
-    let kind = 'action'
+    let kind: LayoutKind = 'action'
     if (fountainRegex.parenthetical.test(text)) kind = 'parenthetical'
     else if (!dialogue && fountainRegex.transition.test(text)) kind = 'transition'
     else if (!dialogue && fountainRegex.character.test(text) && next) {
       kind = 'character'
       dialogue = true
     } else if (dialogue) kind = 'dialogue'
-    pushWrapped(lines, sceneIndex, text, widthFor(kind, profile))
+    pushWrapped(lines, sceneIndex, kind, text, widthFor(kind, profile))
   }
   return lines
 }

@@ -16,3 +16,10 @@ export function projectFileName(title: string): string {
   const base = cleaned.length > 0 ? cleaned : 'project'
   return base.toLowerCase().endsWith('.avps') ? base : `${base}.avps`
 }
+
+/** A script PDF download name. Windows-forbidden characters are removed. */
+export function scriptFileName(title: string): string {
+  const cleaned = stripWindowsName(title).replace(/[. ]+$/g, '').trim()
+  const base = cleaned.length > 0 ? cleaned : 'script'
+  return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`
+}
