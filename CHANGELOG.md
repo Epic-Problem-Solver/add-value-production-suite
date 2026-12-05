@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 4.2
+
+- Strips move by drag or by Space, arrows, and Esc. Day breaks and meal, move, and note banners split the board. A day break cannot be dropped in the boneyard. Deleting a strip parks it there, or removes it, and Undo puts it back.
+
 ### step 4.1
 
 - Each scene that is still shooting has one strip, labelled by interior or exterior and day or night. A schedule with no script can add a strip by hand.

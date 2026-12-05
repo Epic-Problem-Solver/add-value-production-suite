@@ -281,6 +281,7 @@ export function Shell() {
           {view === 'stripboard' ? (
             <Stripboard
               project={openProject}
+              onUndo={() => void undo()}
               onCommand={(command) => {
                 if (!openProject) return
                 void library.change(openProject.id, command)

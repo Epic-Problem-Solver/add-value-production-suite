@@ -43,6 +43,9 @@ afterwriting-labs ships no LICENSE file. Its README states MIT. Copyright (c) 20
 | idb | 8.0.4 | ISC |
 | browser-fs-access | 0.39.0 | Apache-2.0 |
 | fflate | 0.8.3 | MIT |
+| @dnd-kit/core | 6.3.1 | MIT |
+| @dnd-kit/sortable | 10.0.0 | MIT |
+| @dnd-kit/utilities | 3.2.2 | MIT |
 
 Courier Prime, OFL-1.1. Files `public/fonts/script-latin-400.woff2` and `public/fonts/script-latin-700.woff2` are the latin subsets from Fontsource `courier-prime` 5.2.8, built from [quoteunquoteapps/CourierPrime](https://github.com/quoteunquoteapps/CourierPrime) at `7fd585a2dd4c1612c79b3308e300923d1c13df93`. Copyright 2015 The Courier Prime Project Authors. The licence is `public/fonts/OFL.txt`.
 

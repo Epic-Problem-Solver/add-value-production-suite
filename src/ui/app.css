@@ -657,7 +657,9 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-top: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .strip {
@@ -698,4 +700,22 @@ textarea {
 .strip-eighths {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+.strip-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--density-target);
+  padding: 0;
+  touch-action: none;
+}
+
+.strip-live {
+  min-height: var(--density-row-tight);
+  margin: 0;
+}
+
+.boneyard-pad {
+  min-height: var(--density-strip);
 }

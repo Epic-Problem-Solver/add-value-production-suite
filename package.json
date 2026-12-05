@@ -22,6 +22,9 @@
     "screenshots": "playwright test tests/e2e/screenshots.spec.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "browser-fs-access": "^0.39.0",
     "fflate": "^0.8.3",
     "idb": "^8.0.4",
