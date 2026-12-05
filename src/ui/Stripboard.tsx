@@ -57,6 +57,17 @@ export function Stripboard({
   const [zoom, setZoom] = useState(1)
   const [sortKey, setSortKey] = useState<StripSortKey>('set')
   const [message, setMessage] = useState('')
+  const scheduleKey = schedule ? `${schedule.id}:${schedule.name}` : ''
+  const [nameEdit, setNameEdit] = useState<string | null>(null)
+  const [seenScheduleKey, setSeenScheduleKey] = useState(scheduleKey)
+  let nameDraft = nameEdit
+  if (scheduleKey !== seenScheduleKey) {
+    setSeenScheduleKey(scheduleKey)
+    setNameEdit(null)
+    nameDraft = null
+  }
+  const nameValue = nameDraft ?? schedule?.name ?? ''
+  const nameReady = schedule !== undefined && nameValue.trim().length > 0 && nameValue.trim() !== schedule.name
   const [undoable, setUndoable] = useState(false)
   const filled = useRef<string | null>(null)
   const count = Number(eighths)
@@ -228,6 +239,22 @@ export function Stripboard({
     commit(sortScheduleStrips(schedule.strips, project.scenes, project.elements, sortKey), copy.stripsSortedUndo, true)
   }
 
+  function renameSchedule(event: FormEvent) {
+    event.preventDefault()
+    if (!schedule || !nameReady) return
+    onCommand({ type: 'update-schedule', scheduleId: schedule.id, patch: { name: nameValue.trim() } })
+  }
+
+  function duplicateBoard() {
+    if (!schedule) return
+    onCommand({ type: 'duplicate-schedule', scheduleId: schedule.id })
+  }
+
+  function switchSchedule(scheduleId: string) {
+    if (!project || scheduleId === project.activeScheduleId) return
+    onCommand({ type: 'set-active-schedule', scheduleId })
+  }
+
   function toggleCast(scene: Scene, elementId: string) {
     const elementIds = scene.elementIds.includes(elementId)
       ? scene.elementIds.filter((id) => id !== elementId)
@@ -247,6 +274,32 @@ export function Stripboard({
       ) : null}
       {project && schedule ? (
         <>
+          <form className="element-form" onSubmit={renameSchedule}>
+            <label>
+              {copy.switchSchedule}
+              <select value={schedule.id} onChange={(event) => switchSchedule(event.target.value)}>
+                {project.schedules.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {copy.scheduleName}
+              <input
+                type="text"
+                value={nameValue}
+                onChange={(event) => setNameEdit(event.target.value)}
+              />
+            </label>
+            <button type="submit" disabled={!nameReady}>
+              {copy.renameSchedule}
+            </button>
+            <button type="button" onClick={duplicateBoard}>
+              {copy.duplicateSchedule}
+            </button>
+          </form>
           <form className="element-form" onSubmit={addManual}>
             <label>
               {copy.stripTitle}

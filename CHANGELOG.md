@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 4.5
+
+- A schedule can be duplicated, renamed, or switched. Each change is its own undo step.
+
 ### step 4.4
 
 - Sort strips by set, interior or exterior, day or night, or cast. Undo puts the order back.

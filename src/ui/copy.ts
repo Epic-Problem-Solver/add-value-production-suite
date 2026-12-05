@@ -50,6 +50,10 @@ export const copy = {
   sortDayNight: 'Day/Night',
   sortCast: 'Cast',
   stripsSortedUndo: 'Strips sorted. Undo',
+  scheduleName: 'Schedule name',
+  renameSchedule: 'Rename schedule',
+  duplicateSchedule: 'Duplicate schedule',
+  switchSchedule: 'Switch schedule',
   stripToBoneyardUndo: 'Strip moved to the boneyard. Undo',
   stripDeletedUndo: 'Strip deleted. Undo',
   deleteProjectExample:
