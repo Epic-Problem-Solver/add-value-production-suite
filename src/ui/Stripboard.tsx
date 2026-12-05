@@ -16,6 +16,7 @@ import type { BannerType } from '../model/types'
 import { syncedStrips } from '../model/strips'
 import { dismissStrip, moveStrip, placeOnBoard, sceneMove, boneyardDropId } from '../schedule/move'
 import { formatEighths, stripLabel, stripPaper } from '../schedule/paper'
+import { sortScheduleStrips, type StripSortKey } from '../schedule/sort'
 import { dayTotals, formatClock, type DayTotal } from '../schedule/totals'
 import { copy, fill } from './copy'
 import { moduleLabels } from './modules'
@@ -54,6 +55,7 @@ export function Stripboard({
   const [bulkLocation, setBulkLocation] = useState('')
   const [bulkCast, setBulkCast] = useState('')
   const [zoom, setZoom] = useState(1)
+  const [sortKey, setSortKey] = useState<StripSortKey>('set')
   const [message, setMessage] = useState('')
   const [undoable, setUndoable] = useState(false)
   const filled = useRef<string | null>(null)
@@ -221,6 +223,11 @@ export function Stripboard({
     }
   }
 
+  function sortBoard() {
+    if (!project || !schedule) return
+    commit(sortScheduleStrips(schedule.strips, project.scenes, project.elements, sortKey), copy.stripsSortedUndo, true)
+  }
+
   function toggleCast(scene: Scene, elementId: string) {
     const elementIds = scene.elementIds.includes(elementId)
       ? scene.elementIds.filter((id) => id !== elementId)
@@ -259,6 +266,18 @@ export function Stripboard({
             </button>
             <button type="button" onClick={() => setZoom((current) => stepZoom(current, 1))} disabled={zoom === zoomSteps[zoomSteps.length - 1]}>
               {copy.zoomIn}
+            </button>
+            <label>
+              {copy.sortStrips}
+              <select value={sortKey} onChange={(event) => setSortKey(event.target.value as StripSortKey)}>
+                <option value="set">{copy.sortBySet}</option>
+                <option value="int-ext">{copy.sortIntExt}</option>
+                <option value="day-night">{copy.sortDayNight}</option>
+                <option value="cast">{copy.sortCast}</option>
+              </select>
+            </label>
+            <button type="button" onClick={sortBoard} disabled={strips.length === 0}>
+              {copy.sortStrips}
             </button>
             <button type="button" onClick={() => addDay(focusedId)}>
               {copy.addDayBreak}

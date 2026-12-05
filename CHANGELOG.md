@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 4.4
+
+- Sort strips by set, interior or exterior, day or night, or cast. Undo puts the order back.
+
 ### step 4.3
 
 - A strip can edit its scene and cast. Selected strips can take a location or a cast member together. Zoom in and Zoom out scale the board. Each day shows its eighths, estimated time, and an empty day stays at zero.

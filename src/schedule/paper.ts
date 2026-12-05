@@ -25,6 +25,6 @@ export function formatEighths(eighths: number): string {
   return `${pages} ${rest}/8`
 }
 
-function isNight(timeOfDay: string): boolean {
+export function isNight(timeOfDay: string): boolean {
   return timeOfDay.toUpperCase().split(/[^A-Z]+/).includes('NIGHT')
 }
