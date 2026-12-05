@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.1
+
+- A new project starts with the breakdown categories. Each chip has a colour and a letter. An element can belong to more than one category.
+
 ### step 2.6
 
 - Each scene records its length in eighths from the Letter or A4 page layout. Page count follows that layout.

@@ -8,6 +8,7 @@ import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
+import { Categories } from './Categories'
 import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
 import { Home } from './Home'
 import { navItems } from './modules'
@@ -235,6 +236,14 @@ export function Shell() {
               onNumber={(sceneId, number) => {
                 if (!openProject) return
                 void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
+              }}
+            />
+          ) : null}
+          {view === 'breakdown' && openProject ? (
+            <Categories
+              project={openProject}
+              onCommand={(command) => {
+                void library.change(openProject.id, command)
               }}
             />
           ) : null}

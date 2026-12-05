@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openArchiveBytes } from '../files/open'
 import type { ImportedScript } from '../import/script'
-import { apply, createProject, type Command, type Project } from '../model'
+import { adoptImported, apply, createProject, type Command, type Project } from '../model'
 import { harvestMoon, SAMPLE_PROJECT_ID } from '../sample/harvest-moon'
 import {
   backupLegacyProject,
@@ -356,10 +356,11 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
         let project = createProject({ title })
         try {
           project = apply(project, { type: 'set-script', script: result.script, scenes: result.scenes })
-          for (const category of result.categories) {
+          const adopted = adoptImported(project.categories, result.categories, result.elements)
+          for (const category of adopted.categories) {
             project = apply(project, { type: 'add-category', category })
           }
-          for (const element of result.elements) {
+          for (const element of adopted.elements) {
             project = apply(project, { type: 'add-element', element })
           }
         } catch {

@@ -1,3 +1,4 @@
+import { builtinCategories } from './categories'
 import { DEFAULT_DAY_LENGTH_HOURS, DEFAULT_EIGHTHS_PER_DAY, DEFAULT_LINES_PER_PAGE, FORMAT_VERSION, deviceTimeZone } from './defaults'
 import { newId } from './ids'
 import { validate } from './schema'
@@ -32,7 +33,7 @@ export function createProject(options: CreateProjectOptions): Project {
     },
     script: null,
     scenes: [],
-    categories: [],
+    categories: builtinCategories(),
     elements: [],
     schedules: [{ id: scheduleId, name: 'Schedule 1', strips: [] }],
     activeScheduleId: scheduleId,

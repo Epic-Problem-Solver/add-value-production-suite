@@ -413,3 +413,67 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: var(--density-gap);
 }
+
+.categories {
+  margin-top: var(--space-5);
+}
+
+.category-list,
+.element-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.category-row,
+.element-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--density-gap);
+  margin-top: var(--space-2);
+}
+
+.category-row label,
+.element-form label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.element-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--density-gap);
+  margin-top: var(--space-4);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--density-target);
+  min-height: var(--density-target);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-strip-edge);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-strip-ink);
+  font-weight: 650;
+}
+
+.chip[data-color='color-cat-cast'] { background: var(--color-cat-cast); }
+.chip[data-color='color-cat-background'] { background: var(--color-cat-background); }
+.chip[data-color='color-cat-stunts'] { background: var(--color-cat-stunts); }
+.chip[data-color='color-cat-vehicles'] { background: var(--color-cat-vehicles); }
+.chip[data-color='color-cat-props'] { background: var(--color-cat-props); }
+.chip[data-color='color-cat-effects'] { background: var(--color-cat-effects); }
+.chip[data-color='color-cat-wardrobe'] { background: var(--color-cat-wardrobe); }
+.chip[data-color='color-cat-makeup'] { background: var(--color-cat-makeup); }
+.chip[data-color='color-cat-animals'] { background: var(--color-cat-animals); }
+.chip[data-color='color-cat-sound'] { background: var(--color-cat-sound); }
+.chip[data-color='color-cat-dressing'] { background: var(--color-cat-dressing); }
+.chip[data-color='color-cat-equipment'] { background: var(--color-cat-equipment); }
+.chip[data-color='color-cat-notes'] { background: var(--color-cat-notes); }

@@ -124,6 +124,19 @@ html[data-fixture='touch-laptop'] {
   --color-strip-ext-day: #fff3a6;
   --color-strip-int-night: #b9d3ff;
   --color-strip-ext-night: #b8e6c1;
+  --color-cat-cast: #f6c1c1;
+  --color-cat-background: #f7e7a1;
+  --color-cat-stunts: #f8c9a0;
+  --color-cat-vehicles: #f5c4dd;
+  --color-cat-props: #d9c7f5;
+  --color-cat-effects: #c5d8f8;
+  --color-cat-wardrobe: #c9efd6;
+  --color-cat-makeup: #f6d0b8;
+  --color-cat-animals: #ead7b0;
+  --color-cat-sound: #d5d6f6;
+  --color-cat-dressing: #d7e8c0;
+  --color-cat-equipment: #c5e6f2;
+  --color-cat-notes: #e6e2da;
 }
 
 [data-theme="light"] {
@@ -150,6 +163,19 @@ html[data-fixture='touch-laptop'] {
   --color-strip-ext-day: #fff3a6;
   --color-strip-int-night: #b9d3ff;
   --color-strip-ext-night: #b8e6c1;
+  --color-cat-cast: #f6c1c1;
+  --color-cat-background: #f7e7a1;
+  --color-cat-stunts: #f8c9a0;
+  --color-cat-vehicles: #f5c4dd;
+  --color-cat-props: #d9c7f5;
+  --color-cat-effects: #c5d8f8;
+  --color-cat-wardrobe: #c9efd6;
+  --color-cat-makeup: #f6d0b8;
+  --color-cat-animals: #ead7b0;
+  --color-cat-sound: #d5d6f6;
+  --color-cat-dressing: #d7e8c0;
+  --color-cat-equipment: #c5e6f2;
+  --color-cat-notes: #e6e2da;
 }
 
 /* Supporters credits roll (spec section 3.4 and 6). Not density-dependent. */

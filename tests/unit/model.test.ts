@@ -325,7 +325,8 @@ describe('commands', () => {
       type: 'add-category',
       run: () => {
         expectCommand(base(), { type: 'add-category', category: category('cat1') }, (next) => {
-          expect(next.categories.map((item) => item.name)).toEqual(['Props'])
+          expect(next.categories.find((item) => item.id === 'cat1')?.name).toBe('Props')
+          expect(next.categories.some((item) => item.id === 'builtin-cast')).toBe(true)
         })
       },
     },
@@ -337,7 +338,7 @@ describe('commands', () => {
           added,
           { type: 'update-category', categoryId: 'cat1', patch: { name: 'Wardrobe', letter: 'W' } },
           (next) => {
-            expect(next.categories[0]).toMatchObject({ name: 'Wardrobe', letter: 'W' })
+            expect(next.categories.find((item) => item.id === 'cat1')).toMatchObject({ name: 'Wardrobe', letter: 'W' })
           },
         )
       },
@@ -352,7 +353,8 @@ describe('commands', () => {
         })
         project = apply(project, { type: 'add-element', element: element('e1', { categoryIds: ['cat-p', 'cat-w'] }) })
         expectCommand(project, { type: 'remove-category', categoryId: 'cat-p' }, (next) => {
-          expect(next.categories.map((item) => item.id)).toEqual(['cat-w'])
+          expect(next.categories.some((item) => item.id === 'cat-p')).toBe(false)
+          expect(next.categories.some((item) => item.id === 'cat-w')).toBe(true)
           expect(next.elements[0]?.categoryIds).toEqual(['cat-w'])
         })
       },

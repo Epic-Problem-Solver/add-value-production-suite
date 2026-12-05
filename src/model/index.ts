@@ -7,6 +7,7 @@ export {
   deviceTimeZone,
 } from './defaults'
 export { newId } from './ids'
+export { adoptImported, builtinCategories, unusedColor, unusedLetter } from './categories'
 export { createProject, type CreateProjectOptions } from './create'
 export { ApplyError, apply } from './apply'
 export { HISTORY_LIMIT, commit, createHistory, redo, undo, type History } from './history'
