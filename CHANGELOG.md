@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.3
+
+- Select script text and tag it with keys 1 to 9 or Tag as. The tag keeps its words. If those words are deleted, the breakdown says the tag text was not found. An element can be added to a scene without appearing in the text.
+
 ### step 3.2
 
 - Speaking characters become cast elements, numbered from their first line. Renumber cast IDs puts those numbers back in appearance order.

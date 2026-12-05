@@ -272,7 +272,7 @@ function reset(pattern: RegExp): RegExp {
   return pattern
 }
 
-function splitLines(source: string): string[] {
+export function splitLines(source: string): string[] {
   const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source
   if (text.length === 0) return []
   const ended = /\r\n|\r|\n$/.test(text)

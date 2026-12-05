@@ -50,6 +50,7 @@ export function Shell() {
   const savingFile = useRef(false)
   const pickRef = useRef<() => void>(() => {})
   const library = useProjectLibrary(setStatus)
+  const { undo, redo } = library
   const openProject = library.records?.find((row) => row.project.id === openId)?.project
   const hidden = new Set<string>(openProject?.hiddenModules ?? [])
   const visibleNav = navItems.filter(([id]) => id === 'settings' || !hidden.has(id))
@@ -113,6 +114,21 @@ export function Shell() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target
+      const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+      if ((event.ctrlKey || event.metaKey) && !inField) {
+        const key = event.key.toLowerCase()
+        if (key === 'z' && !event.shiftKey) {
+          event.preventDefault()
+          void undo()
+          return
+        }
+        if (key === 'y' || (key === 'z' && event.shiftKey)) {
+          event.preventDefault()
+          void redo()
+          return
+        }
+      }
       if ((!event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 's') return
       event.preventDefault()
       if (event.repeat) return
@@ -120,7 +136,7 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [saveFile])
+  }, [redo, saveFile, undo])
 
   function chooseTheme(choice: ThemeChoice) {
     setThemeChoice(choice)
@@ -236,6 +252,10 @@ export function Shell() {
               onNumber={(sceneId, number) => {
                 if (!openProject) return
                 void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
+              }}
+              onCommand={(command) => {
+                if (!openProject) return
+                void library.change(openProject.id, command)
               }}
             />
           ) : null}

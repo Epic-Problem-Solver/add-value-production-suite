@@ -35,25 +35,6 @@ export function Home({
     trigger?.focus()
   }, [])
 
-  const { undo, redo } = library
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      const target = event.target
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
-      if (!event.ctrlKey && !event.metaKey) return
-      const key = event.key.toLowerCase()
-      if (key === 'z' && !event.shiftKey) {
-        event.preventDefault()
-        void undo()
-      } else if (key === 'y' || (key === 'z' && event.shiftKey)) {
-        event.preventDefault()
-        void redo()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
-
   useEffect(() => {
     const dialog = dialogRef.current
     if (!pendingDelete || !dialog) return

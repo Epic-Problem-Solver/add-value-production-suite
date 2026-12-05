@@ -1,0 +1,339 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { newId, type Command, type Element, type Project, type Scene } from '../model'
+import { lineSlices, occurrenceOf, reviseSceneText, sceneBody } from '../model/tag'
+import { copy, fill } from './copy'
+
+interface QuoteSelection {
+  quote: string
+  occurrence: number
+}
+
+export function ScriptTagger({
+  project,
+  scene,
+  onCommand,
+}: {
+  project: Project
+  scene: Scene
+  onCommand: (command: Command) => void
+}) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const selectionRef = useRef<QuoteSelection | null>(null)
+  const [selection, setSelection] = useState<QuoteSelection | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [manualName, setManualName] = useState('')
+  const [manualCategory, setManualCategory] = useState(project.categories[0]?.id ?? '')
+  const body = project.script ? sceneBody(project.script.fountain, scene) : ''
+  const locked = project.script?.locked ?? false
+  const lines = body.length === 0 ? [] : body.split('\n')
+
+  function remember(next: QuoteSelection | null) {
+    selectionRef.current = next
+    setSelection(next)
+  }
+
+  function readSelection() {
+    const root = rootRef.current
+    remember(root ? quoteIn(root, body) : null)
+  }
+
+  const tagAs = useCallback(
+    (categoryId: string) => {
+      const picked = selectionRef.current
+      const category = project.categories.find((item) => item.id === categoryId)
+      if (!picked || !category) return
+      const existing = scene.highlights.find(
+        (highlight) =>
+          highlight.quote === picked.quote && highlight.occurrence === picked.occurrence && !highlight.lost,
+      )
+      if (existing) {
+        const element = project.elements.find((item) => item.id === existing.elementId)
+        if (element && !element.categoryIds.includes(category.id)) {
+          onCommand({
+            type: 'update-element',
+            elementId: element.id,
+            patch: { categoryIds: [...element.categoryIds, category.id] },
+          })
+        }
+      } else {
+        const found = project.elements.find(
+          (item) => item.name === picked.quote && item.categoryIds.includes(category.id),
+        )
+        const elementId = found?.id ?? newId()
+        if (!found) {
+          const created: Element = {
+            id: elementId,
+            name: picked.quote,
+            categoryIds: [category.id],
+            notes: '',
+            source: 'script',
+            status: 'accepted',
+          }
+          onCommand({ type: 'add-element', element: created })
+        }
+        onCommand({
+          type: 'tag',
+          sceneId: scene.id,
+          elementId,
+          quote: picked.quote,
+          occurrence: picked.occurrence,
+        })
+      }
+      setNotice(fill(copy.tagged, { name: picked.quote, category: category.name }))
+      setMenuOpen(false)
+    },
+    [onCommand, project, scene],
+  )
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (!/^[1-9]$/.test(event.key)) return
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        const name = target.tagName
+        if (name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT' || target.isContentEditable) return
+      }
+      const root = rootRef.current
+      const live = root ? quoteIn(root, body) : null
+      if (live) remember(live)
+      const category = project.categories[Number(event.key) - 1]
+      if (!category || !(live ?? selectionRef.current)) return
+      event.preventDefault()
+      tagAs(category.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [body, project.categories, tagAs])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setMenuOpen(false)
+      menuRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
+
+  function addManual() {
+    const name = manualName.trim()
+    const category = project.categories.find((item) => item.id === manualCategory)
+    if (!name || !category) return
+    const id = newId()
+    onCommand({
+      type: 'add-element',
+      element: {
+        id,
+        name,
+        categoryIds: [category.id],
+        notes: '',
+        source: 'manual',
+        status: 'accepted',
+      },
+    })
+    onCommand({
+      type: 'update-scene',
+      sceneId: scene.id,
+      patch: { elementIds: [...scene.elementIds, id] },
+    })
+    setManualName('')
+  }
+
+  return (
+    <div className="tagger">
+      <div className="tag-menu">
+        <button
+          type="button"
+          ref={menuRef}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          disabled={!selection}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {copy.tagAs}
+        </button>
+        {menuOpen ? (
+          <div className="tag-menu-list" role="menu">
+            {project.categories.map((category, index) => (
+              <button
+                key={category.id}
+                type="button"
+                role="menuitem"
+                onClick={() => tagAs(category.id)}
+              >
+                {category.letter} {category.name}
+                {index < 9 ? ` ${index + 1}` : ''}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {notice ? (
+        <p className="scene-note" role="status">
+          {notice}
+        </p>
+      ) : null}
+      <div
+        className="script-text"
+        ref={rootRef}
+        onMouseUp={readSelection}
+        onKeyUp={readSelection}
+      >
+        {lines.map((line, index) => {
+          const lineStart = lines.slice(0, index).reduce((sum, item) => sum + item.length + 1, 0)
+          const slices = lineSlices(lineStart, line, body, scene.highlights)
+          return (
+            <span key={`${scene.id}-${index}`}>
+              {index > 0 ? '\n' : null}
+              {slices.map((slice, sliceAt) => {
+                if (!slice.elementId) return <span key={sliceAt}>{slice.text}</span>
+                const element = project.elements.find((item) => item.id === slice.elementId)
+                const letters = (element?.categoryIds ?? [])
+                  .map((id) => project.categories.find((item) => item.id === id)?.letter)
+                  .filter((letter) => letter !== undefined)
+                const color = project.categories.find((item) => item.id === element?.categoryIds[0])?.color
+                return (
+                  <mark key={sliceAt} className="tag-mark" data-color={color}>
+                    {slice.text}
+                    <span className="tag-letter">{letters.join(' ')}</span>
+                  </mark>
+                )
+              })}
+            </span>
+          )
+        })}
+      </div>
+      <ul className="element-list">
+        {scene.highlights.map((highlight) => {
+          const element = project.elements.find((item) => item.id === highlight.elementId)
+          const name = element?.name ?? highlight.quote
+          return (
+            <li key={`${highlight.elementId}-${highlight.quote}-${highlight.occurrence}`} className="element-row">
+              {highlight.lost ? <span>{copy.tagNotFound}</span> : null}
+              <span>{name}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onCommand({
+                    type: 'remove-tag',
+                    sceneId: scene.id,
+                    elementId: highlight.elementId,
+                    quote: highlight.quote,
+                    occurrence: highlight.occurrence,
+                  })
+                }
+              >
+                {copy.removeTag} {name}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {locked ? null : (
+        <form
+          className="element-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            addManual()
+          }}
+        >
+          <label>
+            {copy.sceneText}
+            <textarea
+              key={`${scene.id}:${body}`}
+              defaultValue={body}
+              onBlur={(event) => {
+                if (!project.script || event.target.value === body) return
+                const revised = reviseSceneText(project, scene.id, event.target.value)
+                onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+              }}
+            />
+          </label>
+          <label>
+            {copy.elementName}
+            <input
+              type="text"
+              aria-label={`${copy.elementName}, this scene`}
+              value={manualName}
+              onChange={(event) => setManualName(event.target.value)}
+            />
+          </label>
+          <label>
+            {copy.sceneCategory}
+            <select value={manualCategory} onChange={(event) => setManualCategory(event.target.value)}>
+              {project.categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" disabled={manualName.trim().length === 0 || manualCategory.length === 0}>
+            {copy.addToScene}
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}
+
+function quoteIn(root: HTMLElement, text: string): QuoteSelection | null {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
+  const range = selection.getRangeAt(0)
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null
+  const fragment = range.cloneContents()
+  fragment.querySelectorAll('.tag-letter').forEach((node) => node.remove())
+  const raw = fragment.textContent ?? ''
+  const quote = raw.trim()
+  if (!quote) return null
+  const lead = raw.indexOf(quote)
+  const start = offsetBefore(root, range.startContainer, range.startOffset) + (lead < 0 ? 0 : lead)
+  if (text.slice(start, start + quote.length) !== quote) return null
+  const occurrence = occurrenceOf(text, quote, start)
+  if (occurrence < 1) return null
+  return { quote, occurrence }
+}
+
+function offsetBefore(root: HTMLElement, container: Node, offset: number): number {
+  const point = textPoint(container, offset)
+  if (!point) return 0
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      return node.parentElement?.closest('.tag-letter') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    },
+  })
+  let count = 0
+  let current = walker.nextNode()
+  while (current) {
+    if (current === point.node) return count + Math.min(point.offset, current.textContent?.length ?? 0)
+    count += current.textContent?.length ?? 0
+    current = walker.nextNode()
+  }
+  return count
+}
+
+function textPoint(container: Node, offset: number): { node: Text; offset: number } | null {
+  if (container instanceof Text) return { node: container, offset }
+  const child = container.childNodes[offset] ?? container.childNodes[offset - 1]
+  if (!child) return null
+  if (child instanceof Text) {
+    return {
+      node: child,
+      offset: container.childNodes[offset] ? 0 : (child.textContent?.length ?? 0),
+    }
+  }
+  const nested = child instanceof HTMLElement ? firstText(child) : null
+  return nested ? { node: nested, offset: 0 } : null
+}
+
+function firstText(root: HTMLElement): Text | null {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const node = walker.nextNode()
+  return node instanceof Text ? node : null
+}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
-import type { Project } from '../model'
+import type { Command, Project } from '../model'
 import { copy, fill } from './copy'
+import { ScriptTagger } from './ScriptTagger'
 
 export function ImportScreen({
   visible,
@@ -239,15 +240,19 @@ export function Breakdown({
   onInsert,
   onOmit,
   onNumber,
+  onCommand,
 }: {
   project: Project | undefined
   onInsert: (sceneId: string) => void
   onOmit: (sceneId: string, omitted: boolean) => void
   onNumber: (sceneId: string, number: string) => void
+  onCommand: (command: Command) => void
 }) {
   const scenes = project?.scenes ?? []
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   if (!project?.script || scenes.length === 0) return <p>{copy.breakdownEmpty}</p>
   const locked = project.script.locked
+  const selected = scenes.find((scene) => scene.id === selectedId) ?? scenes[0]
   return (
     <>
       {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
@@ -255,7 +260,9 @@ export function Breakdown({
         {scenes.map((scene) => (
           <li key={scene.id}>
             <div className="scene-row">
-              <span>{scene.omitted ? copy.omitted : scene.heading}</span>
+              <button type="button" aria-pressed={scene.id === selected?.id} onClick={() => setSelectedId(scene.id)}>
+                {scene.omitted ? copy.omitted : scene.heading}
+              </button>
               <label>
                 {copy.sceneNumber}
                 <input
@@ -281,6 +288,7 @@ export function Breakdown({
           </li>
         ))}
       </ol>
+      {selected ? <ScriptTagger project={project} scene={selected} onCommand={onCommand} /> : null}
     </>
   )
 }
