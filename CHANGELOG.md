@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.2
+
+- Speaking characters become cast elements, numbered from their first line. Renumber cast IDs puts those numbers back in appearance order.
+
 ### step 3.1
 
 - A new project starts with the breakdown categories. Each chip has a colour and a letter. An element can belong to more than one category.

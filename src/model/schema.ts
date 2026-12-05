@@ -491,6 +491,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('add-element'), element: elementSchema }),
   z.strictObject({ type: z.literal('update-element'), elementId: id, patch: elementPatchSchema }),
   z.strictObject({ type: z.literal('remove-element'), elementId: id }),
+  z.strictObject({ type: z.literal('renumber-cast') }),
   z.strictObject({
     type: z.literal('merge-elements'),
     keepId: id,

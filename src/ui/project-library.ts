@@ -363,6 +363,7 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
           for (const element of adopted.elements) {
             project = apply(project, { type: 'add-element', element })
           }
+          project = apply(project, { type: 'renumber-cast' })
         } catch {
           return null
         }

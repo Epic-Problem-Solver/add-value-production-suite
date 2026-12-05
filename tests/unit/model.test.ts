@@ -419,6 +419,28 @@ describe('commands', () => {
       },
     },
     {
+      type: 'renumber-cast',
+      run: () => {
+        const withScript = apply(base(), {
+          type: 'set-script',
+          script: {
+            source: 'fountain',
+            fountain: 'INT. BARN - DAY\n\nMAYA\nHello.\n\nJON\nHi.\n',
+            titlePage: {},
+            locked: false,
+            importReport: { sceneCount: 1, pageCount: 1, issues: [] },
+          },
+          scenes: [],
+        })
+        expectCommand(withScript, { type: 'renumber-cast' }, (next) => {
+          expect(next.elements.map((item) => [item.name, item.castId])).toEqual([
+            ['MAYA', 1],
+            ['JON', 2],
+          ])
+        })
+      },
+    },
+    {
       type: 'merge-elements',
       run: () => {
         let project = apply(base(), { type: 'add-category', category: category('cat-p') })

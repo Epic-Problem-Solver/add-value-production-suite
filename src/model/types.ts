@@ -60,6 +60,7 @@ export const commandTypes = [
   'add-element',
   'update-element',
   'remove-element',
+  'renumber-cast',
   'merge-elements',
   'tag',
   'remove-tag',
@@ -385,6 +386,7 @@ export type Command =
   | { type: 'add-element'; element: Element }
   | { type: 'update-element'; elementId: Id; patch: ElementPatch }
   | { type: 'remove-element'; elementId: Id }
+  | { type: 'renumber-cast' }
   | { type: 'merge-elements'; keepId: Id; dropIds: Id[] }
   | { type: 'tag'; sceneId: Id; elementId: Id; quote: string; occurrence: number }
   | { type: 'remove-tag'; sceneId: Id; elementId: Id; quote: string; occurrence: number }

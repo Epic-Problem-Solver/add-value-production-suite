@@ -51,6 +51,11 @@ export function Categories({
   return (
     <section className="categories">
       <h2>{copy.categoriesHeading}</h2>
+      {project.script ? (
+        <button type="button" onClick={() => onCommand({ type: 'renumber-cast' })}>
+          {copy.renumberCast}
+        </button>
+      ) : null}
       <ul className="category-list">
         {project.categories.map((category) => (
           <li key={category.id} className="category-row">
@@ -161,7 +166,7 @@ export function Categories({
       <ul className="element-list">
         {project.elements.map((element) => (
           <li key={element.id} className="element-row">
-            <span>{element.name}</span>
+            <span>{element.castId ? `${element.castId} ${element.name}` : element.name}</span>
             {element.categoryIds.map((categoryId) => {
               const category = project.categories.find((item) => item.id === categoryId)
               if (!category) return null

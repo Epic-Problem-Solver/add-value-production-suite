@@ -1,3 +1,4 @@
+import { assignCastIds } from './cast'
 import { newId } from './ids'
 import { commandSchema, validate } from './schema'
 import type { Command, ContactRef, Highlight, Id, Project, Scene, Schedule, Strip } from './types'
@@ -121,6 +122,9 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
       requireById(project.elements, command.elementId, 'element')
       project.elements = project.elements.filter((element) => element.id !== command.elementId)
       forgetElement(project, command.elementId)
+      return
+    case 'renumber-cast':
+      assignCastIds(project, ids)
       return
     case 'merge-elements':
       mergeElements(project, command.keepId, command.dropIds)

@@ -124,6 +124,7 @@ export const copy = {
   removeCategory: 'Remove category',
   elementName: 'Element name',
   addElement: 'Add element',
+  renumberCast: 'Renumber cast IDs',
   elementCategories: 'Categories for this element',
   scriptSettings: 'Script settings',
   lockScript: 'Lock script',
