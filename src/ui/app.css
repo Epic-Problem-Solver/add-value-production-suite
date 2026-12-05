@@ -449,6 +449,44 @@ dialog::backdrop {
   margin-top: var(--space-5);
 }
 
+.find-bar {
+  margin-bottom: var(--space-4);
+}
+
+.find-bar label,
+.element-profile label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.find-bar input,
+.element-profile input,
+.element-profile textarea {
+  width: 100%;
+}
+
+.find-results {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+
+.element-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.element-profile h3 {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 650;
+}
+
 .category-list,
 .element-list {
   list-style: none;

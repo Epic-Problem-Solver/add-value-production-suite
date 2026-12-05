@@ -45,6 +45,8 @@ export function Shell() {
   const [status, setStatus] = useState('')
   const [updateReady, setUpdateReady] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [pickedSceneId, setPickedSceneId] = useState<string | null>(null)
+  const [profileElementId, setProfileElementId] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
@@ -257,11 +259,19 @@ export function Shell() {
                 if (!openProject) return
                 void library.change(openProject.id, command)
               }}
+              sceneId={pickedSceneId}
+              onSelectScene={setPickedSceneId}
+              onOpenElement={setProfileElementId}
+              onFocusHeading={() => headingRef.current?.focus()}
             />
           ) : null}
           {view === 'breakdown' && openProject ? (
             <Categories
               project={openProject}
+              profileElementId={profileElementId}
+              onProfile={setProfileElementId}
+              onSelectScene={setPickedSceneId}
+              onUndo={() => void undo()}
               onCommand={(command) => {
                 void library.change(openProject.id, command)
               }}

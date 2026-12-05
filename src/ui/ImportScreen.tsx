@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
-import type { Command, Project } from '../model'
+import type { Command, Element, Project, Scene } from '../model'
 import { copy, fill } from './copy'
 import { ScenePanel } from './ScenePanel'
 import { ScriptTagger } from './ScriptTagger'
@@ -236,26 +236,139 @@ export function ScriptSettings({ locked, onLock }: { locked: boolean; onLock: (l
   )
 }
 
+function sceneHaystack(scene: Scene, elements: readonly Element[]): string {
+  const names = elements
+    .filter(
+      (element) =>
+        scene.elementIds.includes(element.id) ||
+        scene.highlights.some((highlight) => highlight.elementId === element.id),
+    )
+    .map((element) => element.name)
+  return [scene.heading, scene.number, scene.set, scene.synopsis, scene.notes, ...names].join('\n').toLowerCase()
+}
+
 export function Breakdown({
   project,
   onInsert,
   onOmit,
   onNumber,
   onCommand,
+  sceneId,
+  onSelectScene,
+  onOpenElement,
+  onFocusHeading,
 }: {
   project: Project | undefined
   onInsert: (sceneId: string) => void
   onOmit: (sceneId: string, omitted: boolean) => void
   onNumber: (sceneId: string, number: string) => void
   onCommand: (command: Command) => void
+  sceneId: string | null
+  onSelectScene: (sceneId: string) => void
+  onOpenElement: (elementId: string) => void
+  onFocusHeading: () => void
 }) {
-  const scenes = project?.scenes ?? []
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  if (!project?.script || scenes.length === 0) return <p>{copy.breakdownEmpty}</p>
+  const scenes = useMemo(() => project?.scenes ?? [], [project])
+  const elements = useMemo(() => project?.elements ?? [], [project])
+  const [query, setQuery] = useState('')
+  const queryRef = useRef('')
+  const findRef = useRef<HTMLInputElement>(null)
+  function setFind(value: string) {
+    queryRef.current = value
+    setQuery(value)
+  }
+  const selected = scenes.find((scene) => scene.id === sceneId) ?? scenes[0]
+  const needle = query.trim().toLowerCase()
+  const matchedScenes = useMemo(
+    () => (needle ? scenes.filter((scene) => sceneHaystack(scene, elements).includes(needle)) : []),
+    [elements, needle, scenes],
+  )
+  const matchedElements = useMemo(
+    () =>
+      needle ? elements.filter((element) => `${element.name}\n${element.notes}`.toLowerCase().includes(needle)) : [],
+    [elements, needle],
+  )
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        findRef.current?.focus()
+        findRef.current?.select()
+        return
+      }
+      if (event.key === 'Escape' && document.activeElement === findRef.current) {
+        event.preventDefault()
+        setFind('')
+        onFocusHeading()
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'j' && event.key.toLowerCase() !== 'k') return
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        const name = target.tagName
+        if (name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT' || target.isContentEditable) return
+      }
+      const needleNow = queryRef.current.trim().toLowerCase()
+      const pool = needleNow ? scenes.filter((scene) => sceneHaystack(scene, elements).includes(needleNow)) : scenes
+      if (pool.length === 0) return
+      const index = pool.findIndex((scene) => scene.id === selected?.id)
+      const delta = event.key.toLowerCase() === 'j' ? 1 : -1
+      const next = index < 0 ? pool[delta > 0 ? 0 : pool.length - 1] : pool[index + delta]
+      if (!next) return
+      event.preventDefault()
+      onSelectScene(next.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [elements, onFocusHeading, onSelectScene, scenes, selected?.id])
+
+  const find = project ? (
+    <form
+      className="find-bar"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault()
+      }}
+    >
+      <label>
+        {copy.findSceneOrElement}
+        <input ref={findRef} value={query} onChange={(event) => setFind(event.target.value)} />
+      </label>
+      {needle ? (
+        <ul className="find-results" aria-label={copy.findResults}>
+          {matchedScenes.map((scene) => (
+            <li key={scene.id}>
+              <button type="button" onClick={() => onSelectScene(scene.id)}>
+                {scene.omitted ? copy.omitted : scene.heading}
+              </button>
+            </li>
+          ))}
+          {matchedElements.map((element) => (
+            <li key={element.id}>
+              <button type="button" onClick={() => onOpenElement(element.id)}>
+                {element.castId ? `${element.castId} ${element.name}` : element.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </form>
+  ) : null
+
+  if (!project?.script || scenes.length === 0) {
+    return (
+      <>
+        {find}
+        <p>{copy.breakdownEmpty}</p>
+      </>
+    )
+  }
   const locked = project.script.locked
-  const selected = scenes.find((scene) => scene.id === selectedId) ?? scenes[0]
   return (
     <>
+      {find}
       {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
       <div className="breakdown-columns">
         <div>
@@ -266,7 +379,7 @@ export function Breakdown({
                   <button
                     type="button"
                     aria-pressed={scene.id === selected?.id}
-                    onClick={() => setSelectedId(scene.id)}
+                    onClick={() => onSelectScene(scene.id)}
                   >
                     {scene.omitted ? copy.omitted : scene.heading}
                   </button>

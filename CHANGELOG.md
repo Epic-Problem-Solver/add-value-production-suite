@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 3.5
+
+- An element opens to its name, notes, categories, and the scenes it is on. Merge, rename, and remove apply everywhere. Ctrl+F finds scenes and elements. J and K move between scenes.
+
 ### step 3.4
 
 - The selected scene has notes, a synopsis, a set, a shoot location, prep and shoot estimates, and a story day. Omit and restore stay on the scene row. A scene with no elements says it is not broken down.
