@@ -16,11 +16,21 @@ import type { BannerType } from '../model/types'
 import { syncedStrips } from '../model/strips'
 import { dismissStrip, moveStrip, placeOnBoard, sceneMove, boneyardDropId } from '../schedule/move'
 import { formatEighths, stripLabel, stripPaper } from '../schedule/paper'
+import { dayTotals, formatClock, type DayTotal } from '../schedule/totals'
 import { copy, fill } from './copy'
 import { moduleLabels } from './modules'
+import { ScenePanel } from './ScenePanel'
 
 function restStrategy() {
   return null
+}
+
+const zoomSteps = [1, 1.25, 1.5, 1.75, 2]
+
+function stepZoom(current: number, direction: 1 | -1): number {
+  const index = zoomSteps.indexOf(current)
+  const next = zoomSteps[index + direction]
+  return next ?? current
 }
 
 export function Stripboard({
@@ -39,6 +49,11 @@ export function Stripboard({
   const [bannerText, setBannerText] = useState('')
   const [bannerKind, setBannerKind] = useState<BannerType>('meal')
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [editorId, setEditorId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [bulkLocation, setBulkLocation] = useState('')
+  const [bulkCast, setBulkCast] = useState('')
+  const [zoom, setZoom] = useState(1)
   const [message, setMessage] = useState('')
   const [undoable, setUndoable] = useState(false)
   const filled = useRef<string | null>(null)
@@ -101,6 +116,19 @@ export function Stripboard({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+      const closer = event.key === '-' || event.key === '_'
+      const wider = event.key === '=' || event.key === '+'
+      if (!closer && !wider) return
+      event.preventDefault()
+      setZoom((current) => stepZoom(current, wider ? 1 : -1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key.toLowerCase() !== 'd') return
       const target = event.target
@@ -154,6 +182,51 @@ export function Stripboard({
 
   const boneyardLabel = fill(copy.boneyardCount, { n: String(boneyard.length) })
   const [dndSink, setDndSink] = useState<HTMLDivElement | null>(null)
+  const totals = project ? dayTotals(strips, project.scenes, project.settings) : []
+  const cast = (project?.elements ?? []).filter((element) => element.categoryIds.includes('builtin-cast'))
+  const editing = strips.find((strip) => strip.id === editorId)
+  const editingScene = editing?.kind === 'scene' ? (project?.scenes.find((scene) => scene.id === editing.sceneId) ?? null) : null
+  const selectedStrips = strips.filter((strip) => selected.includes(strip.id))
+
+  function toggleSelected(id: string) {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  function assignLocation() {
+    if (!bulkLocation) return
+    for (const strip of selectedStrips) {
+      if (strip.kind !== 'scene') continue
+      onCommand({ type: 'update-scene', sceneId: strip.sceneId, patch: { locationId: bulkLocation } })
+    }
+  }
+
+  function assignCast() {
+    if (!project || !bulkCast) return
+    const manuals = new Set(selectedStrips.filter((strip) => strip.kind === 'manual').map((strip) => strip.id))
+    if (manuals.size > 0 && schedule) {
+      onCommand({
+        type: 'set-strips',
+        scheduleId: schedule.id,
+        strips: schedule.strips.map((strip) => {
+          if (strip.kind !== 'manual' || !manuals.has(strip.id) || strip.castIds.includes(bulkCast)) return strip
+          return { ...strip, castIds: [...strip.castIds, bulkCast] }
+        }),
+      })
+    }
+    for (const strip of selectedStrips) {
+      if (strip.kind !== 'scene') continue
+      const scene = project.scenes.find((item) => item.id === strip.sceneId)
+      if (!scene || scene.elementIds.includes(bulkCast)) continue
+      onCommand({ type: 'update-scene', sceneId: scene.id, patch: { elementIds: [...scene.elementIds, bulkCast] } })
+    }
+  }
+
+  function toggleCast(scene: Scene, elementId: string) {
+    const elementIds = scene.elementIds.includes(elementId)
+      ? scene.elementIds.filter((id) => id !== elementId)
+      : [...scene.elementIds, elementId]
+    onCommand({ type: 'update-scene', sceneId: scene.id, patch: { elementIds } })
+  }
 
   return (
     <>
@@ -181,6 +254,12 @@ export function Stripboard({
             </button>
           </form>
           <div className="element-form">
+            <button type="button" onClick={() => setZoom((current) => stepZoom(current, -1))} disabled={zoom === zoomSteps[0]}>
+              {copy.zoomOut}
+            </button>
+            <button type="button" onClick={() => setZoom((current) => stepZoom(current, 1))} disabled={zoom === zoomSteps[zoomSteps.length - 1]}>
+              {copy.zoomIn}
+            </button>
             <button type="button" onClick={() => addDay(focusedId)}>
               {copy.addDayBreak}
             </button>
@@ -202,6 +281,60 @@ export function Stripboard({
               </button>
             </form>
           </div>
+          {strips.length > 0 ? (
+            <div className="element-form">
+              <label>
+                {copy.shootLocation}
+                <select value={bulkLocation} onChange={(event) => setBulkLocation(event.target.value)}>
+                  <option value="">{copy.noShootLocation}</option>
+                  {project.locations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" disabled={bulkLocation.length === 0 || !selectedStrips.some((strip) => strip.kind === 'scene')} onClick={assignLocation}>
+                {copy.assignLocation}
+              </button>
+              {cast.length > 0 ? (
+                <>
+                  <label>
+                    {copy.sortCast}
+                    <select value={bulkCast} onChange={(event) => setBulkCast(event.target.value)}>
+                      <option value="">{copy.sortCast}</option>
+                      {cast.map((element) => (
+                        <option key={element.id} value={element.id}>
+                          {element.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" disabled={bulkCast.length === 0 || selectedStrips.length === 0} onClick={assignCast}>
+                    {copy.assignCast}
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {project && editingScene ? (
+            <>
+              <ScenePanel project={project} scene={editingScene} onCommand={onCommand} />
+              <fieldset>
+                <legend>{copy.sortCast}</legend>
+                {cast.map((element) => (
+                  <label key={element.id}>
+                    <input
+                      type="checkbox"
+                      checked={editingScene.elementIds.includes(element.id)}
+                      onChange={() => toggleCast(editingScene, element.id)}
+                    />
+                    {element.name}
+                  </label>
+                ))}
+              </fieldset>
+            </>
+          ) : null}
         </>
       ) : (
         <button type="button" disabled>
@@ -219,6 +352,7 @@ export function Stripboard({
               onDragEnd={onDragEnd}
               accessibility={{ container: dndSink }}
             >
+              <div className="strip-scale" data-zoom={String(zoom)} style={{ zoom }}>
               <SortableContext items={strips.map((strip) => strip.id)} strategy={restStrategy}>
                 {board.length > 0 ? (
                   <ul aria-label={moduleLabels.stripboard} className="stripboard">
@@ -227,8 +361,13 @@ export function Stripboard({
                         key={strip.id}
                         strip={strip}
                         scene={strip.kind === 'scene' ? (project.scenes.find((item) => item.id === strip.sceneId) ?? null) : null}
+                        total={strip.kind === 'day' ? totals.find((item) => item.dayId === strip.id) : undefined}
+                        selected={selected.includes(strip.id)}
+                        editing={editorId === strip.id}
                         onRemove={remove}
                         onFocus={setFocusedId}
+                        onToggle={toggleSelected}
+                        onEdit={setEditorId}
                       />
                     ))}
                   </ul>
@@ -241,14 +380,19 @@ export function Stripboard({
                         key={strip.id}
                         strip={strip}
                         scene={strip.kind === 'scene' ? (project.scenes.find((item) => item.id === strip.sceneId) ?? null) : null}
+                        selected={selected.includes(strip.id)}
+                        editing={editorId === strip.id}
                         onRemove={remove}
                         onFocus={setFocusedId}
+                        onToggle={toggleSelected}
+                        onEdit={setEditorId}
                       />
                     ))}
                   </ul>
                 ) : null}
               </SortableContext>
               <BoneyardPad />
+              </div>
             </DndContext>
           ) : null}
         </>
@@ -265,13 +409,23 @@ function BoneyardPad() {
 function SortableStrip({
   strip,
   scene,
+  total,
+  selected,
+  editing,
   onRemove,
   onFocus,
+  onToggle,
+  onEdit,
 }: {
   strip: Strip
   scene: Scene | null
+  total?: DayTotal
+  selected: boolean
+  editing: boolean
   onRemove: (id: string) => void
   onFocus: (id: string) => void
+  onToggle: (id: string) => void
+  onEdit: (id: string | null) => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: strip.id,
@@ -300,6 +454,14 @@ function SortableStrip({
       >
         <span aria-hidden="true">⋮⋮</span>
       </button>
+      {strip.kind === 'scene' || strip.kind === 'manual' ? (
+        <input
+          type="checkbox"
+          checked={selected}
+          aria-label={strip.kind === 'scene' ? (scene?.heading ?? strip.id) : strip.title}
+          onChange={() => onToggle(strip.id)}
+        />
+      ) : null}
       {strip.kind === 'scene' && scene ? (
         <>
           <span className="strip-label">{stripLabel(scene.intExt, scene.timeOfDay)}</span>
@@ -314,12 +476,24 @@ function SortableStrip({
           <span className="strip-eighths">{formatEighths(strip.eighths)}</span>
         </>
       ) : null}
-      {strip.kind === 'day' ? <span className="strip-label">{strip.label}</span> : null}
+      {strip.kind === 'day' ? (
+        <>
+          <span className="strip-label">{strip.label}</span>
+          <span className="strip-eighths">{formatEighths(total?.eighths ?? 0)}</span>
+          <span>{formatClock(total?.minutes ?? 0)}</span>
+          {total && total.scenes === 0 ? <span>{copy.noScenesDay}</span> : null}
+        </>
+      ) : null}
       {strip.kind === 'banner' ? (
         <>
           <span className="strip-label">{bannerLabel(strip.type)}</span>
           <span>{strip.text}</span>
         </>
+      ) : null}
+      {strip.kind === 'scene' ? (
+        <button type="button" aria-pressed={editing} onClick={() => onEdit(editing ? null : strip.id)}>
+          {copy.editStrip}
+        </button>
       ) : null}
       <button type="button" onClick={() => onRemove(strip.id)}>
         {copy.deleteStrip}

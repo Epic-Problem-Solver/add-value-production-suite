@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 4.3
+
+- A strip can edit its scene and cast. Selected strips can take a location or a cast member together. Zoom in and Zoom out scale the board. Each day shows its eighths, estimated time, and an empty day stays at zero.
+
 ### step 4.2
 
 - Strips move by drag or by Space, arrows, and Esc. Day breaks and meal, move, and note banners split the board. A day break cannot be dropped in the boneyard. Deleting a strip parks it there, or removes it, and Undo puts it back.
