@@ -12,6 +12,8 @@ The Go launcher is not built yet. Copied and adapted source is listed here with 
 | `src/paginate/profiles.ts` | [ifrost/afterwriting-labs](https://github.com/ifrost/afterwriting-labs) `js/utils/print-profiles.js` (Letter and A4 line widths) | `9ce868c8d047eccfab6d88333af1ed3148569687` | MIT | (c) 2015-2020 Piotr Jamróz |
 | `src/import/fdx.ts` | [wildwinter/screenplay-tools](https://github.com/wildwinter/screenplay-tools) `javascript/src/fdx/parser.js` (`FDXParser` paragraph types) | `e3659406de7ab293b17125e065ed8b4f9af74203` | MIT | (c) 2024 Ian Thomas |
 | `src/import/pdf.ts` | [nachobust/FilmOrganizer](https://github.com/nachobust/FilmOrganizer) `src/pdf-import.ts` (`parsePDF`, `parasFromLayout`) | `f3e4252ad03a78aeff54aa1dc09f9ffd2d882107` | MIT | (c) 2026 nachobust |
+| `src/estimate/dictionary.ts` | [nachobust/FilmOrganizer](https://github.com/nachobust/FilmOrganizer) `src/rules-dictionary.ts` (`CATEGORY_TERMS`, `RISK_TERMS`, `CAPS_STOPWORDS`, `NAME_TITLES`) | `f3e4252ad03a78aeff54aa1dc09f9ffd2d882107` | MIT | (c) 2026 nachobust |
+| `src/estimate/estimate.ts` | [nachobust/FilmOrganizer](https://github.com/nachobust/FilmOrganizer) `src/rules.ts` (`ruleSuggestions`) | `f3e4252ad03a78aeff54aa1dc09f9ffd2d882107` | MIT | (c) 2026 nachobust |
 
 The VS Code imports, config loader, and HTML preview from that parser are not included. Scene classification, dual dialogue, and the emphasis lexer are.
 

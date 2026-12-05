@@ -35,6 +35,8 @@ export function Categories({
   const [notice, setNotice] = useState('')
   const elementReady = elementName.trim().length > 0 && picked.length > 0
   const selected = project.elements.filter((element) => selectedIds.includes(element.id))
+  const confirmedElements = project.elements.filter((element) => element.status !== 'suggested')
+  const suggestedElements = project.elements.filter((element) => element.status === 'suggested')
   const profile = project.elements.find((element) => element.id === profileElementId) ?? null
   const appearances = profile
     ? project.scenes.filter(
@@ -262,8 +264,9 @@ export function Categories({
       ) : null}
       {project.elements.length > 0 ? (
         <>
+          {confirmedElements.length > 0 ? (
           <ul className="element-list">
-            {project.elements.map((element) => (
+            {confirmedElements.map((element) => (
               <li key={element.id} className="element-row">
                 <label>
                   <input
@@ -294,6 +297,44 @@ export function Categories({
               </li>
             ))}
           </ul>
+          ) : null}
+          {suggestedElements.length > 0 ? (
+            <>
+              <h3>{fill(copy.suggestedCount, { count: String(suggestedElements.length) })}</h3>
+              <ul className="element-list">
+                {suggestedElements.map((element) => (
+                  <li key={element.id} className="element-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label={`${copy.selectElement} ${elementLabel(element)}`}
+                        checked={selectedIds.includes(element.id)}
+                        onChange={() => toggleSelected(element.id)}
+                      />
+                      {copy.selectElement}
+                    </label>
+                    <button
+                      type="button"
+                      aria-pressed={profile?.id === element.id}
+                      aria-label={`${copy.elementProfile} ${elementLabel(element)}`}
+                      onClick={() => onProfile(element.id)}
+                    >
+                      {elementLabel(element)}
+                    </button>
+                    {element.categoryIds.map((categoryId) => {
+                      const category = project.categories.find((item) => item.id === categoryId)
+                      if (!category) return null
+                      return (
+                        <span key={category.id} className="chip" data-color={category.color}>
+                          {category.letter}
+                        </span>
+                      )
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <button type="button" disabled={selected.length < 2} onClick={startMerge}>
             {copy.mergeElements}
           </button>

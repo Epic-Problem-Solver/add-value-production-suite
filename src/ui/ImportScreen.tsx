@@ -3,6 +3,7 @@ import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
 import type { Command, Element, Project, Scene } from '../model'
 import { copy, fill } from './copy'
+import { Estimator } from './Estimator'
 import { ScenePanel } from './ScenePanel'
 import { ScriptTagger } from './ScriptTagger'
 
@@ -369,6 +370,7 @@ export function Breakdown({
   return (
     <>
       {find}
+      {selected ? <Estimator project={project} scene={selected} onCommand={onCommand} /> : null}
       {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
       <div className="breakdown-columns">
         <div>
