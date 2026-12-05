@@ -250,7 +250,8 @@ fieldset {
   clip-path: inset(50%);
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='number'] {
   font: inherit;
   color: var(--color-text);
   background: var(--color-surface);
@@ -648,4 +649,53 @@ select {
 textarea {
   font-family: var(--font-script);
   width: 100%;
+}
+
+.stripboard {
+  min-width: 0;
+  overflow-x: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--density-gap);
+  min-height: var(--density-strip);
+  min-width: 100%;
+  width: max-content;
+  padding: 0 var(--density-pad-x);
+  border: var(--border-width) solid var(--color-strip-edge);
+  color: var(--color-strip-ink);
+  background: var(--color-strip-int-day);
+  white-space: nowrap;
+}
+
+.strip[data-paper='ext-day'] {
+  background: var(--color-strip-ext-day);
+}
+
+.strip[data-paper='int-night'] {
+  background: var(--color-strip-int-night);
+}
+
+.strip[data-paper='ext-night'] {
+  background: var(--color-strip-ext-night);
+}
+
+.strip-plain {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.strip-label {
+  font-weight: 650;
+}
+
+.strip-eighths {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }

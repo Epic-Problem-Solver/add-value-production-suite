@@ -1,6 +1,7 @@
 import { assignCastIds } from './cast'
 import { newId } from './ids'
 import { commandSchema, validate } from './schema'
+import { syncSceneStrips } from './strips'
 import type { Command, ContactRef, Highlight, Id, Project, Scene, Schedule, Strip } from './types'
 
 export class ApplyError extends Error {
@@ -46,6 +47,7 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
         )
         for (const scene of command.scenes) assertScene(scene)
         project.scenes = command.scenes
+        syncSceneStrips(project, ids)
       }
       return
     case 'set-script-locked':
@@ -57,13 +59,14 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
       assertScene(command.scene)
       if (!command.afterSceneId) {
         project.scenes = [...project.scenes, command.scene]
-        return
+      } else {
+        const index = project.scenes.findIndex((scene) => scene.id === command.afterSceneId)
+        if (index < 0) throw new ApplyError('There is no scene to insert after.')
+        const scenes = project.scenes.slice()
+        scenes.splice(index + 1, 0, command.scene)
+        project.scenes = scenes
       }
-      const index = project.scenes.findIndex((scene) => scene.id === command.afterSceneId)
-      if (index < 0) throw new ApplyError('There is no scene to insert after.')
-      const scenes = project.scenes.slice()
-      scenes.splice(index + 1, 0, command.scene)
-      project.scenes = scenes
+      syncSceneStrips(project, ids)
       return
     }
     case 'update-scene': {
@@ -80,13 +83,7 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
     case 'omit-scene': {
       const scene = requireById(project.scenes, command.sceneId, 'scene')
       scene.omitted = command.omitted
-      if (command.omitted) {
-        for (const schedule of project.schedules) {
-          schedule.strips = schedule.strips.filter(
-            (strip) => !(strip.kind === 'scene' && strip.sceneId === command.sceneId),
-          )
-        }
-      }
+      syncSceneStrips(project, ids)
       return
     }
     case 'add-category':

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 4.1
+
+- Each scene that is still shooting has one strip, labelled by interior or exterior and day or night. A schedule with no script can add a strip by hand.
+
 ### step 3.7
 
 - Export elements CSV writes each element's name, categories, cast ID, notes, source, status, and scene numbers.

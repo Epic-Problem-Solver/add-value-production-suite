@@ -10,6 +10,7 @@ import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { Categories } from './Categories'
 import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
+import { Stripboard } from './Stripboard'
 import { Home } from './Home'
 import { navItems } from './modules'
 import { useProjectLibrary } from './project-library'
@@ -273,6 +274,15 @@ export function Shell() {
               onSelectScene={setPickedSceneId}
               onUndo={() => void undo()}
               onCommand={(command) => {
+                void library.change(openProject.id, command)
+              }}
+            />
+          ) : null}
+          {view === 'stripboard' ? (
+            <Stripboard
+              project={openProject}
+              onCommand={(command) => {
+                if (!openProject) return
                 void library.change(openProject.id, command)
               }}
             />

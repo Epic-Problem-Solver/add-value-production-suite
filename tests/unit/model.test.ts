@@ -317,7 +317,8 @@ describe('commands', () => {
         const omitted = apply(scheduled, { type: 'omit-scene', sceneId: 's1', omitted: true })
         expectCommand(omitted, { type: 'omit-scene', sceneId: 's1', omitted: false }, (next) => {
           expect(next.scenes[0]?.omitted).toBe(false)
-          expect(next.schedules[0]?.strips.some((strip) => strip.kind === 'scene')).toBe(false)
+          expect(next.schedules[0]?.strips.map((strip) => strip.kind)).toEqual(['day', 'scene'])
+          expect(next.schedules[0]?.strips[1]).toMatchObject({ kind: 'scene', sceneId: 's1', dayId: null })
         })
       },
     },
