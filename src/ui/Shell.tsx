@@ -8,6 +8,7 @@ import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
+import { CallSheets } from './CallSheets'
 import { Categories } from './Categories'
 import { Contacts } from './Contacts'
 import { Locations } from './Locations'
@@ -296,6 +297,15 @@ export function Shell() {
             />
           ) : null}
           {view === 'reports' ? <Reports project={openProject} /> : null}
+          {view === 'call-sheets' ? (
+            <CallSheets
+              project={openProject}
+              onCommand={(command) => {
+                if (!openProject) return
+                void library.change(openProject.id, command)
+              }}
+            />
+          ) : null}
           {view === 'sides' ? <Sides project={openProject} /> : null}
           {view === 'contacts' ? (
             <Contacts

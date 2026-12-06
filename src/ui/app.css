@@ -510,6 +510,54 @@ html[data-nav='bottom'] .breakdown-columns {
   gap: var(--space-2);
 }
 
+.call-sheet-form,
+.call-sheet-form form,
+.call-sheet-form article,
+.call-sheet-form section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.call-sheet-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.call-sheet-form input,
+.call-sheet-form textarea,
+.call-sheet-form select {
+  width: 100%;
+}
+
+.call-sheet-form .call-sheet-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.call-sheet-form ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+}
+
+.call-sheet-form li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+}
+
 .scene-row {
   display: flex;
   flex-wrap: wrap;

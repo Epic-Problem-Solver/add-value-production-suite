@@ -1,0 +1,506 @@
+import { useEffect, useRef, useState } from 'react'
+import { callSheetPatch, dayFill, nextCalls, type DayFill } from '../callsheet/fill'
+import {
+  newId,
+  type CallSheet,
+  type CallSheetPatch,
+  type Command,
+  type Contact,
+  type Project,
+} from '../model'
+import type { CallSheetLink, CallSheetNote, CallTime, Hospital } from '../model/types'
+import { shootDays } from '../schedule/days'
+import { listContacts } from '../store/db'
+import { copy } from './copy'
+
+export function CallSheets({
+  project,
+  onCommand,
+}: {
+  project: Project | undefined
+  onCommand: (command: Command) => void
+}) {
+  const [picked, setPicked] = useState('')
+  const [contacts, setContacts] = useState<Contact[] | null>(null)
+  const ensured = useRef('')
+  const days = project ? shootDays(project) : []
+  const dayId = days.some((day) => day.dayId === picked) ? picked : ''
+  const fill = project && dayId ? dayFill(project, dayId) : null
+  const sheet =
+    project && dayId
+      ? project.callSheets.find((item) => item.dayId === dayId && item.scheduleId === project.activeScheduleId)
+      : undefined
+
+  useEffect(() => {
+    let cancel = false
+    listContacts()
+      .then((rows) => {
+        if (!cancel) setContacts(rows)
+      })
+      .catch(() => {
+        if (!cancel) setContacts([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!project || !dayId) return
+    const next = dayFill(project, dayId)
+    if (!next) return
+    const current = project.callSheets.find(
+      (item) => item.dayId === dayId && item.scheduleId === project.activeScheduleId,
+    )
+    if (!current) {
+      const signature = `add:${project.id}:${project.activeScheduleId}:${dayId}`
+      // Set before dispatch. Strict mode runs this effect twice on the same ref.
+      if (ensured.current === signature) return
+      ensured.current = signature
+      onCommand({
+        type: 'add-call-sheet',
+        callSheet: {
+          id: newId(),
+          dayId,
+          scheduleId: project.activeScheduleId,
+          generalCall: '',
+          calls: nextCalls([], next.contactIds),
+          locationIds: [...next.locationIds],
+          notes: [],
+          links: [],
+          forCast: false,
+        },
+      })
+      return
+    }
+    const patch = callSheetPatch(current, next)
+    if (!patch) return
+    const signature = `sync:${current.id}:${next.contactIds.join('\n')}:${next.locationIds.join('\n')}`
+    if (ensured.current === signature) return
+    ensured.current = signature
+    onCommand({ type: 'update-call-sheet', callSheetId: current.id, patch })
+  }, [project, dayId, onCommand])
+
+  if (!project || days.length === 0) {
+    return (
+      <section className="call-sheet-form">
+        <p>{copy.callSheetsEmpty}</p>
+      </section>
+    )
+  }
+
+  function onDay(value: string) {
+    ensured.current = ''
+    setPicked(value)
+  }
+
+  return (
+    <section className="call-sheet-form">
+      <label>
+        {copy.shootDay}
+        <select value={dayId} onChange={(event) => onDay(event.target.value)}>
+          <option value="">{copy.shootDay}</option>
+          {days.map((day) => (
+            <option key={day.dayId} value={day.dayId}>
+              {day.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fill ? <DayPreview project={project} fill={fill} /> : null}
+      {sheet && fill ? (
+        <SheetEditor project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
+      ) : null}
+    </section>
+  )
+}
+
+function DayPreview({ project, fill }: { project: Project; fill: DayFill }) {
+  const locations = fill.locationIds.flatMap((id) => {
+    const location = project.locations.find((item) => item.id === id)
+    return location ? [location] : []
+  })
+  return (
+    <>
+      {fill.scenes.length === 0 ? (
+        <p>{copy.noScenesDay}</p>
+      ) : (
+        <section aria-label={copy.scenes}>
+          <h2>{copy.scenes}</h2>
+          <ul>
+            {fill.scenes.map((scene) => (
+              <li key={scene.key}>
+                <h3>{scene.text}</h3>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {fill.cast.length === 0 ? null : (
+        <section aria-label={copy.cast}>
+          <h2>{copy.cast}</h2>
+          <ul>
+            {fill.cast.map((member) => (
+              <li key={member.id}>{`${member.castId} ${member.name}`}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {locations.length === 0 ? null : (
+        <section aria-label={copy.locations}>
+          <h2>{copy.locations}</h2>
+          {locations.map((location) => (
+            <article key={location.id} aria-label={location.name || undefined}>
+              {location.name ? <p>{location.name}</p> : null}
+              {location.address ? <p>{location.address}</p> : null}
+              {location.parking ? <p>{location.parking}</p> : null}
+              {hospitalLines(location.hospital).map((line, index) => (
+                <p key={`${index}:${line}`}>{line}</p>
+              ))}
+            </article>
+          ))}
+        </section>
+      )}
+      {fill.agenda.length === 0 ? null : (
+        <section aria-label={copy.agenda}>
+          <h2>{copy.agenda}</h2>
+          <ul>
+            {fill.agenda.map((item) => (
+              <li key={item.key}>{item.text}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  )
+}
+
+function SheetEditor({
+  project,
+  sheet,
+  contacts,
+  onCommand,
+}: {
+  project: Project
+  sheet: CallSheet
+  contacts: Contact[]
+  onCommand: (command: Command) => void
+}) {
+  const production = sheet.notes.flatMap((note, index) => (note.departmentId === undefined ? [{ note, index }] : []))
+  const departments = sheet.notes.flatMap((note, index) => (note.departmentId === undefined ? [] : [{ note, index }]))
+  return (
+    <>
+      <section aria-label={copy.callTimes}>
+        <h2>{copy.callTimes}</h2>
+        <GeneralCallField key={`${sheet.id}:${sheet.generalCall}`} sheet={sheet} onCommand={onCommand} />
+        {sheet.calls.map((call, index) => (
+          <CallTimeRow
+            key={`${index}:${call.contactId}:${call.time}:${call.privateNote ?? ''}`}
+            project={project}
+            sheet={sheet}
+            call={call}
+            contacts={contacts}
+            onCommand={onCommand}
+          />
+        ))}
+      </section>
+      <section aria-label={copy.productionNotes}>
+        <h2>{copy.productionNotes}</h2>
+        <NoteList project={project} notes={production} onRemove={(index) => removeNote(sheet, index, onCommand)} />
+      </section>
+      <section aria-label={copy.departmentNotes}>
+        <h2>{copy.departmentNotes}</h2>
+        <NoteList project={project} notes={departments} onRemove={(index) => removeNote(sheet, index, onCommand)} />
+      </section>
+      <NoteForm key={sheet.id} project={project} sheet={sheet} onCommand={onCommand} />
+      <section aria-label={copy.bulletinBoard}>
+        <h2>{copy.bulletinBoard}</h2>
+        {sheet.links.length === 0 ? null : (
+          <ul>
+            {sheet.links.map((link, index) => (
+              <li key={`${index}:${link.label}:${link.url}`}>
+                <LinkLine link={link} />
+                <button type="button" onClick={() => removeLink(sheet, index, onCommand)}>
+                  {copy.removeLink}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <LinkForm key={sheet.id} sheet={sheet} onCommand={onCommand} />
+      </section>
+    </>
+  )
+}
+
+function GeneralCallField({
+  sheet,
+  onCommand,
+}: {
+  sheet: CallSheet
+  onCommand: (command: Command) => void
+}) {
+  const [draft, setDraft] = useState(sheet.generalCall)
+  return (
+    <>
+      <label>
+        {copy.generalCall}
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => {
+            const next = event.relatedTarget
+            if (next instanceof HTMLElement && next.dataset.callSheetAction === 'set-all') return
+            if (draft === sheet.generalCall) return
+            onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { generalCall: draft } })
+          }}
+        />
+      </label>
+      <div className="call-sheet-actions">
+        <button
+          type="button"
+          data-call-sheet-action="set-all"
+          disabled={draft.trim() === '' || sheet.calls.length === 0}
+          onClick={() => {
+            const calls = sheet.calls.map((call) => withTime(call, draft))
+            const patch: CallSheetPatch = { calls }
+            if (draft !== sheet.generalCall) patch.generalCall = draft
+            onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch })
+          }}
+        >
+          {copy.setAllCallTimes}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function CallTimeRow({
+  project,
+  sheet,
+  call,
+  contacts,
+  onCommand,
+}: {
+  project: Project
+  sheet: CallSheet
+  call: CallTime
+  contacts: Contact[]
+  onCommand: (command: Command) => void
+}) {
+  const [time, setTime] = useState(call.time)
+  const [note, setNote] = useState(call.privateNote ?? '')
+  const person = contacts.find((item) => item.id === call.contactId)
+  const name = person?.name ?? ''
+  const refs = project.contacts.flatMap((ref, index) => (ref.contactId === call.contactId ? [{ ref, index }] : []))
+
+  function commit(nextTime: string, nextNote: string) {
+    const trimmed = nextNote.trim()
+    const previous = call.privateNote ?? ''
+    if (nextTime === call.time && trimmed === previous) return
+    const row: CallTime = { contactId: call.contactId, time: nextTime }
+    if (trimmed.length > 0) row.privateNote = trimmed
+    onCommand({
+      type: 'update-call-sheet',
+      callSheetId: sheet.id,
+      patch: {
+        calls: sheet.calls.map((item) => (item.contactId === call.contactId ? row : item)),
+      },
+    })
+  }
+
+  return (
+    <article aria-label={name || undefined}>
+      {name ? <p>{name}</p> : null}
+      {refs.map(({ ref, index }) => {
+        const department = project.departments?.find((item) => item.id === ref.departmentId)
+        const parts = [department?.name ?? '', ref.role].filter((part) => part.trim() !== '')
+        if (parts.length === 0) return null
+        return <p key={`${index}:${ref.departmentId}:${ref.role}`}>{parts.join(' ')}</p>
+      })}
+      <label>
+        {copy.callTime}
+        <input
+          value={time}
+          onChange={(event) => setTime(event.target.value)}
+          onBlur={() => commit(time, note)}
+        />
+      </label>
+      {time.trim() === '' ? <p>{copy.noCallTime}</p> : null}
+      <label>
+        {copy.privateNote}
+        <input
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          onBlur={() => commit(time, note)}
+        />
+      </label>
+    </article>
+  )
+}
+
+function NoteList({
+  project,
+  notes,
+  onRemove,
+}: {
+  project: Project
+  notes: { note: CallSheetNote; index: number }[]
+  onRemove: (index: number) => void
+}) {
+  if (notes.length === 0) return null
+  return (
+    <ul>
+      {notes.map(({ note, index }) => {
+        const department = note.departmentId
+          ? project.departments?.find((item) => item.id === note.departmentId)
+          : undefined
+        return (
+          <li key={`${index}:${note.text}`}>
+            {department ? <p>{department.name}</p> : null}
+            <p>{note.text}</p>
+            <button type="button" onClick={() => onRemove(index)}>
+              {copy.removeNote}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function NoteForm({
+  project,
+  sheet,
+  onCommand,
+}: {
+  project: Project
+  sheet: CallSheet
+  onCommand: (command: Command) => void
+}) {
+  const [departmentId, setDepartmentId] = useState('')
+  const [text, setText] = useState('')
+  const departments = project.departments ?? []
+  return (
+    <form
+      aria-label={copy.addNote}
+      onSubmit={(event) => {
+        event.preventDefault()
+        const trimmed = text.trim()
+        if (trimmed.length === 0) return
+        const note: CallSheetNote = departmentId ? { departmentId, text: trimmed } : { text: trimmed }
+        onCommand({
+          type: 'update-call-sheet',
+          callSheetId: sheet.id,
+          patch: { notes: [...sheet.notes, note] },
+        })
+        setText('')
+      }}
+    >
+      <label>
+        {copy.department}
+        <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
+          <option value="">{copy.productionNotes}</option>
+          {departments.map((department) => (
+            <option key={department.id} value={department.id}>
+              {department.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {copy.note}
+        <textarea value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <div className="call-sheet-actions">
+        <button type="submit" disabled={text.trim().length === 0}>
+          {copy.addNote}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function LinkLine({ link }: { link: CallSheetLink }) {
+  const href = httpUrl(link.url)
+  if (!href) return <p>{link.label}</p>
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {link.label}
+    </a>
+  )
+}
+
+function LinkForm({ sheet, onCommand }: { sheet: CallSheet; onCommand: (command: Command) => void }) {
+  const [label, setLabel] = useState('')
+  const [url, setUrl] = useState('')
+  return (
+    <form
+      aria-label={copy.addLink}
+      onSubmit={(event) => {
+        event.preventDefault()
+        const nextLabel = label.trim()
+        const nextUrl = url.trim()
+        if (nextLabel.length === 0 || nextUrl.length === 0) return
+        onCommand({
+          type: 'update-call-sheet',
+          callSheetId: sheet.id,
+          patch: { links: [...sheet.links, { label: nextLabel, url: nextUrl }] },
+        })
+        setLabel('')
+        setUrl('')
+      }}
+    >
+      <label>
+        {copy.linkLabel}
+        <input value={label} onChange={(event) => setLabel(event.target.value)} />
+      </label>
+      <label>
+        {copy.linkUrl}
+        <input value={url} onChange={(event) => setUrl(event.target.value)} />
+      </label>
+      <div className="call-sheet-actions">
+        <button type="submit" disabled={label.trim().length === 0 || url.trim().length === 0}>
+          {copy.addLink}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function hospitalLines(hospital: Hospital | undefined): string[] {
+  if (!hospital) return []
+  return [hospital.name, hospital.address, hospital.phone].filter((line) => line.trim() !== '')
+}
+
+function withTime(call: CallTime, time: string): CallTime {
+  const next: CallTime = { contactId: call.contactId, time }
+  if (call.privateNote) next.privateNote = call.privateNote
+  return next
+}
+
+function removeNote(sheet: CallSheet, index: number, onCommand: (command: Command) => void) {
+  onCommand({
+    type: 'update-call-sheet',
+    callSheetId: sheet.id,
+    patch: { notes: sheet.notes.filter((_, noteIndex) => noteIndex !== index) },
+  })
+}
+
+function removeLink(sheet: CallSheet, index: number, onCommand: (command: Command) => void) {
+  onCommand({
+    type: 'update-call-sheet',
+    callSheetId: sheet.id,
+    patch: { links: sheet.links.filter((_, linkIndex) => linkIndex !== index) },
+  })
+}
+
+function httpUrl(value: string): string | null {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return url.href
+  } catch {
+    return null
+  }
+}
