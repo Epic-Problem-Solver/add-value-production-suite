@@ -11,7 +11,14 @@ declare module 'pdfmake/build/pdfmake.js' {
     pageSize: { width: number; height: number }
     pageMargins: number[]
     defaultStyle: { font: string; fontSize: number }
-    info: { title: string; author?: string }
+    info: {
+      title: string
+      author?: string
+      creator?: string
+      producer?: string
+      creationDate?: Date
+      modDate?: Date
+    }
     content: PdfMakeItem[]
   }
 

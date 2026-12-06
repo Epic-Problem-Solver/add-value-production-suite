@@ -10,6 +10,7 @@ import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { Categories } from './Categories'
 import { ExportScript } from './ExportScript'
+import { Reports } from './Reports'
 import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
 import { Stripboard } from './Stripboard'
 import { Home } from './Home'
@@ -291,6 +292,7 @@ export function Shell() {
               }}
             />
           ) : null}
+          {view === 'reports' ? <Reports project={openProject} /> : null}
           {view === 'settings' ? (
             <>
               <Appearance

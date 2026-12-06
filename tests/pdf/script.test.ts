@@ -24,7 +24,7 @@ A car passes.
 
 async function readPdf(bytes: Uint8Array) {
   const pdfjs = await import('pdfjs-dist')
-  const doc = await pdfjs.getDocument({ data: bytes, disableWorkerRendering: true }).promise
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), disableWorkerRendering: true }).promise
   const meta = await doc.getMetadata()
   const info = meta.info as { Title?: string; Author?: string }
   const pages: string[][] = []

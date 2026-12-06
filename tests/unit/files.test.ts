@@ -5,7 +5,7 @@ import { strFromU8, strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { mediaExtension, packArchive, unpackArchive } from '../../src/files/archive'
 import { stableStringify } from '../../src/files/json'
-import { projectFileName, scriptFileName } from '../../src/files/name'
+import { projectFileName, reportFileName, scriptFileName } from '../../src/files/name'
 import { openArchiveBytes } from '../../src/files/open'
 import { apply, createProject, validate, type Project } from '../../src/model'
 import { runMigrations, type Migration } from '../../src/migrations/run'
@@ -131,6 +131,9 @@ describe('project files', () => {
     expect(scriptFileName('a/b:c')).toBe('abc.pdf')
     expect(scriptFileName('   ')).toBe('script.pdf')
     expect(scriptFileName('Already.pdf')).toBe('Already.pdf')
+    expect(reportFileName('Harvest Moon', 'breakdown sheets')).toBe('Harvest Moon breakdown sheets.pdf')
+    expect(reportFileName('a/b:c', 'element list')).toBe('abc element list.pdf')
+    expect(reportFileName('   ', 'summary')).toBe('project summary.pdf')
     expect(mediaExtension('still.PNG')).toBe('png')
     expect(mediaExtension('noext')).toBe('bin')
   })

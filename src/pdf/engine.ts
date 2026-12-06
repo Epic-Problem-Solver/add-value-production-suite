@@ -91,7 +91,14 @@ async function renderPdfMake(spec: PdfSpec): Promise<Uint8Array> {
       })
     }
   })
-  const info = { title: spec.title, author: spec.author }
+  const info = {
+    title: spec.title,
+    author: spec.author,
+    creator: 'Add Value Production Suite',
+    producer: 'Add Value Production Suite',
+    creationDate: fixedDate,
+    modDate: fixedDate,
+  }
   const buffer = await pdfMake
     .createPdf({
       pageSize: { width: first.width, height: first.height },

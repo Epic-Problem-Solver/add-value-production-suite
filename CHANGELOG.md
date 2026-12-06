@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 5.2
+
+- Reports export breakdown sheets, a breakdown summary, an element list, and a character list. Each one can be limited to a category or a scene. Omitted scenes stay out unless that scene is chosen.
+
 ### step 5.1
 
 - Export script PDF writes the paginated script. Page numbers start on the second page. The file names the production, not this device.

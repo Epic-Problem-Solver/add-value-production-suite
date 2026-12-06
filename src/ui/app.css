@@ -380,6 +380,20 @@ html[data-nav='bottom'] .breakdown-columns {
   width: 100%;
 }
 
+.report-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.report-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 .scene-row {
   display: flex;
   flex-wrap: wrap;
