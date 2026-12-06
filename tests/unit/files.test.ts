@@ -134,6 +134,8 @@ describe('project files', () => {
     expect(reportFileName('Harvest Moon', 'breakdown sheets')).toBe('Harvest Moon breakdown sheets.pdf')
     expect(reportFileName('a/b:c', 'element list')).toBe('abc element list.pdf')
     expect(reportFileName('   ', 'summary')).toBe('project summary.pdf')
+    expect(reportFileName('Harvest Moon', 'one-liner', 'csv')).toBe('Harvest Moon one-liner.csv')
+    expect(reportFileName('Harvest Moon', 'day out of days')).toBe('Harvest Moon day out of days.pdf')
     expect(mediaExtension('still.PNG')).toBe('png')
     expect(mediaExtension('noext')).toBe('bin')
   })

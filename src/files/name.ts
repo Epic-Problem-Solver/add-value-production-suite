@@ -24,10 +24,10 @@ export function scriptFileName(title: string): string {
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`
 }
 
-/** A report PDF download name. Windows-forbidden characters are removed. */
-export function reportFileName(title: string, label: string): string {
+/** A report download name. Windows-forbidden characters are removed. */
+export function reportFileName(title: string, label: string, extension: 'pdf' | 'csv' = 'pdf'): string {
   const cleaned = stripWindowsName(title).replace(/[. ]+$/g, '').trim()
   const base = cleaned.length > 0 ? cleaned : 'project'
   const suffix = stripWindowsName(label).replace(/[. ]+$/g, '').trim() || 'report'
-  return `${base} ${suffix}.pdf`
+  return `${base} ${suffix}.${extension}`
 }

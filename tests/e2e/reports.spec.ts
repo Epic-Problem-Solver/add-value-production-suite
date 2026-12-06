@@ -50,6 +50,8 @@ test('reports stay empty until there is a scene, then a breakdown sheet saves', 
       }
     })
   }).toBe(true)
+  await page.getByRole('button', { name: copy.exportOneLinerPdf }).click()
+  await expect(page.locator('.report-form').getByRole('status')).toHaveText(copy.oneLinerSaved)
   await page.getByRole('link', { name: 'Stripboard' }).click()
   await expect(page.locator('[data-paper="int-day"]')).toContainText('INT. BARN - DAY')
 })

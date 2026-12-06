@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 5.3
+
+- Reports export a one-liner, a shooting schedule, and a Day Out of Days chart, each as a PDF and a CSV. The one-liner lists every scene still shooting. The shooting schedule and the Day Out of Days leave the boneyard out, and a character on two strips the same day counts once. Saving the one-liner says "One-liner saved".
+
 ### step 5.2
 
 - Reports export breakdown sheets, a breakdown summary, an element list, and a character list. Each one can be limited to a category or a scene. Omitted scenes stay out unless that scene is chosen.
