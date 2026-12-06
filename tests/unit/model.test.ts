@@ -682,6 +682,79 @@ describe('commands', () => {
       },
     },
     {
+      type: 'add-department',
+      run: () => {
+        const legacy = structuredClone(base())
+        delete legacy.departments
+        expect(validate(legacy)).toEqual(legacy)
+        expect(Object.hasOwn(validate(legacy), 'departments')).toBe(false)
+        expectCommand(
+          legacy,
+          { type: 'add-department', department: { id: 'd1', name: 'Camera', roles: [] } },
+          (next) => {
+            expect(next.departments).toEqual([{ id: 'd1', name: 'Camera', roles: [] }])
+          },
+        )
+        const added = apply(base(), { type: 'add-department', department: { id: 'd1', name: 'Camera', roles: [] } })
+        expect(() => apply(added, { type: 'add-department', department: { id: 'd2', name: 'camera', roles: [] } })).toThrow(
+          ApplyError,
+        )
+        const cloned = structuredClone(added)
+        cloned.departments?.push({ id: 'd2', name: 'camera', roles: ['1st AC', '1st ac'] })
+        expect(projectSchema.safeParse(cloned).success).toBe(false)
+      },
+    },
+    {
+      type: 'update-department',
+      run: () => {
+        const added = apply(base(), { type: 'add-department', department: { id: 'd1', name: 'Camera', roles: [] } })
+        expectCommand(
+          added,
+          { type: 'update-department', departmentId: 'd1', patch: { roles: ['1st AC'] } },
+          (next) => {
+            expect(next.departments?.[0]?.roles).toEqual(['1st AC'])
+          },
+        )
+        const withRole = apply(added, {
+          type: 'update-department',
+          departmentId: 'd1',
+          patch: { roles: ['1st AC'] },
+        })
+        expect(() =>
+          apply(withRole, { type: 'update-department', departmentId: 'd1', patch: { roles: ['1st AC', '1st ac'] } }),
+        ).toThrow(ApplyError)
+        expect(() => apply(base(), { type: 'update-department', departmentId: 'missing', patch: { name: 'Camera' } })).toThrow(
+          ApplyError,
+        )
+      },
+    },
+    {
+      type: 'remove-department',
+      run: () => {
+        let project = apply(base(), {
+          type: 'add-department',
+          department: { id: 'd1', name: 'Camera', roles: ['1st AC'] },
+        })
+        project = apply(project, { type: 'add-contact-ref', ref: ref() })
+        project = apply(project, { type: 'add-contact-ref', ref: ref({ departmentId: 'd2', role: 'Gaffer' }) })
+        project = apply(project, {
+          type: 'add-call-sheet',
+          callSheet: callSheet('cs1', {
+            notes: [
+              { departmentId: 'd1', text: 'Bring lenses' },
+              { text: 'General' },
+            ],
+          }),
+        })
+        expectCommand(project, { type: 'remove-department', departmentId: 'd1' }, (next) => {
+          expect(next.departments).toEqual([])
+          expect(next.contacts).toEqual([ref({ departmentId: 'd2', role: 'Gaffer' })])
+          expect(next.callSheets[0]?.notes).toEqual([{ text: 'General' }])
+        })
+        expect(() => apply(base(), { type: 'remove-department', departmentId: 'missing' })).toThrow(ApplyError)
+      },
+    },
+    {
       type: 'add-location',
       run: () => {
         expectCommand(base(), { type: 'add-location', location: location('loc1') }, (next) => {

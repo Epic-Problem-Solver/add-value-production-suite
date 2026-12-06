@@ -73,6 +73,9 @@ export const commandTypes = [
   'add-contact-ref',
   'update-contact-ref',
   'remove-contact-ref',
+  'add-department',
+  'update-department',
+  'remove-department',
   'add-location',
   'update-location',
   'remove-location',
@@ -188,6 +191,17 @@ export interface ContactRef {
   castElementId?: Id
 }
 
+export interface Department {
+  id: Id
+  name: string
+  roles: string[]
+}
+
+export interface DepartmentPatch {
+  name?: string
+  roles?: string[]
+}
+
 export interface Hospital {
   name: string
   address: string
@@ -287,6 +301,8 @@ export interface Project {
   schedules: Schedule[]
   activeScheduleId: Id
   contacts: ContactRef[]
+  /** Absent on files saved before departments existed. Format stays 1. */
+  departments?: Department[]
   locations: Location[]
   callSheets: CallSheet[]
   shotLists: ShotList[]
@@ -405,6 +421,9 @@ export type Command =
       patch: ContactRefPatch
     }
   | { type: 'remove-contact-ref'; contactId: Id; departmentId: Id; role: string }
+  | { type: 'add-department'; department: Department }
+  | { type: 'update-department'; departmentId: Id; patch: DepartmentPatch }
+  | { type: 'remove-department'; departmentId: Id }
   | { type: 'add-location'; location: Location }
   | { type: 'update-location'; locationId: Id; patch: LocationPatch }
   | { type: 'remove-location'; locationId: Id }

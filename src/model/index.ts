@@ -12,7 +12,7 @@ export { createProject, type CreateProjectOptions } from './create'
 export { ApplyError, apply } from './apply'
 export { HISTORY_LIMIT, commit, createHistory, redo, undo, type History } from './history'
 export { commandSchema, contactSchema, projectSchema, validate } from './schema'
-export { assertCommandKnown, assertCommandListed, commandTypes, moduleKeys } from './types'
+export { assertCommandKnown, assertCommandListed, commandTypes, moduleKeys, shareModes } from './types'
 export type {
   CallSheet,
   CallSheetPatch,
@@ -22,6 +22,8 @@ export type {
   Contact,
   ContactRef,
   ContactRefPatch,
+  Department,
+  DepartmentPatch,
   Element,
   ElementPatch,
   Highlight,
@@ -38,6 +40,7 @@ export type {
   Schedule,
   SchedulePatch,
   Script,
+  ShareOnCallSheet,
   ShotList,
   Snapshot,
   Storyboard,

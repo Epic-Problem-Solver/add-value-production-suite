@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 6.1
+
+- Contacts live on this device, with a role, a department, a photo, notes, and an international phone or email. Show on call sheets defaults to name and role. A department can stay with the company or be used on this project. Remove from project drops that assignment. Remove from this device drops the person.
+
 ### step 5.4
 
 - Sides export the script pages for a shoot day, a set of scenes, a set, or a character. Another scene on a shared page is struck through and marked NOT SHOOTING. A PDF import copies the original pages. A missing original page asks for a re-import.

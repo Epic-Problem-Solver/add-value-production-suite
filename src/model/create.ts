@@ -38,6 +38,7 @@ export function createProject(options: CreateProjectOptions): Project {
     schedules: [{ id: scheduleId, name: 'Schedule 1', strips: [] }],
     activeScheduleId: scheduleId,
     contacts: [],
+    departments: [],
     locations: [],
     callSheets: [],
     shotLists: [],

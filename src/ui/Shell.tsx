@@ -9,6 +9,7 @@ import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { Categories } from './Categories'
+import { Contacts } from './Contacts'
 import { ExportScript } from './ExportScript'
 import { Reports } from './Reports'
 import { Sides } from './Sides'
@@ -295,6 +296,13 @@ export function Shell() {
           ) : null}
           {view === 'reports' ? <Reports project={openProject} /> : null}
           {view === 'sides' ? <Sides project={openProject} /> : null}
+          {view === 'contacts' ? (
+            <Contacts
+              project={openProject}
+              projects={library.records ? library.records.map((row) => row.project) : null}
+              onCommand={(projectId, command) => library.change(projectId, command)}
+            />
+          ) : null}
           {view === 'settings' ? (
             <>
               <Appearance

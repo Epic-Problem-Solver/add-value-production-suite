@@ -422,6 +422,62 @@ html[data-nav='bottom'] .breakdown-columns {
   gap: var(--space-2);
 }
 
+.contacts-form,
+.contacts-form form,
+.contacts-form article,
+.contacts-form section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.contacts-form label,
+.contacts-form fieldset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.contacts-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+}
+
+.contacts-form input,
+.contacts-form textarea,
+.contacts-form select {
+  width: 100%;
+}
+
+.contacts-form .contact-share label {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.contacts-form .contact-share input {
+  width: auto;
+}
+
+.contacts-form .contact-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.contacts-form img {
+  max-width: 100%;
+}
+
 .scene-row {
   display: flex;
   flex-wrap: wrap;

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { newId, type Contact, type Project } from '../model'
+import { newId, type Contact, type Department, type Project } from '../model'
 import { expiredBackupIds } from './backups'
 
 export interface StoredProject {
@@ -24,13 +24,14 @@ export interface StoredMedia {
 interface AvpsDb extends DBSchema {
   projects: { key: string; value: StoredProject }
   contacts: { key: string; value: Contact }
+  companyDepartments: { key: string; value: Department }
   media: { key: string; value: StoredMedia }
   backups: { key: string; value: StoredBackup; indexes: { 'by-project': string } }
   handles: { key: string; value: FileSystemFileHandle }
 }
 
 const DATABASE = 'avps'
-const DATABASE_VERSION = 2
+const DATABASE_VERSION = 3
 const ORIGINAL_PREFIX = 'original:'
 
 let opening: Promise<IDBPDatabase<AvpsDb>> | null = null
@@ -47,6 +48,7 @@ function open(): Promise<IDBPDatabase<AvpsDb>> {
           backups.createIndex('by-project', 'projectId')
         }
         if (oldVersion < 2) database.createObjectStore('handles')
+        if (oldVersion < 3) database.createObjectStore('companyDepartments', { keyPath: 'id' })
       },
     })
   }
@@ -163,6 +165,27 @@ export async function listContacts(): Promise<Contact[]> {
 export async function saveContact(contact: Contact): Promise<void> {
   const database = await open()
   await database.put('contacts', contact)
+}
+
+export async function deleteContact(id: string): Promise<void> {
+  const database = await open()
+  await database.delete('contacts', id)
+}
+
+export async function listCompanyDepartments(): Promise<Department[]> {
+  const database = await open()
+  const rows = await database.getAll('companyDepartments')
+  return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
+export async function saveCompanyDepartment(department: Department): Promise<void> {
+  const database = await open()
+  await database.put('companyDepartments', department)
+}
+
+export async function deleteCompanyDepartment(id: string): Promise<void> {
+  const database = await open()
+  await database.delete('companyDepartments', id)
 }
 
 export async function saveMedia(hash: string, media: StoredMedia): Promise<void> {

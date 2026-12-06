@@ -195,6 +195,39 @@ function applyCommand(project: Project, command: Command, ids: () => string): vo
       project.contacts = project.contacts.filter((_, refAt) => refAt !== index)
       return
     }
+    case 'add-department': {
+      assertText(command.department.name, 'Department name')
+      assertRoles(command.department.roles)
+      const departments = project.departments ?? []
+      assertNewId(departments, command.department.id, 'department')
+      assertDepartmentNameFree(departments, command.department.name)
+      project.departments = [...departments, command.department]
+      return
+    }
+    case 'update-department': {
+      const departments = project.departments ?? []
+      const department = requireById(departments, command.departmentId, 'department')
+      if (command.patch.name !== undefined) {
+        assertText(command.patch.name, 'Department name')
+        assertDepartmentNameFree(departments, command.patch.name, department.id)
+        department.name = command.patch.name
+      }
+      if (command.patch.roles !== undefined) {
+        assertRoles(command.patch.roles)
+        department.roles = [...command.patch.roles]
+      }
+      return
+    }
+    case 'remove-department': {
+      const departments = project.departments ?? []
+      requireById(departments, command.departmentId, 'department')
+      project.departments = departments.filter((department) => department.id !== command.departmentId)
+      project.contacts = project.contacts.filter((ref) => ref.departmentId !== command.departmentId)
+      for (const callSheet of project.callSheets) {
+        callSheet.notes = callSheet.notes.filter((note) => note.departmentId !== command.departmentId)
+      }
+      return
+    }
     case 'add-location':
       assertNewId(project.locations, command.location.id, 'location')
       project.locations = [...project.locations, command.location]
@@ -409,6 +442,23 @@ function assertUnique(values: readonly string[], message: string) {
 
 function assertText(value: string, label: string) {
   if (value.trim().length === 0) throw new ApplyError(`${label} is empty.`)
+}
+
+function assertDepartmentNameFree(departments: { id: Id; name: string }[], name: string, exceptId?: Id) {
+  const key = name.trim().toLowerCase()
+  if (departments.some((department) => department.id !== exceptId && department.name.trim().toLowerCase() === key)) {
+    throw new ApplyError('A department with that name already exists.')
+  }
+}
+
+function assertRoles(roles: string[]) {
+  const seen = new Set<string>()
+  for (const role of roles) {
+    assertText(role, 'Role')
+    const key = role.trim().toLowerCase()
+    if (seen.has(key)) throw new ApplyError('That role is already on this department.')
+    seen.add(key)
+  }
 }
 
 function blankToNull(value: string | null | undefined): string | null | undefined {

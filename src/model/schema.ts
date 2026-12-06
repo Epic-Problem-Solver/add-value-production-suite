@@ -104,6 +104,12 @@ const contactRefSchema = z.strictObject({
   castElementId: id.optional(),
 })
 
+const departmentSchema = z.strictObject({
+  id,
+  name: text,
+  roles: z.array(text),
+})
+
 const hospitalSchema = z.strictObject({
   name: text,
   address: z.string(),
@@ -268,6 +274,7 @@ export const projectSchema = z
     schedules: z.array(scheduleSchema).min(1),
     activeScheduleId: id,
     contacts: z.array(contactRefSchema),
+    departments: z.array(departmentSchema).optional(),
     locations: z.array(locationSchema),
     callSheets: z.array(callSheetSchema),
     shotLists: z.array(shotListSchema),
@@ -354,6 +361,37 @@ export const projectSchema = z
       }
       refs.add(key)
     })
+    const departments = project.departments ?? []
+    duplicate(
+      departments.map((department) => department.id),
+      'department id',
+      ctx,
+      ['departments'],
+    )
+    const departmentNames = new Set<string>()
+    departments.forEach((department, index) => {
+      const name = department.name.trim().toLowerCase()
+      if (departmentNames.has(name)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'A department with that name already exists.',
+          path: ['departments', index, 'name'],
+        })
+      }
+      departmentNames.add(name)
+      const roles = new Set<string>()
+      department.roles.forEach((role, roleIndex) => {
+        const key = role.trim().toLowerCase()
+        if (roles.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'That role is already on this department.',
+            path: ['departments', index, 'roles', roleIndex],
+          })
+        }
+        roles.add(key)
+      })
+    })
   })
 
 const scenePatchSchema = z
@@ -413,6 +451,13 @@ const contactRefPatchSchema = z
     departmentId: id.optional(),
     role: text.optional(),
     castElementId: id.nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const departmentPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    roles: z.array(text).optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -519,6 +564,13 @@ export const commandSchema = z.discriminatedUnion('type', [
     departmentId: id,
     role: text,
   }),
+  z.strictObject({ type: z.literal('add-department'), department: departmentSchema }),
+  z.strictObject({
+    type: z.literal('update-department'),
+    departmentId: id,
+    patch: departmentPatchSchema,
+  }),
+  z.strictObject({ type: z.literal('remove-department'), departmentId: id }),
   z.strictObject({ type: z.literal('add-location'), location: locationSchema }),
   z.strictObject({ type: z.literal('update-location'), locationId: id, patch: locationPatchSchema }),
   z.strictObject({ type: z.literal('remove-location'), locationId: id }),
