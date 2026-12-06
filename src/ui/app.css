@@ -394,6 +394,34 @@ html[data-nav='bottom'] .breakdown-columns {
   gap: var(--space-1);
 }
 
+.sides-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.sides-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.sides-form .sides-scenes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.sides-form .sides-scenes label {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .scene-row {
   display: flex;
   flex-wrap: wrap;

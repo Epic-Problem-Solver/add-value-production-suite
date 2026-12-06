@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 5.4
+
+- Sides export the script pages for a shoot day, a set of scenes, a set, or a character. Another scene on a shared page is struck through and marked NOT SHOOTING. A PDF import copies the original pages. A missing original page asks for a re-import.
+
 ### step 5.3
 
 - Reports export a one-liner, a shooting schedule, and a Day Out of Days chart, each as a PDF and a CSV. The one-liner lists every scene still shooting. The shooting schedule and the Day Out of Days leave the boneyard out, and a character on two strips the same day counts once. Saving the one-liner says "One-liner saved".

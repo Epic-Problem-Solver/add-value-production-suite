@@ -11,6 +11,7 @@ import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type De
 import { Categories } from './Categories'
 import { ExportScript } from './ExportScript'
 import { Reports } from './Reports'
+import { Sides } from './Sides'
 import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
 import { Stripboard } from './Stripboard'
 import { Home } from './Home'
@@ -293,6 +294,7 @@ export function Shell() {
             />
           ) : null}
           {view === 'reports' ? <Reports project={openProject} /> : null}
+          {view === 'sides' ? <Sides project={openProject} /> : null}
           {view === 'settings' ? (
             <>
               <Appearance
