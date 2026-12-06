@@ -478,6 +478,38 @@ html[data-nav='bottom'] .breakdown-columns {
   max-width: 100%;
 }
 
+.locations-form,
+.locations-form form,
+.locations-form article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.locations-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.locations-form input,
+.locations-form textarea,
+.locations-form select {
+  width: 100%;
+}
+
+.locations-form .location-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .scene-row {
   display: flex;
   flex-wrap: wrap;

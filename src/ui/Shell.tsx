@@ -10,6 +10,7 @@ import { copy } from './copy'
 import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
 import { Categories } from './Categories'
 import { Contacts } from './Contacts'
+import { Locations } from './Locations'
 import { ExportScript } from './ExportScript'
 import { Reports } from './Reports'
 import { Sides } from './Sides'
@@ -301,6 +302,15 @@ export function Shell() {
               project={openProject}
               projects={library.records ? library.records.map((row) => row.project) : null}
               onCommand={(projectId, command) => library.change(projectId, command)}
+            />
+          ) : null}
+          {view === 'locations' ? (
+            <Locations
+              project={openProject}
+              onCommand={(command) => {
+                if (!openProject) return
+                void library.change(openProject.id, command)
+              }}
             />
           ) : null}
           {view === 'settings' ? (

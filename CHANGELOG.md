@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 6.2
+
+- Shoot locations live on the project: address, coordinates, parking, a contact, scouting notes, a group, and the nearest hospital. Look up address and Find nearest hospital call OpenStreetMap Nominatim at one request a second. Every field can still be typed by hand, including while offline. The map link opens OpenStreetMap, and Locations shows "Map data (c) OpenStreetMap contributors" because About is not built yet. A browser may be unable to read a Nominatim success response until that service sends Access-Control-Allow-Origin; the screen then uses the no-match or no-hospital sentence and keeps what you typed.
+
 ### step 6.1
 
 - Contacts live on this device, with a role, a department, a photo, notes, and an international phone or email. Show on call sheets defaults to name and role. A department can stay with the company or be used on this project. Remove from project drops that assignment. Remove from this device drops the person.
