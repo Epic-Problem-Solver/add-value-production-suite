@@ -26,7 +26,7 @@ export function CallSheetPreview({
                 {block.rows.map((row, rowIndex) => (
                   <tr key={rowIndex}>
                     {row.map((cell, cellIndex) => (
-                      <td key={cellIndex}>{cell}</td>
+                      <td key={cellIndex}>{cell.text}</td>
                     ))}
                   </tr>
                 ))}

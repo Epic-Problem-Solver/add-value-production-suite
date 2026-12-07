@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 6.6
+
+- A call sheet can be saved as one HTML file the cast and crew open on a phone. The file is self-contained, under 300 KB, and makes no requests when opened. Shared phone numbers are tap-to-call, and a location with coordinates is tap-to-map. For cast still hides crew phone numbers.
+
 ### step 6.5
 
 - A call sheet can be previewed for desktop, phone, and print, then saved as one PDF or a zip of one PDF per person. For cast hides crew phone numbers. Each person's file uses the shoot day and their initials, and only their copy includes their private note.

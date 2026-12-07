@@ -268,3 +268,60 @@ test('preview tabs and the call sheet PDF save', async ({ page }) => {
   }).toBe(true)
   await axe(page)
 })
+
+test('the phone call sheet is one HTML file with no requests', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    const target = window as Window & {
+      showSaveFilePicker?: (options?: { suggestedName?: string }) => Promise<FileSystemFileHandle>
+    }
+    target.showSaveFilePicker = async (options) => {
+      const root = await navigator.storage.getDirectory()
+      const name = options?.suggestedName ?? 'call-sheet.html'
+      return root.getFileHandle(name, { create: true })
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await page.getByRole('button', { name: copy.addDayBreak }).click()
+  await page.getByRole('link', { name: 'Call sheets' }).click()
+  await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  const save = page.getByRole('button', { name: copy.exportPhoneCallSheet, exact: true })
+  await expect(save).toBeEnabled()
+  await save.click()
+  let html = ''
+  await expect.poll(async () => {
+    html = await page.evaluate(async () => {
+      try {
+        const root = await navigator.storage.getDirectory()
+        const handle = await root.getFileHandle('Day01_CallSheet.html')
+        return await (await handle.getFile()).text()
+      } catch {
+        return ''
+      }
+    })
+    return html.includes('Day 1 of 1') && !html.toLowerCase().includes('<script') && html.length < 300 * 1024
+  }).toBe(true)
+  const phone = await page.context().newPage()
+  const hits: string[] = []
+  phone.on('request', (request) => {
+    const url = request.url()
+    if (url.startsWith('http://') || url.startsWith('https://')) hits.push(url)
+  })
+  await phone.setContent(html, { waitUntil: 'load' })
+  expect(hits).toEqual([])
+  const metrics = await phone.evaluate(() => {
+    const main = document.querySelector('main')
+    if (!main) return null
+    return {
+      fontSize: Number.parseFloat(getComputedStyle(document.body).fontSize),
+      maxWidth: getComputedStyle(main).maxWidth,
+    }
+  })
+  expect(metrics?.fontSize).toBeGreaterThanOrEqual(16)
+  expect(metrics?.maxWidth).toBe('360px')
+  await axe(phone)
+  await phone.close()
+})

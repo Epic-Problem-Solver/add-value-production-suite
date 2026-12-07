@@ -47,6 +47,11 @@ export function callSheetZipName(date: string | undefined, dayNumber: number): s
   return callSheetFileName(date, dayNumber).replace(/\.pdf$/, '.zip')
 }
 
+/** Shared phone call sheet. Same day stamp as the PDF, with no initials. */
+export function callSheetHtmlName(date: string | undefined, dayNumber: number): string {
+  return callSheetFileName(date, dayNumber).replace(/\.pdf$/, '.html')
+}
+
 /** A report download name. Windows-forbidden characters are removed. */
 export function reportFileName(title: string, label: string, extension: 'pdf' | 'csv' = 'pdf'): string {
   const cleaned = stripWindowsName(title).replace(/[. ]+$/g, '').trim()

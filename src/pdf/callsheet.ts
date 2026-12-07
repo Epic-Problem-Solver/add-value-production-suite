@@ -127,7 +127,12 @@ function paginate(view: CallSheetView, paper: 'letter' | 'a4'): PdfPageSpec[] {
 
   for (const block of view.blocks) {
     if (block.kind === 'table') {
-      if (block.rows.length > 0) placeTable(block.header, block.rows)
+      if (block.rows.length > 0) {
+        placeTable(
+          block.header,
+          block.rows.map((row) => row.map((cell) => cell.text)),
+        )
+      }
       continue
     }
     for (const text of wrap(block.text, sizeOf(block.role), width)) place(line(text, block.role))

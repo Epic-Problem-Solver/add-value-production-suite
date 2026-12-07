@@ -1,19 +1,26 @@
 import { fileSave } from 'browser-fs-access'
 import { copy } from '../ui/copy'
 
+const fileKinds = {
+  pdf: { mime: 'application/pdf', extension: '.pdf', id: 'avps-call-sheet-pdf' },
+  zip: { mime: 'application/zip', extension: '.zip', id: 'avps-call-sheet-zip' },
+  html: { mime: 'text/html', extension: '.html', id: 'avps-call-sheet-html' },
+} as const
+
 export async function saveCallSheetFile(
   bytes: Uint8Array,
   fileName: string,
-  kind: 'pdf' | 'zip',
+  kind: keyof typeof fileKinds,
 ): Promise<'saved' | 'aborted'> {
+  const file = fileKinds[kind]
   try {
     const body = new ArrayBuffer(bytes.byteLength)
     new Uint8Array(body).set(bytes)
-    await fileSave(new Blob([body], { type: kind === 'pdf' ? 'application/pdf' : 'application/zip' }), {
+    await fileSave(new Blob([body], { type: file.mime }), {
       description: copy.fullName,
-      extensions: [kind === 'pdf' ? '.pdf' : '.zip'],
-      mimeTypes: [kind === 'pdf' ? 'application/pdf' : 'application/zip'],
-      id: kind === 'pdf' ? 'avps-call-sheet-pdf' : 'avps-call-sheet-zip',
+      extensions: [file.extension],
+      mimeTypes: [file.mime],
+      id: file.id,
       fileName,
     })
     return 'saved'

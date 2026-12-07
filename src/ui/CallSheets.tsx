@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { callSheetView } from '../callsheet/document'
 import { callSheetPatch, dayFill, nextCalls, type DayFill } from '../callsheet/fill'
-import { callSheetFileName, callSheetZipName } from '../files/name'
+import { phoneCallSheetHtml } from '../export/callsheet-html'
+import { callSheetFileName, callSheetHtmlName, callSheetZipName } from '../files/name'
 import {
   newId,
   type CallSheet,
@@ -269,11 +270,12 @@ function CallSheetExport({
   const view = callSheetView(project, sheet, contacts)
   const [layout, setLayout] = useState<(typeof previewLayouts)[number][0]>('desktop')
   const busy = useRef(false)
-  const [holding, setHolding] = useState<'pdf' | 'zip' | null>(null)
+  const [holding, setHolding] = useState<'pdf' | 'zip' | 'html' | null>(null)
   const [status, setStatus] = useState('')
   if (!view) return null
+  const current = view
 
-  async function onExport(kind: 'pdf' | 'zip') {
+  async function onExport(kind: 'pdf' | 'zip' | 'html') {
     if (busy.current) return
     if (kind === 'zip' && sheet.calls.length === 0) return
     busy.current = true
@@ -281,19 +283,7 @@ function CallSheetExport({
     setStatus('')
     markExporting(true)
     try {
-      const fontBytes = await loadScriptFont()
-      const saved =
-        kind === 'pdf'
-          ? await saveCallSheetFile(
-              await callSheetPdf(project, sheet, contacts, fontBytes),
-              callSheetFileName(view?.date, view?.dayNumber ?? sheetDayNumber(project, sheet)),
-              'pdf',
-            )
-          : await saveCallSheetFile(
-              await callSheetZip(project, sheet, contacts, fontBytes),
-              callSheetZipName(view?.date, view?.dayNumber ?? sheetDayNumber(project, sheet)),
-              'zip',
-            )
+      const saved = await exportCallSheet(kind)
       if (saved !== 'saved') setStatus('')
     } catch {
       setStatus(copy.pdfFailed)
@@ -302,6 +292,26 @@ function CallSheetExport({
       setHolding(null)
       markExporting(false)
     }
+  }
+
+  async function exportCallSheet(kind: 'pdf' | 'zip' | 'html'): Promise<'saved' | 'aborted'> {
+    if (kind === 'html') {
+      const bytes = new TextEncoder().encode(phoneCallSheetHtml(current))
+      return saveCallSheetFile(bytes, callSheetHtmlName(current.date, current.dayNumber), 'html')
+    }
+    const fontBytes = await loadScriptFont()
+    if (kind === 'pdf') {
+      return saveCallSheetFile(
+        await callSheetPdf(project, sheet, contacts, fontBytes),
+        callSheetFileName(current.date, current.dayNumber),
+        'pdf',
+      )
+    }
+    return saveCallSheetFile(
+      await callSheetZip(project, sheet, contacts, fontBytes),
+      callSheetZipName(current.date, current.dayNumber),
+      'zip',
+    )
   }
 
   return (
@@ -352,14 +362,14 @@ function CallSheetExport({
           {copy.exportPdfEachPerson}
           {holding === 'zip' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
         </button>
+        <button type="button" disabled={holding !== null} aria-busy={holding === 'html'} onClick={() => void onExport('html')}>
+          {copy.exportPhoneCallSheet}
+          {holding === 'html' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
+        </button>
       </div>
       {status ? <p role="alert">{status}</p> : null}
     </section>
   )
-}
-
-function sheetDayNumber(project: Project, sheet: CallSheet): number {
-  return shootDays(project).find((day) => day.dayId === sheet.dayId)?.number ?? 1
 }
 
 function GeneralCallField({

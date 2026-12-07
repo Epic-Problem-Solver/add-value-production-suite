@@ -3,9 +3,14 @@ import { shootDays } from '../schedule/days'
 import { copy } from '../ui/copy'
 import { dayFill } from './fill'
 
+export interface SheetCell {
+  text: string
+  href?: string
+}
+
 export type CallSheetBlock =
-  | { kind: 'text'; role: 'heading' | 'call' | 'body'; text: string }
-  | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'text'; role: 'heading' | 'call' | 'body'; text: string; href?: string }
+  | { kind: 'table'; header: string[]; rows: SheetCell[][] }
 
 export interface CallSheetView {
   title: string
@@ -48,14 +53,16 @@ export function callSheetView(
     for (const id of sheet.locationIds) {
       const location = project.locations.find((item) => item.id === id)
       if (!location) continue
-      pushText(blocks, 'body', location.name)
-      pushText(blocks, 'body', location.address)
+      const map = mapHref(location.lat, location.lon)
+      const name = location.name.trim()
+      if (name) pushText(blocks, 'body', name, map)
+      pushText(blocks, 'body', location.address, name ? undefined : map)
       if (location.parking.trim()) pushText(blocks, 'body', `${copy.parking}: ${location.parking.trim()}`)
       const hospital = location.hospital
       if (!hospital) continue
       pushText(blocks, 'body', hospital.name)
       pushText(blocks, 'body', hospital.address)
-      pushText(blocks, 'body', hospital.phone)
+      pushText(blocks, 'body', hospital.phone, telHref(hospital.phone))
     }
   }
   const weather = sheet.weather
@@ -86,12 +93,13 @@ export function callSheetView(
       rows: sheet.calls.map((call) => {
         const member = people.find((item) => item.id === call.contactId)
         const time = call.time.trim()
+        const phone = listedPhone(member, castContacts.has(call.contactId), sheet.forCast)
         return [
-          member?.name ?? '',
-          roleText(project, call.contactId),
-          time || copy.noCallTime,
-          listedPhone(member, castContacts.has(call.contactId), sheet.forCast),
-          listedEmail(member),
+          sheetCell(member?.name ?? ''),
+          sheetCell(roleText(project, call.contactId)),
+          sheetCell(time || copy.noCallTime),
+          sheetCell(phone, telHref(phone)),
+          sheetCell(listedEmail(member)),
         ]
       }),
     })
@@ -117,7 +125,7 @@ export function callSheetView(
   }
   if (sheet.links.length > 0) {
     pushText(blocks, 'heading', copy.bulletinBoard)
-    for (const link of sheet.links) pushText(blocks, 'body', `${link.label} ${link.url}`.trim())
+    for (const link of sheet.links) pushText(blocks, 'body', `${link.label} ${link.url}`.trim(), httpHref(link.url))
   }
   const view: CallSheetView = {
     title: project.title.trim(),
@@ -130,10 +138,47 @@ export function callSheetView(
   return view
 }
 
-function pushText(blocks: CallSheetBlock[], role: 'heading' | 'call' | 'body', text: string) {
+function pushText(
+  blocks: CallSheetBlock[],
+  role: 'heading' | 'call' | 'body',
+  text: string,
+  href?: string,
+) {
   const trimmed = text.trim()
   if (!trimmed) return
-  blocks.push({ kind: 'text', role, text: trimmed })
+  const block: Extract<CallSheetBlock, { kind: 'text' }> = { kind: 'text', role, text: trimmed }
+  if (href) block.href = href
+  blocks.push(block)
+}
+
+function sheetCell(text: string, href?: string): SheetCell {
+  const trimmed = text.trim()
+  if (!trimmed || !href) return { text: trimmed }
+  return { text: trimmed, href }
+}
+
+/** Digits only. A leading + is allowed in the typed number and dropped from the link. */
+function telHref(phone: string): string | undefined {
+  const compact = phone.replace(/[\s().-]/g, '')
+  if (!/^\+?\d{8,15}$/.test(compact)) return undefined
+  const digits = compact.startsWith('+') ? compact.slice(1) : compact
+  return `tel:${digits}`
+}
+
+function mapHref(lat: number | undefined, lon: number | undefined): string | undefined {
+  if (lat === undefined || lon === undefined) return undefined
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`
+}
+
+function httpHref(value: string): string | undefined {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
+    return url.href
+  } catch {
+    return undefined
+  }
 }
 
 function castContactIds(project: Project, castElementIds: ReadonlySet<string>): Set<string> {

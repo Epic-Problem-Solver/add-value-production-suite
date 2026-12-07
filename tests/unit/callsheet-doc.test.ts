@@ -3,7 +3,8 @@ import { userInfo } from 'node:os'
 import { unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { callSheetView } from '../../src/callsheet/document'
-import { callSheetFileName, callSheetZipName, personInitials } from '../../src/files/name'
+import { phoneCallSheetHtml } from '../../src/export/callsheet-html'
+import { callSheetFileName, callSheetHtmlName, callSheetZipName, personInitials } from '../../src/files/name'
 import { createProject, type CallSheet, type Contact, type Element, type Project, type Scene } from '../../src/model'
 import { callSheetPdf, callSheetZip } from '../../src/pdf/callsheet'
 
@@ -104,7 +105,9 @@ function element(id: string, name: string, castId?: number): Element {
 
 function textOf(view: NonNullable<ReturnType<typeof callSheetView>>): string {
   return view.blocks
-    .map((block) => (block.kind === 'text' ? block.text : block.rows.map((row) => row.join(' ')).join('\n')))
+    .map((block) =>
+      block.kind === 'text' ? block.text : block.rows.map((row) => row.map((cell) => cell.text).join(' ')).join('\n'),
+    )
     .join('\n')
 }
 
@@ -134,6 +137,8 @@ describe('call sheet names', () => {
     expect(callSheetFileName('2026-12-12', 3, 'JD')).toBe('2026-12-12_Day03_CallSheet_JD.pdf')
     expect(callSheetFileName(undefined, 3)).toBe('Day03_CallSheet.pdf')
     expect(callSheetZipName('2026-12-12', 3)).toBe('2026-12-12_Day03_CallSheet.zip')
+    expect(callSheetHtmlName('2026-12-12', 3)).toBe('2026-12-12_Day03_CallSheet.html')
+    expect(callSheetHtmlName(undefined, 1)).toBe('Day01_CallSheet.html')
   })
 })
 
@@ -170,6 +175,47 @@ describe('call sheet document', () => {
     const shared = callSheetView(project, sheet, people)
     if (!shared) throw new Error('missing view')
     expect(textOf(shared)).toContain(crewPhone)
+  })
+})
+
+describe('phone call sheet HTML', () => {
+  it('hides crew phones and keeps tap links inside one file', () => {
+    const { project, sheet, people } = sample(true)
+    const location = project.locations[0]
+    if (!location) throw new Error('missing location')
+    location.lat = 44.1
+    location.lon = -72.2
+    sheet.links.push({ label: 'Bad', url: 'javascript:alert(1)' })
+    sheet.notes.push({ text: '<script>alert(1)</script>' })
+    const view = callSheetView(project, sheet, people)
+    if (!view) throw new Error('missing view')
+    const html = phoneCallSheetHtml(view)
+    expect(html).toContain('Day 1 of 1')
+    expect(html).toContain('<h1>')
+    expect(html).toContain('<th scope="col">')
+    expect(html).not.toContain(crewPhone)
+    expect(html).not.toContain('href="tel:9005550142"')
+    expect(html).toContain('href="tel:9005550160"')
+    expect(html).toContain('href="tel:9005550100"')
+    expect(html).toContain('href="https://www.openstreetmap.org/?mlat=44.1&amp;mlon=-72.2#map=16/44.1/-72.2"')
+    expect(html).toContain('href="https://example.com/gate"')
+    expect(html).toContain('javascript:alert(1)')
+    expect(html).not.toContain('href="javascript:')
+    expect(html).toContain('&lt;script&gt;')
+    expect(html.toLowerCase()).not.toContain('<script')
+    expect(html.toLowerCase()).not.toContain('<img')
+    expect(html.toLowerCase()).not.toContain('<link')
+    expect(html).not.toContain('url(')
+    expect(html).not.toContain('@import')
+    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(300 * 1024)
+  })
+
+  it('links a shared crew phone when For cast is off', () => {
+    const { project, sheet, people } = sample(false)
+    const view = callSheetView(project, sheet, people)
+    if (!view) throw new Error('missing view')
+    const html = phoneCallSheetHtml(view)
+    expect(html).toContain('href="tel:9005550142"')
   })
 })
 
