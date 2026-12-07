@@ -29,7 +29,7 @@ test('a new day with no scenes says so', async ({ page }) => {
   await page.getByRole('button', { name: copy.addDayBreak }).click()
   await page.getByRole('link', { name: 'Call sheets' }).click()
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
-  await expect(page.getByText(copy.noScenesDay)).toBeVisible()
+  await expect(page.locator('.call-sheet-editor').getByText(copy.noScenesDay)).toBeVisible()
   await expect(page.getByRole('heading', { name: copy.productionNotes })).toBeVisible()
   await expect(page.getByRole('heading', { name: copy.bulletinBoard })).toBeVisible()
   await axe(page)
@@ -140,7 +140,7 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await page.getByRole('link', { name: 'Call sheets' }).click()
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
   await expect(page.getByRole('heading', { name: 'INT. BARN - DAY' })).toBeVisible()
-  await expect(page.getByText('1 MAE')).toBeVisible()
+  await expect(page.locator('.call-sheet-editor').getByText('1 MAE')).toBeVisible()
   await expect(page.getByRole('article', { name: 'North road' })).toBeVisible()
   const ada = page.getByRole('article', { name: 'Ada Lane' })
   await expect(ada.getByText('Camera 1st AC')).toBeVisible()
@@ -220,5 +220,51 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await context.setOffline(true)
   await expect(forecast).toBeDisabled()
   await expect(page.getByText(copy.forecastFailed)).toHaveCount(0)
+  await axe(page)
+})
+
+test('preview tabs and the call sheet PDF save', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    const target = window as Window & {
+      showSaveFilePicker?: () => Promise<FileSystemFileHandle>
+    }
+    target.showSaveFilePicker = async () => {
+      const root = await navigator.storage.getDirectory()
+      return root.getFileHandle('call-sheet.pdf', { create: true })
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await page.getByRole('button', { name: copy.addDayBreak }).click()
+  await page.getByRole('link', { name: 'Call sheets' }).click()
+  await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  const preview = page.locator('[data-call-sheet-preview]')
+  await expect(page.getByRole('tab', { name: copy.previewDesktop, exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(preview).toContainText('Day 1 of 1')
+  await expect(page.getByRole('checkbox', { name: copy.forCast, exact: true })).toBeChecked()
+  await expect(page.getByRole('button', { name: copy.exportPdfEachPerson })).toBeDisabled()
+  await page.getByRole('tab', { name: copy.previewPhone, exact: true }).click()
+  await expect(preview).toHaveAttribute('data-call-sheet-preview', 'phone')
+  await page.getByRole('tab', { name: copy.previewPrint, exact: true }).click()
+  await expect(preview).toHaveAttribute('data-call-sheet-preview', 'print')
+  await page.getByRole('textbox', { name: copy.generalCall, exact: true }).fill('07:00')
+  await page.getByRole('textbox', { name: copy.generalCall, exact: true }).blur()
+  await expect(preview).toContainText('07:00')
+  await page.getByRole('button', { name: copy.exportCallSheetPdf }).click()
+  await expect.poll(async () => {
+    return page.evaluate(async () => {
+      try {
+        const root = await navigator.storage.getDirectory()
+        const handle = await root.getFileHandle('call-sheet.pdf')
+        const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer())
+        return bytes.length > 100 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46
+      } catch {
+        return false
+      }
+    })
+  }).toBe(true)
   await axe(page)
 })

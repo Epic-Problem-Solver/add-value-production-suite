@@ -60,6 +60,8 @@
   --density-font-small: var(--font-size-sm);
   --density-mode: roomy;
   --border-width: 1px;
+  --color-print-ink: #000000;
+  --color-print-paper: #ffffff;
 }
 
 /* Compact: wide window and a fine pointer with hover (mouse or trackpad). */

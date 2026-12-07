@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { callSheetView } from '../callsheet/document'
 import { callSheetPatch, dayFill, nextCalls, type DayFill } from '../callsheet/fill'
+import { callSheetFileName, callSheetZipName } from '../files/name'
 import {
   newId,
   type CallSheet,
@@ -10,9 +12,14 @@ import {
 } from '../model'
 import type { CallSheetLink, CallSheetNote, CallTime, Hospital, Weather } from '../model/types'
 import { weather } from '../net/weather'
+import { callSheetPdf, callSheetZip } from '../pdf/callsheet'
+import { saveCallSheetFile } from '../pdf/save-callsheet'
+import { loadScriptFont } from '../pdf/script'
 import { shootDays } from '../schedule/days'
 import { listContacts } from '../store/db'
+import { CallSheetPreview } from './CallSheetPreview'
 import { copy } from './copy'
+import { setExporting as markExporting } from './update'
 
 export function CallSheets({
   project,
@@ -69,7 +76,7 @@ export function CallSheets({
           locationIds: [...next.locationIds],
           notes: [],
           links: [],
-          forCast: false,
+          forCast: true,
         },
       })
       return
@@ -108,9 +115,16 @@ export function CallSheets({
           ))}
         </select>
       </label>
-      {fill ? <DayPreview project={project} fill={fill} /> : null}
+      {fill ? (
+        <div className="call-sheet-editor">
+          <DayPreview project={project} fill={fill} />
+          {sheet ? (
+            <SheetEditor project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
+          ) : null}
+        </div>
+      ) : null}
       {sheet && fill ? (
-        <SheetEditor project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
+        <CallSheetExport project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
       ) : null}
     </section>
   )
@@ -233,6 +247,119 @@ function SheetEditor({
       </section>
     </>
   )
+}
+
+const previewLayouts = [
+  ['desktop', copy.previewDesktop],
+  ['phone', copy.previewPhone],
+  ['print', copy.previewPrint],
+] as const
+
+function CallSheetExport({
+  project,
+  sheet,
+  contacts,
+  onCommand,
+}: {
+  project: Project
+  sheet: CallSheet
+  contacts: Contact[]
+  onCommand: (command: Command) => void
+}) {
+  const view = callSheetView(project, sheet, contacts)
+  const [layout, setLayout] = useState<(typeof previewLayouts)[number][0]>('desktop')
+  const busy = useRef(false)
+  const [holding, setHolding] = useState<'pdf' | 'zip' | null>(null)
+  const [status, setStatus] = useState('')
+  if (!view) return null
+
+  async function onExport(kind: 'pdf' | 'zip') {
+    if (busy.current) return
+    if (kind === 'zip' && sheet.calls.length === 0) return
+    busy.current = true
+    setHolding(kind)
+    setStatus('')
+    markExporting(true)
+    try {
+      const fontBytes = await loadScriptFont()
+      const saved =
+        kind === 'pdf'
+          ? await saveCallSheetFile(
+              await callSheetPdf(project, sheet, contacts, fontBytes),
+              callSheetFileName(view?.date, view?.dayNumber ?? sheetDayNumber(project, sheet)),
+              'pdf',
+            )
+          : await saveCallSheetFile(
+              await callSheetZip(project, sheet, contacts, fontBytes),
+              callSheetZipName(view?.date, view?.dayNumber ?? sheetDayNumber(project, sheet)),
+              'zip',
+            )
+      if (saved !== 'saved') setStatus('')
+    } catch {
+      setStatus(copy.pdfFailed)
+    } finally {
+      busy.current = false
+      setHolding(null)
+      markExporting(false)
+    }
+  }
+
+  return (
+    <section aria-label={copy.callSheetPreview}>
+      <label className="call-sheet-check">
+        <input
+          type="checkbox"
+          checked={sheet.forCast}
+          onChange={(event) =>
+            onCommand({
+              type: 'update-call-sheet',
+              callSheetId: sheet.id,
+              patch: { forCast: event.target.checked },
+            })
+          }
+        />
+        {copy.forCast}
+      </label>
+      <div className="call-sheet-tabs" role="tablist" aria-label={copy.callSheetPreview}>
+        {previewLayouts.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`call-sheet-tab-${id}`}
+            aria-selected={layout === id}
+            aria-controls="call-sheet-preview-panel"
+            onClick={() => setLayout(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="call-sheet-preview-panel" aria-labelledby={`call-sheet-tab-${layout}`}>
+        <CallSheetPreview view={view} layout={layout} />
+      </div>
+      <div className="call-sheet-actions">
+        <button type="button" disabled={holding !== null} aria-busy={holding === 'pdf'} onClick={() => void onExport('pdf')}>
+          {copy.exportCallSheetPdf}
+          {holding === 'pdf' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
+        </button>
+        <button
+          type="button"
+          disabled={holding !== null || sheet.calls.length === 0}
+          aria-busy={holding === 'zip'}
+          onClick={() => void onExport('zip')}
+        >
+          {copy.exportPdfEachPerson}
+          {holding === 'zip' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
+        </button>
+      </div>
+      {status ? <p role="alert">{status}</p> : null}
+    </section>
+  )
+}
+
+function sheetDayNumber(project: Project, sheet: CallSheet): number {
+  return shootDays(project).find((day) => day.dayId === sheet.dayId)?.number ?? 1
 }
 
 function GeneralCallField({

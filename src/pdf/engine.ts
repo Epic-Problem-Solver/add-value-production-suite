@@ -5,6 +5,7 @@ export interface PdfRun {
   x: number
   y: number
   size: number
+  bold?: boolean
 }
 
 export interface PdfPageSpec {
@@ -83,12 +84,21 @@ async function renderPdfMake(spec: PdfSpec): Promise<Uint8Array> {
       return
     }
     for (const run of page.runs) {
+      const y = page.height - run.y - run.size
       content.push({
         text: run.text,
         font: spec.fontName,
         fontSize: run.size,
-        absolutePosition: { x: run.x, y: page.height - run.y - run.size },
+        absolutePosition: { x: run.x, y },
       })
+      if (run.bold) {
+        content.push({
+          text: run.text,
+          font: spec.fontName,
+          fontSize: run.size,
+          absolutePosition: { x: run.x + 0.4, y },
+        })
+      }
     }
   })
   const info = {

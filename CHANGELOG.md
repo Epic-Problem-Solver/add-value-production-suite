@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 6.5
+
+- A call sheet can be previewed for desktop, phone, and print, then saved as one PDF or a zip of one PDF per person. For cast hides crew phone numbers. Each person's file uses the shoot day and their initials, and only their copy includes their private note.
+
 ### step 6.4
 
 - A call sheet can fetch the National Weather Service forecast for a shoot location in the United States. The weather fields can still be typed by hand when the location is outside that coverage, the device is offline, or the forecast does not come back.
