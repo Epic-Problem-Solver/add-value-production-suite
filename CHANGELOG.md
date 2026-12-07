@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### step 6.4
+
+- A call sheet can fetch the National Weather Service forecast for a shoot location in the United States. The weather fields can still be typed by hand when the location is outside that coverage, the device is offline, or the forecast does not come back.
+
 ### step 6.3
 
 - The call sheet builder picks a shoot day and fills scenes, cast with ids, locations, and the general call. Call times, department and production notes, and links are edited on the project.

@@ -8,7 +8,8 @@ import {
   type Contact,
   type Project,
 } from '../model'
-import type { CallSheetLink, CallSheetNote, CallTime, Hospital } from '../model/types'
+import type { CallSheetLink, CallSheetNote, CallTime, Hospital, Weather } from '../model/types'
+import { weather } from '../net/weather'
 import { shootDays } from '../schedule/days'
 import { listContacts } from '../store/db'
 import { copy } from './copy'
@@ -204,6 +205,7 @@ function SheetEditor({
           />
         ))}
       </section>
+      <WeatherEditor project={project} sheet={sheet} onCommand={onCommand} />
       <section aria-label={copy.productionNotes}>
         <h2>{copy.productionNotes}</h2>
         <NoteList project={project} notes={production} onRemove={(index) => removeNote(sheet, index, onCommand)} />
@@ -466,6 +468,192 @@ function LinkForm({ sheet, onCommand }: { sheet: CallSheet; onCommand: (command:
       </div>
     </form>
   )
+}
+
+function WeatherEditor({
+  project,
+  sheet,
+  onCommand,
+}: {
+  project: Project
+  sheet: CallSheet
+  onCommand: (command: Command) => void
+}) {
+  const online = useOnline()
+  const mounted = useRef(true)
+  const busyRef = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const point = forecastPoint(project, sheet)
+  const day = shootDays(project).find((item) => item.dayId === sheet.dayId)
+  const status = busy ? copy.gettingForecast : failed && online ? copy.forecastFailed : ''
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  async function onForecast() {
+    if (!online || busyRef.current || !point) return
+    busyRef.current = true
+    setBusy(true)
+    setFailed(false)
+    try {
+      const result = await weather.forecast(point.lat, point.lon, day?.date)
+      if (!mounted.current) return
+      if (result === 'outside') return
+      if (result === null) {
+        setFailed(true)
+        return
+      }
+      onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { weather: result } })
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label={copy.weather}>
+      <h2>{copy.weather}</h2>
+      <div className="call-sheet-actions">
+        <button type="button" disabled={!online || busy || !point} onClick={() => void onForecast()}>
+          {copy.getForecast}
+        </button>
+      </div>
+      {status ? <p role="status">{status}</p> : null}
+      <WeatherFields key={weatherKey(sheet.weather)} sheet={sheet} onCommand={onCommand} />
+    </section>
+  )
+}
+
+function WeatherFields({
+  sheet,
+  onCommand,
+}: {
+  sheet: CallSheet
+  onCommand: (command: Command) => void
+}) {
+  const saved = sheet.weather
+  const [summary, setSummary] = useState(saved?.summary ?? '')
+  const [high, setHigh] = useState(saved?.high ?? '')
+  const [low, setLow] = useState(saved?.low ?? '')
+  const [sunrise, setSunrise] = useState(saved?.sunrise ?? '')
+  const [sunset, setSunset] = useState(saved?.sunset ?? '')
+
+  function commit(next: { summary: string; high: string; low: string; sunrise: string; sunset: string }) {
+    const sunriseText = next.sunrise.trim()
+    const sunsetText = next.sunset.trim()
+    const blank =
+      next.summary.trim() === '' &&
+      next.high.trim() === '' &&
+      next.low.trim() === '' &&
+      sunriseText === '' &&
+      sunsetText === ''
+    if (blank) {
+      if (saved) onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { weather: null } })
+      return
+    }
+    if (
+      saved &&
+      saved.summary === next.summary &&
+      saved.high === next.high &&
+      saved.low === next.low &&
+      (saved.sunrise ?? '') === sunriseText &&
+      (saved.sunset ?? '') === sunsetText
+    ) {
+      return
+    }
+    const weatherPatch: Weather = {
+      summary: next.summary,
+      high: next.high,
+      low: next.low,
+      fetchedAt: new Date().toISOString(),
+      source: 'manual',
+    }
+    if (sunriseText) weatherPatch.sunrise = sunriseText
+    if (sunsetText) weatherPatch.sunset = sunsetText
+    onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { weather: weatherPatch } })
+  }
+
+  return (
+    <>
+      <label>
+        {copy.weatherSummary}
+        <input
+          value={summary}
+          onChange={(event) => setSummary(event.target.value)}
+          onBlur={(event) => commit({ summary: event.target.value, high, low, sunrise, sunset })}
+        />
+      </label>
+      <label>
+        {copy.weatherHigh}
+        <input
+          value={high}
+          onChange={(event) => setHigh(event.target.value)}
+          onBlur={(event) => commit({ summary, high: event.target.value, low, sunrise, sunset })}
+        />
+      </label>
+      <label>
+        {copy.weatherLow}
+        <input
+          value={low}
+          onChange={(event) => setLow(event.target.value)}
+          onBlur={(event) => commit({ summary, high, low: event.target.value, sunrise, sunset })}
+        />
+      </label>
+      <label>
+        {copy.sunrise}
+        <input
+          value={sunrise}
+          onChange={(event) => setSunrise(event.target.value)}
+          onBlur={(event) => commit({ summary, high, low, sunrise: event.target.value, sunset })}
+        />
+      </label>
+      <label>
+        {copy.sunset}
+        <input
+          value={sunset}
+          onChange={(event) => setSunset(event.target.value)}
+          onBlur={(event) => commit({ summary, high, low, sunrise, sunset: event.target.value })}
+        />
+      </label>
+    </>
+  )
+}
+
+function forecastPoint(project: Project, sheet: CallSheet): { lat: number; lon: number } | null {
+  for (const id of sheet.locationIds) {
+    const location = project.locations.find((item) => item.id === id)
+    if (!location || location.lat === undefined || location.lon === undefined) continue
+    if (!Number.isFinite(location.lat) || !Number.isFinite(location.lon)) continue
+    return { lat: location.lat, lon: location.lon }
+  }
+  return null
+}
+
+function weatherKey(value: Weather | undefined): string {
+  if (!value) return ''
+  return [value.summary, value.high, value.low, value.sunrise ?? '', value.sunset ?? '', value.fetchedAt, value.source].join(
+    '\n',
+  )
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const markOnline = () => setOnline(true)
+    const markOffline = () => setOnline(false)
+    window.addEventListener('online', markOnline)
+    window.addEventListener('offline', markOffline)
+    return () => {
+      window.removeEventListener('online', markOnline)
+      window.removeEventListener('offline', markOffline)
+    }
+  }, [])
+  return online
 }
 
 function hospitalLines(hospital: Hospital | undefined): string[] {

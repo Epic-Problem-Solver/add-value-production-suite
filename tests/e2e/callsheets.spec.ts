@@ -35,9 +35,64 @@ test('a new day with no scenes says so', async ({ page }) => {
   await axe(page)
 })
 
-test('the builder fills the day and keeps call times, notes, and links', async ({ page }) => {
+test('the builder fills the day and keeps call times, notes, and links', async ({ page, context }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1280, height: 800 })
+  let releaseForecast = () => {}
+  const gate = new Promise<void>((resolve) => {
+    releaseForecast = resolve
+  })
+  let mode: 'ok' | 'fail' | 'outside' = 'ok'
+  let points = 0
+  let hits = 0
+  await page.route(/api\.weather\.gov/, async (route) => {
+    hits += 1
+    const url = route.request().url()
+    if (mode === 'fail') {
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+      return
+    }
+    if (mode === 'outside') {
+      await route.fulfill({ status: 404, contentType: 'application/json', body: '{}' })
+      return
+    }
+    if (url.includes('/points/')) {
+      points += 1
+      if (points === 1) await gate
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          properties: { forecast: 'https://api.weather.gov/gridpoints/TOP/31,80/forecast' },
+        }),
+      })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        properties: {
+          periods: [
+            {
+              startTime: '2026-06-01T06:00:00-05:00',
+              isDaytime: true,
+              temperature: 75,
+              temperatureUnit: 'F',
+              shortForecast: 'Sunny',
+            },
+            {
+              startTime: '2026-06-01T18:00:00-05:00',
+              isDaytime: false,
+              temperature: 55,
+              temperatureUnit: 'F',
+              shortForecast: 'Clear',
+            },
+          ],
+        },
+      }),
+    })
+  })
   await page.goto('/#/script')
   await page.locator('input[accept*=".fountain"]').setInputFiles({
     name: 'barn.fountain',
@@ -125,5 +180,45 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await page.getByRole('button', { name: copy.addLink }).click()
   await expect(page.getByRole('link', { name: 'Bad' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: copy.bulletinBoard }).getByText('Bad', { exact: true })).toBeVisible()
+
+  const forecast = page.getByRole('button', { name: copy.getForecast })
+  await expect(forecast).toBeDisabled()
+  expect(hits).toBe(0)
+  await page.getByRole('link', { name: 'Locations' }).click()
+  const place = page.getByRole('article', { name: 'North road' })
+  await place.getByLabel(copy.latitude, { exact: true }).fill('39.7')
+  await place.getByLabel(copy.latitude, { exact: true }).blur()
+  await place.getByLabel(copy.longitude, { exact: true }).fill('-86.1')
+  await place.getByLabel(copy.longitude, { exact: true }).blur()
+  await page.getByRole('link', { name: 'Call sheets' }).click()
+  await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  await expect(forecast).toBeEnabled()
+  expect(hits).toBe(0)
+  await forecast.click()
+  try {
+    await expect(page.getByText(copy.gettingForecast)).toBeVisible()
+  } finally {
+    releaseForecast()
+  }
+  const summary = page.getByRole('textbox', { name: copy.weatherSummary, exact: true })
+  await expect(summary).toHaveValue('Sunny')
+  await expect(page.getByRole('textbox', { name: copy.weatherHigh, exact: true })).toHaveValue('75 F')
+  await expect(page.getByRole('textbox', { name: copy.weatherLow, exact: true })).toHaveValue('55 F')
+  await expect(page.getByText(copy.forecastFailed)).toHaveCount(0)
+  await summary.fill('Hot')
+  await summary.blur()
+  await expect(summary).toHaveValue('Hot')
+
+  mode = 'fail'
+  await forecast.click()
+  await expect(page.getByText(copy.forecastFailed)).toBeVisible()
+  await expect(summary).toHaveValue('Hot')
+  mode = 'outside'
+  await forecast.click()
+  await expect(page.getByText(copy.forecastFailed)).toHaveCount(0)
+  await expect(summary).toHaveValue('Hot')
+  await context.setOffline(true)
+  await expect(forecast).toBeDisabled()
+  await expect(page.getByText(copy.forecastFailed)).toHaveCount(0)
   await axe(page)
 })
