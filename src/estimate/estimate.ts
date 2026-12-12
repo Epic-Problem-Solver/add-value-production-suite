@@ -3,8 +3,7 @@
 // Suggestions cover props, vehicles, animals, stunts, and special effects.
 // Dialogue is skipped. Nothing here marks an element accepted.
 
-import { fountainRegex, parseFountain } from '../import/fountain'
-import { sceneBody } from '../model/tag'
+import { fountainRegex, parseFountain, splitLines } from '../import/fountain'
 import type { Element, Project, Scene } from '../model/types'
 import { CATEGORY_TERMS, type DictEntry } from './dictionary'
 
@@ -110,15 +109,17 @@ function sentencesOf(text: string): string[] {
     .filter((sentence) => sentence.length > 0)
 }
 
-function onScene(scene: Scene, elements: readonly Element[], categoryId: string, name: string): boolean {
-  const key = name.toLowerCase()
-  return elements.some(
-    (element) =>
-      element.categoryIds.includes(categoryId) &&
-      element.name.toLowerCase() === key &&
-      (scene.elementIds.includes(element.id) ||
-        scene.highlights.some((highlight) => highlight.elementId === element.id)),
-  )
+function sceneExistingKeys(scene: Scene, elementById: Map<string, Element>): Set<string> {
+  const keys = new Set<string>()
+  const add = (elementId: string) => {
+    const element = elementById.get(elementId)
+    if (!element) return
+    const nameKey = element.name.toLowerCase()
+    for (const categoryId of element.categoryIds) keys.add(`${categoryId}\0${nameKey}`)
+  }
+  for (const id of scene.elementIds) add(id)
+  for (const highlight of scene.highlights) add(highlight.elementId)
+  return keys
 }
 
 function collect(
@@ -128,8 +129,8 @@ function collect(
   categoryId: string,
   matcher: Matcher,
   seen: Set<string>,
+  existingKeys: Set<string>,
   scene: Scene,
-  elements: readonly Element[],
   out: Suggestion[],
 ) {
   matcher.re.lastIndex = 0
@@ -140,7 +141,7 @@ function collect(
     if (!entry || quote.length === 0) continue
     const name = entry.label ?? capitalize(term)
     const key = `${categoryId}\0${name.toLowerCase()}`
-    if (seen.has(key) || onScene(scene, elements, categoryId, name)) continue
+    if (seen.has(key) || existingKeys.has(key)) continue
     const start = base + (match.index ?? 0)
     const occurrence = occurrenceIn(body, quote, start)
     if (occurrence < 1) continue
@@ -166,12 +167,15 @@ function occurrenceIn(text: string, quote: string, start: number): number {
 export function estimate(project: Project): Suggestion[] {
   if (!project.script) return []
   const known = new Set(project.categories.map((category) => category.id))
+  const scriptLines = splitLines(project.script.fountain)
+  const elementById = new Map(project.elements.map((element) => [element.id, element]))
   const out: Suggestion[] = []
   for (const scene of project.scenes) {
     if (scene.omitted) continue
-    const body = sceneBody(project.script.fountain, scene)
+    const body = scriptLines.slice(scene.lineStart - 1, scene.lineEnd).join('\n')
     const { heading, lines } = actionLines(body)
     const seen = new Set<string>()
+    const existingKeys = sceneExistingKeys(scene, elementById)
     let cursor = 0
     const take = (sentence: string, keys: readonly (typeof tracked)[number][]) => {
       const at = body.indexOf(sentence, cursor)
@@ -180,7 +184,7 @@ export function estimate(project: Project): Suggestion[] {
         if (!known.has(categoryId)) continue
         const matcher = matchers.get(key)
         if (!matcher) continue
-        collect(body, sentence, base, categoryId, matcher, seen, scene, project.elements, out)
+        collect(body, sentence, base, categoryId, matcher, seen, existingKeys, scene, out)
       }
       cursor = at < 0 ? cursor : at + sentence.length
     }
@@ -190,6 +194,16 @@ export function estimate(project: Project): Suggestion[] {
     }
   }
   return out
+}
+
+let cachedFountain: string | null = null
+let cachedSpeakerCount = 0
+
+function speakingRoleCount(fountain: string): number {
+  if (cachedFountain === fountain) return cachedSpeakerCount
+  cachedFountain = fountain
+  cachedSpeakerCount = parseFountain(fountain, () => 'estimate').characters.length
+  return cachedSpeakerCount
 }
 
 /** Pages, scenes, speaking roles, locations, and a shoot-day range at the saved pace. */
@@ -204,7 +218,7 @@ export function shootSummary(project: Project): ShootSummary {
   const places = new Set(
     active.map((scene) => scene.set.trim().toLowerCase()).filter((set) => set.length > 0),
   )
-  const speakingRoles = project.script ? parseFountain(project.script.fountain, () => 'estimate').characters.length : 0
+  const speakingRoles = project.script ? speakingRoleCount(project.script.fountain) : 0
   return {
     pages,
     scenes: active.length,

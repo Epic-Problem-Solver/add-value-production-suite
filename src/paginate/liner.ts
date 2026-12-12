@@ -18,6 +18,7 @@ export interface LayoutLine {
   sceneIndex: number
   kind: LayoutKind
   text: string
+  sourceLine: number
 }
 
 /** Wrap `text` to `max` characters, breaking on the last space that fits. */
@@ -34,9 +35,16 @@ export function wrapText(text: string, max: number): string[] {
   return lines
 }
 
-function pushWrapped(lines: LayoutLine[], sceneIndex: number, kind: LayoutKind, text: string, max: number) {
+function pushWrapped(
+  lines: LayoutLine[],
+  sceneIndex: number,
+  kind: LayoutKind,
+  text: string,
+  max: number,
+  sourceLine: number,
+) {
   const pieces = wrapText(text, max)
-  for (const piece of pieces) lines.push({ sceneIndex, kind, text: piece })
+  for (const piece of pieces) lines.push({ sceneIndex, kind, text: piece, sourceLine })
 }
 
 function widthFor(kind: string, profile: PrintProfile): number {
@@ -59,16 +67,17 @@ export function layoutLines(source: string, profile: PrintProfile): LayoutLine[]
   let sceneIndex = -1
   let dialogue = false
   for (let index = 0; index < raw.length; index += 1) {
+    const sourceLine = index + 1
     const text = (raw[index] ?? '').trim()
     if (!text) {
       dialogue = false
-      if (sceneIndex >= 0) lines.push({ sceneIndex, kind: 'blank', text: '' })
+      if (sceneIndex >= 0) lines.push({ sceneIndex, kind: 'blank', text: '', sourceLine })
       continue
     }
     if (fountainRegex.sceneHeading.test(text)) {
       dialogue = false
       sceneIndex += 1
-      pushWrapped(lines, sceneIndex, 'scene_heading', text, widthFor('scene_heading', profile))
+      pushWrapped(lines, sceneIndex, 'scene_heading', text, widthFor('scene_heading', profile), sourceLine)
       continue
     }
     if (sceneIndex < 0) continue
@@ -80,7 +89,7 @@ export function layoutLines(source: string, profile: PrintProfile): LayoutLine[]
       kind = 'character'
       dialogue = true
     } else if (dialogue) kind = 'dialogue'
-    pushWrapped(lines, sceneIndex, kind, text, widthFor(kind, profile))
+    pushWrapped(lines, sceneIndex, kind, text, widthFor(kind, profile), sourceLine)
   }
   return lines
 }

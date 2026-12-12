@@ -4,12 +4,17 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "bin": {
+    "avps-mcp": "./dist-mcp/avps-mcp.mjs"
+  },
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "mcp": "node dist-mcp/avps-mcp.mjs",
     "preview": "vite preview",
     "verify": "tsc --noEmit && eslint . && npm run check:tokens && npm run check:contrast && npm run check:copy && npm run check:licenses && npm run test && npm run test:e2e && npm run test:pdf",
     "check:tokens": "node scripts/check-tokens.mjs",

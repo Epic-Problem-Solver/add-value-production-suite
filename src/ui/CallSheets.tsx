@@ -17,6 +17,7 @@ import { callSheetPdf, callSheetZip } from '../pdf/callsheet'
 import { saveCallSheetFile } from '../pdf/save-callsheet'
 import { loadScriptFont } from '../pdf/script'
 import { shootDays } from '../schedule/days'
+import { plannedShotsForDay } from '../shoot/dpr'
 import { listContacts } from '../store/db'
 import { CallSheetPreview } from './CallSheetPreview'
 import { copy } from './copy'
@@ -118,7 +119,7 @@ export function CallSheets({
       </label>
       {fill ? (
         <div className="call-sheet-editor">
-          <DayPreview project={project} fill={fill} />
+          <DayPreview project={project} dayId={dayId} fill={fill} />
           {sheet ? (
             <SheetEditor project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
           ) : null}
@@ -131,11 +132,12 @@ export function CallSheets({
   )
 }
 
-function DayPreview({ project, fill }: { project: Project; fill: DayFill }) {
+function DayPreview({ project, dayId, fill }: { project: Project; dayId: string; fill: DayFill }) {
   const locations = fill.locationIds.flatMap((id) => {
     const location = project.locations.find((item) => item.id === id)
     return location ? [location] : []
   })
+  const plannedShots = plannedShotsForDay(project, dayId)
   return (
     <>
       {fill.scenes.length === 0 ? (
@@ -187,6 +189,34 @@ function DayPreview({ project, fill }: { project: Project; fill: DayFill }) {
           </ul>
         </section>
       )}
+      <section aria-label={copy.plannedShotsForDay} className="call-sheet-planned-shots">
+        <div className="call-sheet-planned-head">
+          <h2>{copy.plannedShotsForDay}</h2>
+          <a className="button-link" href="#/set-log">
+            {copy.openSetLogCheckoff}
+          </a>
+        </div>
+        {plannedShots.length === 0 ? (
+          <p className="help">{copy.plannedShotsEmpty}</p>
+        ) : (
+          <ul className="call-sheet-shot-list">
+            {plannedShots.map((item) => {
+              const specs = [item.shot.size, item.shot.angle, item.shot.movement, item.shot.lens]
+                .filter((part) => part.trim().length > 0)
+                .join(' · ')
+              return (
+                <li key={item.shot.id}>
+                  <strong>
+                    Sc. {item.sceneNumber} — Shot {item.shot.number}
+                  </strong>
+                  {item.shot.description ? `: ${item.shot.description}` : ''}
+                  {specs ? <span className="call-sheet-shot-specs"> ({specs})</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
     </>
   )
 }

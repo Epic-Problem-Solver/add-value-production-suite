@@ -1,16 +1,28 @@
 export const moduleKeys = [
   'script',
+  'ideas',
+  'mood-boards',
+  'storyboards',
+  'shot-lists',
+  'floor-plans',
+  'location-scout',
+  'previs',
   'breakdown',
   'elements',
+  'casting',
   'stripboard',
-  'reports',
-  'call-sheets',
-  'sides',
+  'dood',
+  'calendar',
+  'budget',
   'contacts',
   'locations',
+  'call-sheets',
+  'set-log',
+  'sides',
+  'reports',
 ] as const
 
-/** Settings stays in the shell. Shot lists and storyboards join in stages 8 and 9. */
+/** Settings stays in the shell. */
 export type ModuleKey = (typeof moduleKeys)[number]
 
 export type Id = string
@@ -18,6 +30,23 @@ export type Eighths = number
 
 export const scriptSources = ['fountain', 'fdx', 'txt', 'pdf'] as const
 export type ScriptSource = (typeof scriptSources)[number]
+
+export const revisionColors = [
+  'white',
+  'blue',
+  'pink',
+  'yellow',
+  'green',
+  'goldenrod',
+  'buff',
+  'salmon',
+  'cherry',
+  'tan',
+  'ivory',
+  'gray',
+  'lavender',
+] as const
+export type RevisionColor = (typeof revisionColors)[number]
 
 export const intExts = ['INT', 'EXT', 'INT/EXT'] as const
 export type IntExt = (typeof intExts)[number]
@@ -28,8 +57,280 @@ export type ElementSource = (typeof elementSources)[number]
 export const elementStatuses = ['accepted', 'suggested'] as const
 export type ElementStatus = (typeof elementStatuses)[number]
 
+export const prepStatuses = ['needed', 'sourced', 'rented', 'ready'] as const
+export type PrepStatus = (typeof prepStatuses)[number]
+
 export const bannerTypes = ['meal', 'move', 'note'] as const
 export type BannerType = (typeof bannerTypes)[number]
+
+export const nonShootDayKinds = ['off', 'holiday', 'prep', 'travel', 'rehearsal'] as const
+export type NonShootDayKind = (typeof nonShootDayKinds)[number]
+
+export const doodCodes = ['SW', 'W', 'WF', 'SWF', 'H', 'I', 'T', 'R', 'WD', 'PW'] as const
+export type DoodCode = (typeof doodCodes)[number]
+
+export interface DoodOverride {
+  elementId: Id
+  dayId: string
+  code: DoodCode | ''
+}
+
+export interface DoodConfig {
+  autoDropThreshold?: number
+  overrides?: DoodOverride[]
+}
+
+export interface NonShootDay {
+  date: string
+  kind: NonShootDayKind
+  label?: string
+}
+
+export const geoNodeKinds = ['hub', 'location'] as const
+export type GeoNodeKind = (typeof geoNodeKinds)[number]
+
+export const geoBubbleColors = ['amber', 'sage', 'sky', 'rose', 'lavender', 'paper'] as const
+export type GeoBubbleColor = (typeof geoBubbleColors)[number]
+
+export const geoBorderColors = ['default', 'amber', 'red', 'ink', 'blue'] as const
+export type GeoBorderColor = (typeof geoBorderColors)[number]
+
+export const geoNodeSizes = ['sm', 'md', 'lg'] as const
+export type GeoNodeSize = (typeof geoNodeSizes)[number]
+
+export interface GeoNode {
+  id: Id
+  kind: GeoNodeKind
+  label: string
+  x: number
+  y: number
+  locationId?: Id
+  sceneIds?: Id[]
+  sceneLabel?: string
+  note?: string
+  color: GeoBubbleColor
+  borderColor?: GeoBorderColor
+  size?: GeoNodeSize
+}
+
+export interface GeoLink {
+  id: Id
+  fromId: Id
+  toId: Id
+  travelMinutes?: number
+  label?: string
+}
+
+export interface GeoTeam {
+  id: Id
+  name: string
+  locationGroup?: string
+  width: number
+  height: number
+  nodes: GeoNode[]
+  links: GeoLink[]
+}
+
+export interface GeoBoard {
+  width: number
+  height: number
+  nodes: GeoNode[]
+  links: GeoLink[]
+  teams?: GeoTeam[]
+  activeTeamId?: Id
+}
+
+export const calendarEventKinds = [
+  'prep',
+  'casting',
+  'rehearsal',
+  'scout',
+  'gear',
+  'wrap',
+  'milestone',
+] as const
+export type CalendarEventKind = (typeof calendarEventKinds)[number]
+
+export interface CalendarEvent {
+  id: Id
+  date: string
+  endDate?: string
+  kind: CalendarEventKind
+  title: string
+  notes: string
+  locationId?: Id
+}
+
+export interface CalendarEventPatch {
+  date?: string
+  endDate?: string | null
+  kind?: CalendarEventKind
+  title?: string
+  notes?: string
+  locationId?: Id | null
+}
+
+export interface PrepTask {
+  id: Id
+  title: string
+  department: string
+  dueDate?: string
+  done: boolean
+  assigneeContactId?: Id
+  notes: string
+}
+
+export interface PrepTaskPatch {
+  title?: string
+  department?: string
+  dueDate?: string | null
+  done?: boolean
+  assigneeContactId?: Id | null
+  notes?: string
+}
+
+export const budgetCategories = [
+  'above-the-line',
+  'crew',
+  'cast',
+  'locations',
+  'gear',
+  'post',
+  'other',
+] as const
+export type BudgetCategory = (typeof budgetCategories)[number]
+
+export const budgetUnits = ['flat', 'day', 'week'] as const
+export type BudgetUnit = (typeof budgetUnits)[number]
+
+export const budgetLinkKinds = [
+  'manual',
+  'shoot-days',
+  'cast-work-days',
+  'cast-hold-days',
+  'location-days',
+] as const
+export type BudgetLinkKind = (typeof budgetLinkKinds)[number]
+
+export const budgetCurrencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD'] as const
+export type BudgetCurrency = (typeof budgetCurrencies)[number]
+
+export interface BudgetLine {
+  id: Id
+  category: BudgetCategory
+  description: string
+  rate: number
+  quantity: number
+  unit: BudgetUnit
+  linkedKind?: BudgetLinkKind
+  linkedId?: Id
+  actual?: number
+  notes: string
+}
+
+export interface BudgetLinePatch {
+  category?: BudgetCategory
+  description?: string
+  rate?: number
+  quantity?: number
+  unit?: BudgetUnit
+  linkedKind?: BudgetLinkKind | null
+  linkedId?: Id | null
+  actual?: number | null
+  notes?: string
+}
+
+export const gearOwnerships = ['owned', 'rented', 'borrowed'] as const
+export type GearOwnership = (typeof gearOwnerships)[number]
+
+export interface DailyProductionReport {
+  id: Id
+  dayId: Id
+  scheduleId: Id
+  date?: string
+  crewCall?: string
+  firstShot?: string
+  mealIn?: string
+  mealOut?: string
+  secondMealIn?: string
+  secondMealOut?: string
+  cameraWrap?: string
+  completedSceneIds: Id[]
+  completedShotIds: Id[]
+  delays: string
+  notes: string
+}
+
+export interface DailyProductionReportPatch {
+  dayId?: Id
+  scheduleId?: Id
+  date?: string | null
+  crewCall?: string | null
+  firstShot?: string | null
+  mealIn?: string | null
+  mealOut?: string | null
+  secondMealIn?: string | null
+  secondMealOut?: string | null
+  cameraWrap?: string | null
+  completedSceneIds?: Id[]
+  completedShotIds?: Id[]
+  delays?: string
+  notes?: string
+}
+
+export interface TakeLog {
+  id: Id
+  sceneId?: Id
+  sceneNumber: string
+  shotNumber: string
+  takeNumber: string
+  circled: boolean
+  lens: string
+  cameraRoll: string
+  soundRoll: string
+  durationSec?: number
+  continuityNotes: string
+  photo?: string
+}
+
+export interface TakeLogPatch {
+  sceneId?: Id | null
+  sceneNumber?: string
+  shotNumber?: string
+  takeNumber?: string
+  circled?: boolean
+  lens?: string
+  cameraRoll?: string
+  soundRoll?: string
+  durationSec?: number | null
+  continuityNotes?: string
+  photo?: string | null
+}
+
+export interface GearItem {
+  id: Id
+  name: string
+  department: string
+  ownership: GearOwnership
+  vendor?: string
+  quantity: number
+  dayIds: Id[]
+  packed: boolean
+  returned: boolean
+  notes: string
+}
+
+export interface GearItemPatch {
+  name?: string
+  department?: string
+  ownership?: GearOwnership
+  vendor?: string | null
+  quantity?: number
+  dayIds?: Id[]
+  packed?: boolean
+  returned?: boolean
+  notes?: string
+}
 
 export const shareModes = ['name-role', 'name-role-phone', 'name-role-phone-email'] as const
 export type ShareOnCallSheet = (typeof shareModes)[number]
@@ -51,6 +352,7 @@ export const commandTypes = [
   'set-settings',
   'set-script',
   'set-script-locked',
+  'set-script-revision',
   'add-scene',
   'update-scene',
   'omit-scene',
@@ -82,6 +384,58 @@ export const commandTypes = [
   'add-call-sheet',
   'update-call-sheet',
   'remove-call-sheet',
+  'add-snapshot',
+  'remove-snapshot',
+  'add-media',
+  'add-shot-list',
+  'update-shot-list',
+  'remove-shot-list',
+  'add-storyboard',
+  'update-storyboard',
+  'remove-storyboard',
+  'add-mood-board',
+  'update-mood-board',
+  'remove-mood-board',
+  'add-floor-plan',
+  'update-floor-plan',
+  'remove-floor-plan',
+  'add-continuity',
+  'update-continuity',
+  'remove-continuity',
+  'add-calendar-event',
+  'update-calendar-event',
+  'remove-calendar-event',
+  'add-prep-task',
+  'update-prep-task',
+  'remove-prep-task',
+  'add-budget-line',
+  'update-budget-line',
+  'remove-budget-line',
+  'set-budget-currency',
+  'add-dpr',
+  'update-dpr',
+  'remove-dpr',
+  'add-take-log',
+  'update-take-log',
+  'remove-take-log',
+  'add-gear-item',
+  'update-gear-item',
+  'remove-gear-item',
+  'add-idea',
+  'update-idea',
+  'remove-idea',
+  'add-previs-sequence',
+  'update-previs-sequence',
+  'remove-previs-sequence',
+  'upsert-casting-role',
+  'add-casting-candidate',
+  'update-casting-candidate',
+  'remove-casting-candidate',
+  'add-casting-consideration',
+  'update-casting-consideration',
+  'remove-casting-consideration',
+  'set-casting-rank',
+  'batch',
 ] as const
 
 export interface ProjectSettings {
@@ -111,6 +465,10 @@ export interface Script {
   locked: boolean
   pdfPages?: string
   importReport: ImportReport
+  revisionColor?: RevisionColor
+  revisionRound?: number
+  revisionDate?: string
+  revisionBaseSnapshotId?: Id | null
 }
 
 export interface Highlight {
@@ -157,8 +515,33 @@ export interface Element {
   castId?: number
   notes: string
   photo?: string
+  prepStatus?: PrepStatus
+  vendor?: string
+  vendorContactId?: Id
+  blackoutDates?: string[]
   source: ElementSource
   status: ElementStatus
+}
+
+export interface ContinuityEntry {
+  id: Id
+  elementId: Id
+  storyDay: string
+  lookLabel: string
+  wardrobe: string
+  hairMakeup: string
+  notes: string
+  photos: string[]
+}
+
+export interface ContinuityEntryPatch {
+  elementId?: Id
+  storyDay?: string
+  lookLabel?: string
+  wardrobe?: string
+  hairMakeup?: string
+  notes?: string
+  photos?: string[]
 }
 
 export type Strip =
@@ -172,6 +555,10 @@ export interface Schedule {
   name: string
   strips: Strip[]
   startDate?: string
+  unit?: string
+  nonShootDays?: NonShootDay[]
+  geoBoard?: GeoBoard
+  dood?: DoodConfig
 }
 
 export interface Contact {
@@ -218,8 +605,10 @@ export interface Location {
   parking: string
   contactId?: Id
   scoutingNotes: string
+  photos?: Id[]
   group?: string
   hospital?: Hospital
+  blackoutDates?: string[]
 }
 
 export interface CallTime {
@@ -261,14 +650,183 @@ export interface CallSheet {
   forCast: boolean
 }
 
-/** Stage 9 replaces this shape and bumps formatVersion. */
-export interface ShotList {
+export const shotSizes = [
+  'Wide',
+  'Medium',
+  'Close-up',
+  'Extreme close-up',
+  'Over the shoulder',
+  'Two-shot',
+  'Insert',
+  'Establishing',
+] as const
+
+export const shotAngles = ['Eye level', 'High', 'Low', 'Dutch', 'Overhead', 'Point of view'] as const
+
+export const shotMovements = [
+  'Static',
+  'Pan',
+  'Tilt',
+  'Dolly',
+  'Tracking',
+  'Handheld',
+  'Steadicam',
+  'Crane',
+  'Drone',
+] as const
+
+export const shotLenses = ['18mm', '24mm', '35mm', '50mm', '85mm', '135mm'] as const
+
+export const shotColors = [
+  'chip-cast',
+  'chip-props',
+  'chip-vehicles',
+  'chip-stunts',
+  'chip-effects',
+  'chip-wardrobe',
+  'chip-sound',
+  'chip-notes',
+] as const
+
+export interface Shot {
   id: Id
+  number: string
+  sceneId?: Id
+  description: string
+  size: string
+  angle: string
+  movement: string
+  lens: string
+  equipment: string
+  group?: string
+  color?: string
+  notes: string
+  image?: string
+  quote?: string
 }
 
-/** Stage 9 replaces this shape and bumps formatVersion. */
+export interface ShotList {
+  id: Id
+  name: string
+  group?: string
+  shots: Shot[]
+}
+
+export interface ShotListPatch {
+  name?: string
+  group?: string | null
+  shots?: Shot[]
+}
+
+export const aspectRatios = ['16:9', '2.39:1', '1.85:1', '4:3'] as const
+export type AspectRatio = (typeof aspectRatios)[number]
+
+export const animaticAudioKinds = ['dialogue', 'music', 'sfx'] as const
+export type AnimaticAudioKind = (typeof animaticAudioKinds)[number]
+
+export interface AnimaticAudioTrack {
+  id: Id
+  name: string
+  kind: AnimaticAudioKind
+  mediaHash: Id
+  startSec: number
+  volume: number
+  muted: boolean
+}
+
+export interface StoryboardFrame {
+  id: Id
+  number: string
+  sceneId?: Id
+  title: string
+  notes: string
+  shotSize?: string
+  image?: string
+  quote?: string
+  durationSec?: number
+}
+
 export interface Storyboard {
   id: Id
+  name: string
+  frames: StoryboardFrame[]
+  aspectRatio?: AspectRatio
+  audioTracks?: AnimaticAudioTrack[]
+}
+
+export interface StoryboardPatch {
+  name?: string
+  frames?: StoryboardFrame[]
+  aspectRatio?: AspectRatio | null
+  audioTracks?: AnimaticAudioTrack[] | null
+}
+
+export const moodBoardScopes = ['overall', 'scene', 'character', 'location'] as const
+export type MoodBoardScope = (typeof moodBoardScopes)[number]
+
+export interface PaletteSwatch {
+  r: number
+  g: number
+  b: number
+}
+
+export interface MoodBoardItem {
+  id: Id
+  image: string
+  caption: string
+  notes: string
+  palette?: PaletteSwatch[]
+}
+
+export interface MoodBoard {
+  id: Id
+  name: string
+  scope: MoodBoardScope
+  targetId?: Id
+  notes: string
+  items: MoodBoardItem[]
+}
+
+export interface MoodBoardPatch {
+  name?: string
+  scope?: MoodBoardScope
+  targetId?: Id | null
+  notes?: string
+  items?: MoodBoardItem[]
+}
+
+export const floorPlanItemKinds = ['wall', 'door', 'actor', 'camera', 'light', 'prop', 'arrow'] as const
+export type FloorPlanItemKind = (typeof floorPlanItemKinds)[number]
+
+export interface FloorPlanItem {
+  id: Id
+  kind: FloorPlanItemKind
+  label: string
+  x: number
+  y: number
+  rotation: number
+  lens?: string
+  fovDeg?: number
+  length?: number
+}
+
+export interface FloorPlan {
+  id: Id
+  name: string
+  sceneId?: Id
+  notes: string
+  width: number
+  height: number
+  items: FloorPlanItem[]
+}
+
+export interface FloorPlanPatch {
+  name?: string
+  sceneId?: Id | null
+  notes?: string
+  width?: number
+  height?: number
+  items?: FloorPlanItem[]
 }
 
 /** Stage 8. Script text plus the scene ids it was saved with. */
@@ -276,6 +834,276 @@ export interface Snapshot {
   id: Id
   fountain: string
   sceneIds: Id[]
+  label?: string
+  createdAt?: string
+  revisionColor?: RevisionColor
+  revisionRound?: number
+  revisionDate?: string
+}
+
+export const fieldIdeaKinds = ['note', 'voice', 'photo', 'previs'] as const
+export type FieldIdeaKind = (typeof fieldIdeaKinds)[number]
+
+export interface FieldIdea {
+  id: Id
+  kind: FieldIdeaKind
+  title: string
+  text: string
+  sceneId?: Id
+  locationId?: Id
+  mediaHash?: Id
+  tags: string[]
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface FieldIdeaPatch {
+  kind?: FieldIdeaKind
+  title?: string
+  text?: string
+  sceneId?: Id | null
+  locationId?: Id | null
+  mediaHash?: Id | null
+  tags?: string[]
+  updatedAt?: string
+}
+
+export const previsFramerates = [23.976, 24, 25, 29.97, 30] as const
+export type PrevisFramerate = (typeof previsFramerates)[number]
+
+export const previsResolutions = ['1280x720', '1920x1080', '3840x2160'] as const
+export type PrevisResolution = (typeof previsResolutions)[number]
+
+export const previsTrackKinds = ['video', 'audio'] as const
+export type PrevisTrackKind = (typeof previsTrackKinds)[number]
+
+export const previsClipKinds = ['video', 'image', 'audio', 'slate'] as const
+export type PrevisClipKind = (typeof previsClipKinds)[number]
+
+export const previsTransitionTypes = ['cut', 'dissolve', 'fade'] as const
+export type PrevisTransitionType = (typeof previsTransitionTypes)[number]
+
+export interface PrevisTransition {
+  type: PrevisTransitionType
+  durationSec: number
+}
+
+export interface PrevisTrack {
+  id: Id
+  name: string
+  kind: PrevisTrackKind
+  muted: boolean
+  solo: boolean
+  locked: boolean
+  volume: number
+  opacity: number
+}
+
+export interface PrevisClip {
+  id: Id
+  trackId: Id
+  name: string
+  kind: PrevisClipKind
+  mediaHash?: Id
+  sourceDurationSec?: number
+  sourceInSec: number
+  startSec: number
+  durationSec: number
+  sceneId?: Id
+  shotNumber?: string
+  shotSize?: string
+  notes: string
+  slateText?: string
+  transitionIn?: PrevisTransition
+  transitionOut?: PrevisTransition
+  volume?: number
+  muted?: boolean
+  opacity?: number
+  scale?: number
+  panX?: number
+  panY?: number
+  color?: string
+  storyboardFrameId?: Id
+  ideaId?: Id
+}
+
+export interface PrevisMarker {
+  id: Id
+  timeSec: number
+  label: string
+  notes: string
+  color?: string
+}
+
+export interface PrevisSequence {
+  id: Id
+  name: string
+  fps: PrevisFramerate
+  resolution: PrevisResolution
+  aspectRatio: AspectRatio
+  startTimecodeSec: number
+  tracks: PrevisTrack[]
+  clips: PrevisClip[]
+  markers: PrevisMarker[]
+  notes?: string
+}
+
+export interface PrevisSequencePatch {
+  name?: string
+  fps?: PrevisFramerate
+  resolution?: PrevisResolution
+  aspectRatio?: AspectRatio
+  startTimecodeSec?: number
+  tracks?: PrevisTrack[]
+  clips?: PrevisClip[]
+  markers?: PrevisMarker[]
+  notes?: string | null
+}
+
+export const castingStages = [
+  'idea',
+  'submitted',
+  'self-tape',
+  'callback',
+  'chemistry',
+  'pinned',
+  'offer',
+  'booked',
+  'passed',
+] as const
+export type CastingStage = (typeof castingStages)[number]
+
+export const castingRanks = [1, 2, 3] as const
+export type CastingRank = (typeof castingRanks)[number]
+
+export const castingUnionStatuses = [
+  'non-union',
+  'sag-aftra',
+  'fi-core',
+  'actra',
+  'equity',
+  'other',
+] as const
+export type CastingUnionStatus = (typeof castingUnionStatuses)[number]
+
+export const castingRoleTypes = [
+  'lead',
+  'supporting',
+  'day-player',
+  'cameo',
+  'voice',
+  'background',
+] as const
+export type CastingRoleType = (typeof castingRoleTypes)[number]
+
+export const castingNoteAuthors = ['director', 'casting', 'producer'] as const
+export type CastingNoteAuthor = (typeof castingNoteAuthors)[number]
+
+export interface CastingTapeNote {
+  id: Id
+  timecode: string
+  author: CastingNoteAuthor
+  text: string
+}
+
+export interface CastingAuditionTape {
+  id: Id
+  label: string
+  round?: string
+  recordedAt?: string
+  mediaHash?: Id
+  url?: string
+  rating?: number
+  directorNotes: string
+  castingNotes: string
+  timecodeNotes?: CastingTapeNote[]
+}
+
+export interface CastingCandidate {
+  id: Id
+  name: string
+  headshot?: Id
+  gallery?: Id[]
+  bio: string
+  demoReelUrl?: string
+  demoReelMediaHash?: Id
+  imdbUrl?: string
+  profileUrl?: string
+  email?: string
+  phone?: string
+  location?: string
+  localHire?: boolean
+  unionStatus?: CastingUnionStatus
+  ageRange?: string
+  representation?: string
+  dayRate?: number
+  skills?: string
+  sizes?: string
+  blackoutDates?: string[]
+  directorNotes: string
+  castingNotes: string
+  contactId?: Id
+  tags?: string[]
+  createdAt?: string
+}
+
+export interface CastingCandidatePatch {
+  name?: string
+  headshot?: Id | null
+  gallery?: Id[] | null
+  bio?: string
+  demoReelUrl?: string | null
+  demoReelMediaHash?: Id | null
+  imdbUrl?: string | null
+  profileUrl?: string | null
+  email?: string | null
+  phone?: string | null
+  location?: string | null
+  localHire?: boolean | null
+  unionStatus?: CastingUnionStatus | null
+  ageRange?: string | null
+  representation?: string | null
+  dayRate?: number | null
+  skills?: string | null
+  sizes?: string | null
+  blackoutDates?: string[] | null
+  directorNotes?: string
+  castingNotes?: string
+  contactId?: Id | null
+  tags?: string[] | null
+}
+
+export interface CastingConsideration {
+  id: Id
+  elementId: Id
+  candidateId: Id
+  stage: CastingStage
+  rank?: CastingRank
+  auditionTapes: CastingAuditionTape[]
+  directorNotes: string
+  castingNotes: string
+  chemistryWithIds?: Id[]
+  updatedAt?: string
+}
+
+export interface CastingConsiderationPatch {
+  stage?: CastingStage
+  rank?: CastingRank | null
+  auditionTapes?: CastingAuditionTape[]
+  directorNotes?: string
+  castingNotes?: string
+  chemistryWithIds?: Id[] | null
+  updatedAt?: string
+}
+
+export interface CastingRoleBrief {
+  elementId: Id
+  roleType?: CastingRoleType
+  ageRange?: string
+  description: string
+  auditionSceneIds?: Id[]
+  targetDayRate?: number
+  bookedCandidateId?: Id
 }
 
 export interface MediaRef {
@@ -307,6 +1135,34 @@ export interface Project {
   callSheets: CallSheet[]
   shotLists: ShotList[]
   storyboards: Storyboard[]
+  /** Absent on files saved before Stage V1. Format stays 1. */
+  moodBoards?: MoodBoard[]
+  /** Absent on files saved before Stage V1. Format stays 1. */
+  floorPlans?: FloorPlan[]
+  /** Absent on files saved before Stage B1. Format stays 1. */
+  continuity?: ContinuityEntry[]
+  /** Absent on files saved before Stage P2. Format stays 1. */
+  calendarEvents?: CalendarEvent[]
+  /** Absent on files saved before Stage P2. Format stays 1. */
+  prepTasks?: PrepTask[]
+  /** Absent on files saved before Stage P2. Format stays 1. */
+  budget?: BudgetLine[]
+  /** Absent on files saved before Stage P2. Format stays 1. Defaults to 'USD'. */
+  budgetCurrency?: string
+  /** Absent on files saved before Stage S1. Format stays 1. */
+  productionReports?: DailyProductionReport[]
+  /** Absent on files saved before Stage S1. Format stays 1. */
+  takeLogs?: TakeLog[]
+  /** Absent on files saved before Stage S1. Format stays 1. */
+  gearItems?: GearItem[]
+  /** Captured field notes, voice beats, scout snaps, and pre-vis clips. */
+  ideas?: FieldIdea[]
+  /** Multi-track nonlinear pre-vis sequences. Format stays 1. */
+  previsSequences?: PrevisSequence[]
+  /** Casting character role briefs, candidate profiles, and per-role considerations. Format stays 1. */
+  castingRoles?: CastingRoleBrief[]
+  castingCandidates?: CastingCandidate[]
+  castingConsiderations?: CastingConsideration[]
   snapshots: Snapshot[]
   media: Record<string, MediaRef>
 }
@@ -345,6 +1201,10 @@ export interface ElementPatch {
   castId?: number | null
   notes?: string
   photo?: string | null
+  prepStatus?: PrepStatus | null
+  vendor?: string | null
+  vendorContactId?: Id | null
+  blackoutDates?: string[] | null
   source?: ElementSource
   status?: ElementStatus
 }
@@ -352,6 +1212,10 @@ export interface ElementPatch {
 export interface SchedulePatch {
   name?: string
   startDate?: string | null
+  unit?: string | null
+  nonShootDays?: NonShootDay[] | null
+  geoBoard?: GeoBoard | null
+  dood?: DoodConfig | null
 }
 
 export interface ContactRefPatch {
@@ -369,8 +1233,10 @@ export interface LocationPatch {
   parking?: string
   contactId?: Id | null
   scoutingNotes?: string
+  photos?: Id[] | null
   group?: string | null
   hospital?: Hospital | null
+  blackoutDates?: string[] | null
 }
 
 export interface CallSheetPatch {
@@ -385,7 +1251,7 @@ export interface CallSheetPatch {
   forCast?: boolean
 }
 
-export type Command =
+export type AtomicCommand =
   | { type: 'rename-project'; title: string }
   | { type: 'set-project-meta'; company?: string | null; group?: string | null }
   | { type: 'set-archived'; archived: boolean }
@@ -393,6 +1259,13 @@ export type Command =
   | { type: 'set-settings'; settings: Partial<ProjectSettings> }
   | { type: 'set-script'; script: Script | null; scenes?: Scene[] }
   | { type: 'set-script-locked'; locked: boolean }
+  | {
+      type: 'set-script-revision'
+      revisionColor?: RevisionColor | null
+      revisionRound?: number | null
+      revisionDate?: string | null
+      revisionBaseSnapshotId?: Id | null
+    }
   | { type: 'add-scene'; scene: Scene; afterSceneId?: Id }
   | { type: 'update-scene'; sceneId: Id; patch: ScenePatch }
   | { type: 'omit-scene'; sceneId: Id; omitted: boolean }
@@ -430,6 +1303,59 @@ export type Command =
   | { type: 'add-call-sheet'; callSheet: CallSheet }
   | { type: 'update-call-sheet'; callSheetId: Id; patch: CallSheetPatch }
   | { type: 'remove-call-sheet'; callSheetId: Id }
+  | { type: 'add-snapshot'; snapshot: Snapshot }
+  | { type: 'remove-snapshot'; snapshotId: Id }
+  | { type: 'add-media'; hash: Id; media: MediaRef }
+  | { type: 'add-shot-list'; shotList: ShotList }
+  | { type: 'update-shot-list'; shotListId: Id; patch: ShotListPatch }
+  | { type: 'remove-shot-list'; shotListId: Id }
+  | { type: 'add-storyboard'; storyboard: Storyboard }
+  | { type: 'update-storyboard'; storyboardId: Id; patch: StoryboardPatch }
+  | { type: 'remove-storyboard'; storyboardId: Id }
+  | { type: 'add-mood-board'; moodBoard: MoodBoard }
+  | { type: 'update-mood-board'; moodBoardId: Id; patch: MoodBoardPatch }
+  | { type: 'remove-mood-board'; moodBoardId: Id }
+  | { type: 'add-floor-plan'; floorPlan: FloorPlan }
+  | { type: 'update-floor-plan'; floorPlanId: Id; patch: FloorPlanPatch }
+  | { type: 'remove-floor-plan'; floorPlanId: Id }
+  | { type: 'add-continuity'; entry: ContinuityEntry }
+  | { type: 'update-continuity'; entryId: Id; patch: ContinuityEntryPatch }
+  | { type: 'remove-continuity'; entryId: Id }
+  | { type: 'add-calendar-event'; event: CalendarEvent }
+  | { type: 'update-calendar-event'; eventId: Id; patch: CalendarEventPatch }
+  | { type: 'remove-calendar-event'; eventId: Id }
+  | { type: 'add-prep-task'; task: PrepTask }
+  | { type: 'update-prep-task'; taskId: Id; patch: PrepTaskPatch }
+  | { type: 'remove-prep-task'; taskId: Id }
+  | { type: 'add-budget-line'; line: BudgetLine }
+  | { type: 'update-budget-line'; lineId: Id; patch: BudgetLinePatch }
+  | { type: 'remove-budget-line'; lineId: Id }
+  | { type: 'set-budget-currency'; currency: string }
+  | { type: 'add-dpr'; report: DailyProductionReport }
+  | { type: 'update-dpr'; reportId: Id; patch: DailyProductionReportPatch }
+  | { type: 'remove-dpr'; reportId: Id }
+  | { type: 'add-take-log'; take: TakeLog }
+  | { type: 'update-take-log'; takeId: Id; patch: TakeLogPatch }
+  | { type: 'remove-take-log'; takeId: Id }
+  | { type: 'add-gear-item'; item: GearItem }
+  | { type: 'update-gear-item'; itemId: Id; patch: GearItemPatch }
+  | { type: 'remove-gear-item'; itemId: Id }
+  | { type: 'add-idea'; idea: FieldIdea }
+  | { type: 'update-idea'; ideaId: Id; patch: FieldIdeaPatch }
+  | { type: 'remove-idea'; ideaId: Id }
+  | { type: 'add-previs-sequence'; sequence: PrevisSequence }
+  | { type: 'update-previs-sequence'; sequenceId: Id; patch: PrevisSequencePatch }
+  | { type: 'remove-previs-sequence'; sequenceId: Id }
+  | { type: 'upsert-casting-role'; role: CastingRoleBrief }
+  | { type: 'add-casting-candidate'; candidate: CastingCandidate }
+  | { type: 'update-casting-candidate'; candidateId: Id; patch: CastingCandidatePatch }
+  | { type: 'remove-casting-candidate'; candidateId: Id }
+  | { type: 'add-casting-consideration'; consideration: CastingConsideration }
+  | { type: 'update-casting-consideration'; considerationId: Id; patch: CastingConsiderationPatch }
+  | { type: 'remove-casting-consideration'; considerationId: Id }
+  | { type: 'set-casting-rank'; elementId: Id; candidateId: Id; rank: CastingRank | null }
+
+export type Command = AtomicCommand | { type: 'batch'; commands: AtomicCommand[] }
 
 export function assertCommandListed(type: (typeof commandTypes)[number]): Command['type'] {
   return type

@@ -1,27 +1,68 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { ImportedScript } from '../import/script'
+import { saveFullBundleZip } from '../export/full-bundle'
 import { saveBundleFile } from '../export/save-bundle'
+import { listContacts } from '../store/db'
 import { supported } from '../files/save'
-import { writeOpenProject } from '../files/session'
-import { newId, type Project } from '../model'
+import { hasProjectHandle, writeOpenProject } from '../files/session'
+import { shareProjectUpdate, unpackIncomingMerge } from '../files/sync'
+import { newId, type AtomicCommand, type Command, type Contact, type Project } from '../model'
+import { paginate } from '../paginate/paginate'
+import { profileForPaper } from '../paginate/profiles'
 import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
-import { copy } from './copy'
-import { densitySentence, readDensityMode, readNavMode, subscribeChrome, type DensityMode } from './density'
-import { CallSheets } from './CallSheets'
-import { Categories } from './Categories'
-import { Contacts } from './Contacts'
-import { Locations } from './Locations'
-import { ExportScript } from './ExportScript'
-import { Reports } from './Reports'
-import { Sides } from './Sides'
-import { Breakdown, ImportScreen, ScriptSettings } from './ImportScreen'
-import { Stripboard } from './Stripboard'
+import type { ProjectSearchHit } from '../search/project-search'
+import { copy, fill } from './copy'
+import {
+  densitySentence,
+  readDensityMode,
+  readDevicePosture,
+  readNavMode,
+  subscribeChrome,
+  type DensityMode,
+  type DevicePosture,
+} from './density'
+import {
+  readSaveReminder,
+  readScriptInk,
+  writeSaveReminder,
+  writeScriptInk,
+  type SaveReminderMinutes,
+  type ScriptInkMode,
+} from './editor-prefs'
+import { ImportScreen, Breakdown, ScriptSettings } from './ImportScreen'
+import { HelpTooltipLayer } from './HelpTooltipLayer'
 import { Home } from './Home'
-import { navItems } from './modules'
+import { navItemLabel, navItems, navPhases, type NavPhase } from './modules'
+import { ProjectSearch } from './ProjectSearch'
 import { useProjectLibrary } from './project-library'
 import { applyTheme, readThemeChoice, subscribeSystemTheme, writeThemeChoice, type ThemeChoice } from './theme'
+import { readTooltipsEnabled, writeTooltipsEnabled } from './tooltips'
 import { setExporting as markExporting, subscribeExporting } from './update'
+
+const Budget = lazy(() => import('./Budget').then((module) => ({ default: module.Budget })))
+const Calendar = lazy(() => import('./Calendar').then((module) => ({ default: module.Calendar })))
+const CallSheets = lazy(() => import('./CallSheets').then((module) => ({ default: module.CallSheets })))
+const Casting = lazy(() => import('./Casting').then((module) => ({ default: module.Casting })))
+const Categories = lazy(() => import('./Categories').then((module) => ({ default: module.Categories })))
+const Contacts = lazy(() => import('./Contacts').then((module) => ({ default: module.Contacts })))
+const DayOutOfDays = lazy(() => import('./DayOutOfDays').then((module) => ({ default: module.DayOutOfDays })))
+const FloorPlans = lazy(() => import('./FloorPlans').then((module) => ({ default: module.FloorPlans })))
+const Locations = lazy(() => import('./Locations').then((module) => ({ default: module.Locations })))
+const MoodBoards = lazy(() => import('./MoodBoards').then((module) => ({ default: module.MoodBoards })))
+const ExportScript = lazy(() => import('./ExportScript').then((module) => ({ default: module.ExportScript })))
+const FieldCapture = lazy(() => import('./FieldCapture').then((module) => ({ default: module.FieldCapture })))
+const PrevisEditor = lazy(() => import('./PrevisEditor').then((module) => ({ default: module.PrevisEditor })))
+const Reports = lazy(() => import('./Reports').then((module) => ({ default: module.Reports })))
+const ScriptEditor = lazy(() => import('./ScriptEditor').then((module) => ({ default: module.ScriptEditor })))
+const SetLog = lazy(() => import('./SetLog').then((module) => ({ default: module.SetLog })))
+const ShotLists = lazy(() => import('./ShotLists').then((module) => ({ default: module.ShotLists })))
+const Sides = lazy(() => import('./Sides').then((module) => ({ default: module.Sides })))
+const Storyboards = lazy(() => import('./Storyboards').then((module) => ({ default: module.Storyboards })))
+const Stripboard = lazy(() => import('./Stripboard').then((module) => ({ default: module.Stripboard })))
+const StudioBinderImport = lazy(() =>
+  import('./StudioBinderImport').then((module) => ({ default: module.StudioBinderImport })),
+)
 
 type ViewId = 'home' | (typeof navItems)[number][0]
 
@@ -48,12 +89,31 @@ export function Shell() {
   const [view, setView] = useState<ViewId>(() => viewFromHash(window.location.hash))
   const [openId, setOpenId] = useState<string | null>(null)
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readThemeChoice())
+  const [tooltipsEnabled, setTooltipsEnabled] = useState<boolean>(() => readTooltipsEnabled())
+  const [scriptInk, setScriptInk] = useState<ScriptInkMode>(() => readScriptInk())
+  const [saveReminderMin, setSaveReminderMin] = useState<SaveReminderMinutes>(() => readSaveReminder())
   const [density, setDensity] = useState<DensityMode>('roomy')
+  const [posture, setPosture] = useState<DevicePosture>('desktop')
   const [status, setStatus] = useState('')
+  const [lastFileSavedAt, setLastFileSavedAt] = useState<Date | null>(null)
+  const [editedSinceSave, setEditedSinceSave] = useState(false)
+  const [handleProjectId, setHandleProjectId] = useState<string | null>(null)
   const [updateReady, setUpdateReady] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [pickedSceneId, setPickedSceneId] = useState<string | null>(null)
   const [profileElementId, setProfileElementId] = useState<string | null>(null)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
+    const initial = viewFromHash(window.location.hash)
+    const found = navPhases.find((phase) => phase.items.includes(initial as (typeof navItems)[number][0]))
+    return found ? found.id : 'write'
+  })
+  const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false)
+  const [phoneDrawer, setPhoneDrawer] = useState<'none' | 'nav' | 'details'>('none')
+  const [allContacts, setAllContacts] = useState<Contact[]>([])
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const mergeFileRef = useRef<HTMLInputElement>(null)
+  const shortcutsTrigger = useRef<HTMLElement | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
@@ -61,8 +121,14 @@ export function Shell() {
   const library = useProjectLibrary(setStatus)
   const { undo, redo } = library
   const openProject = library.records?.find((row) => row.project.id === openId)?.project
+  const hasFileHandle = Boolean(openProject && handleProjectId === openProject.id)
   const hidden = new Set<string>(openProject?.hiddenModules ?? [])
-  const visibleNav = navItems.filter(([id]) => id === 'settings' || !hidden.has(id))
+  const visiblePhases = navPhases
+    .map((phase) => ({
+      ...phase,
+      items: phase.items.filter((id) => id === 'settings' || !hidden.has(id)),
+    }))
+    .filter((phase) => phase.items.length > 0)
 
   useEffect(() => {
     applyTheme(themeChoice)
@@ -75,9 +141,12 @@ export function Shell() {
   useEffect(() => {
     const apply = () => {
       const mode = readDensityMode()
+      const nextPosture = readDevicePosture()
       document.documentElement.dataset.nav = readNavMode()
       document.documentElement.dataset.density = mode
+      document.documentElement.dataset.posture = nextPosture
       setDensity(mode)
+      setPosture(nextPosture)
       if (densitySeen.current && densitySeen.current !== mode) setStatus(densitySentence(mode))
       densitySeen.current = mode
     }
@@ -86,7 +155,28 @@ export function Shell() {
   }, [])
 
   useEffect(() => {
-    const onHash = () => setView(viewFromHash(window.location.hash))
+    let cancel = false
+    listContacts()
+      .then((rows) => {
+        if (!cancel) setAllContacts(rows)
+      })
+      .catch(() => {})
+    return () => {
+      cancel = true
+    }
+  }, [view, openId])
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = viewFromHash(window.location.hash)
+      setView(next)
+      setPhoneDrawer('none')
+      setTabletDrawerOpen(false)
+      if (next !== 'home') {
+        const activePhase = navPhases.find((phase) => phase.items.includes(next))
+        if (activePhase) setActivePhaseId(activePhase.id)
+      }
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -104,6 +194,22 @@ export function Shell() {
   }, [])
 
   useEffect(() => {
+    if (!openProject) return
+    let cancel = false
+    const targetId = openProject.id
+    hasProjectHandle(targetId)
+      .then((present) => {
+        if (!cancel) setHandleProjectId(present ? targetId : null)
+      })
+      .catch(() => {
+        if (!cancel) setHandleProjectId(null)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [openProject, lastFileSavedAt])
+
+  useEffect(() => {
     headingRef.current?.focus()
   }, [view])
 
@@ -113,7 +219,13 @@ export function Shell() {
     setStatus(copy.saving)
     try {
       const result = await writeOpenProject(openProject)
-      setStatus(result === 'saved' ? copy.projectFileSaved : '')
+      if (result === 'saved') {
+        setLastFileSavedAt(new Date())
+        setEditedSinceSave(false)
+        setStatus(copy.projectFileSaved)
+      } else {
+        setStatus('')
+      }
     } catch {
       setStatus('')
     } finally {
@@ -121,8 +233,27 @@ export function Shell() {
     }
   }, [openProject])
 
+  const changeOpenProject = useCallback(
+    (projectId: string, command: Command) => {
+      setEditedSinceSave(true)
+      return library.change(projectId, command)
+    },
+    [library],
+  )
+
+  useEffect(() => {
+    if (!openProject || !editedSinceSave || saveReminderMin === 0) return
+    const timer = window.setTimeout(() => {
+      const stamp = lastFileSavedAt ?? new Date()
+      const formatted = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(stamp)
+      setStatus(fill(copy.saveReminderStatus, { time: formatted }))
+    }, saveReminderMin * 60_000)
+    return () => window.clearTimeout(timer)
+  }, [editedSinceSave, lastFileSavedAt, openProject, saveReminderMin])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
       const target = event.target
       const inField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
       if ((event.ctrlKey || event.metaKey) && !inField) {
@@ -135,6 +266,16 @@ export function Shell() {
         if (key === 'y' || (key === 'z' && event.shiftKey)) {
           event.preventDefault()
           void redo()
+          return
+        }
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '?' && !inField) {
+        const isEditable =
+          target instanceof HTMLElement && (target.tagName === 'SELECT' || target.isContentEditable)
+        if (!isEditable) {
+          event.preventDefault()
+          shortcutsTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          setShortcutsOpen(true)
           return
         }
       }
@@ -151,6 +292,11 @@ export function Shell() {
     setThemeChoice(choice)
     const applied = writeThemeChoice(choice)
     setStatus(applied === 'light' ? copy.themeLight : copy.themeDark)
+  }
+
+  function toggleTooltips(next: boolean) {
+    setTooltipsEnabled(writeTooltipsEnabled(next))
+    setStatus(next ? copy.helpTipsOn : copy.helpTipsOff)
   }
 
   const registerPick = useCallback((pick: () => void) => {
@@ -173,6 +319,26 @@ export function Shell() {
     else window.location.hash = hash
   }
 
+  async function mergeImport(result: ImportedScript) {
+    if (!openProject?.script) return
+    const merged = await library.mergeScript(openProject.id, result)
+    if (!merged) return
+    setEditedSinceSave(true)
+  }
+
+  async function replaceImport(result: ImportedScript, title: string) {
+    if (!openProject?.script) {
+      await acceptImport(result, title)
+      return
+    }
+    const replaced = await library.replaceScript(openProject.id, result)
+    if (!replaced) return
+    setEditedSinceSave(true)
+    const hash = '#/breakdown'
+    if (window.location.hash === hash) setView('breakdown')
+    else window.location.hash = hash
+  }
+
   function open(id: string) {
     const project = library.projectById(id)
     setOpenId(id)
@@ -182,8 +348,92 @@ export function Shell() {
     else window.location.hash = hash
   }
 
+  function handleSearchSelect(hit: ProjectSearchHit) {
+    if (hit.sceneId) setPickedSceneId(hit.sceneId)
+    if (hit.elementId) setProfileElementId(hit.elementId)
+    const phase = navPhases.find((entry) => entry.items.includes(hit.moduleId))
+    if (phase) setActivePhaseId(phase.id)
+    setPhoneDrawer('none')
+    setTabletDrawerOpen(false)
+    const hash = `#/${hit.moduleId}`
+    if (window.location.hash === hash) setView(hit.moduleId)
+    else window.location.hash = hash
+  }
+
+  async function sendSyncUpdate() {
+    if (!openProject) return
+    try {
+      await shareProjectUpdate(openProject)
+      setStatus(copy.syncSharedStatus)
+    } catch {
+      // User cancelled share sheet
+    }
+  }
+
+  async function mergeIncomingFile(file: File | undefined) {
+    if (!openProject || !file) return
+    const result = await unpackIncomingMerge(openProject, file)
+    if (!result.ok) {
+      setStatus(result.reason === 'mismatch' ? copy.syncMismatchError : copy.syncInvalidFile)
+      return
+    }
+    if (result.plan.commands.length === 0) {
+      setStatus(copy.syncNothingNew)
+      return
+    }
+    await changeOpenProject(
+      openProject.id,
+      result.plan.commands.length === 1
+        ? result.plan.commands[0]!
+        : { type: 'batch', commands: result.plan.commands },
+    )
+    setStatus(fill(copy.syncMergedStatus, { changes: String(result.plan.summary.totalChanges) }))
+  }
+
+  const activePhase = visiblePhases.find((phase) => phase.id === activePhaseId) ?? visiblePhases[0]
+
   return (
-    <div className="app">
+    <div
+      className="app"
+      onTouchStart={(event) => {
+        if (posture !== 'phone' || view === 'home') return
+        const touch = event.touches[0]
+        if (!touch) return
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+      }}
+      onTouchEnd={(event) => {
+        if (posture !== 'phone' || view === 'home' || !touchStartRef.current) return
+        const touch = event.changedTouches[0]
+        const start = touchStartRef.current
+        touchStartRef.current = null
+        if (!touch) return
+        const dx = touch.clientX - start.x
+        const dy = Math.abs(touch.clientY - start.y)
+        if (Math.abs(dx) < 48 || dy > 64) return
+        const vw = window.innerWidth
+        if (dx > 0) {
+          if (phoneDrawer === 'details') setPhoneDrawer('none')
+          else if (start.x <= 48) setPhoneDrawer('nav')
+        } else {
+          if (phoneDrawer === 'nav') setPhoneDrawer('none')
+          else if (start.x >= vw - 48) setPhoneDrawer('details')
+        }
+      }}
+    >
+      {view !== 'home' && openProject ? (
+        <input
+          ref={mergeFileRef}
+          type="file"
+          className="file-input"
+          tabIndex={-1}
+          aria-hidden="true"
+          accept=".avps,application/zip"
+          onChange={(event) => {
+            void mergeIncomingFile(event.target.files?.[0])
+            event.target.value = ''
+          }}
+        />
+      ) : null}
       {updateReady && !exporting ? (
         <div className="update-banner">
           <p>{copy.updateReady}</p>
@@ -198,21 +448,190 @@ export function Shell() {
             {copy.appName}
           </a>
           {view !== 'home' && openProject ? <p className="project-title">{openProject.title}</p> : null}
-          <div className="spacer" />
+          {view !== 'home' ? (
+            <ProjectSearch project={openProject} contacts={allContacts} onSelect={handleSearchSelect} />
+          ) : (
+            <div className="spacer" />
+          )}
           <p className="status" role="status">
             {status}
           </p>
+          {posture !== 'phone' ? (
+            <button
+              type="button"
+              className="help-tips-toggle"
+              aria-pressed={tooltipsEnabled}
+              onClick={() => toggleTooltips(!tooltipsEnabled)}
+            >
+              {copy.helpTipsLabel}
+            </button>
+          ) : null}
           <button type="button" className="primary" disabled={!openProject} onClick={() => void saveFile()}>
             {supported ? copy.saveProjectFile : copy.downloadProjectFile}
           </button>
         </header>
-        {view === 'home' ? null : (
-          <nav className="nav" aria-label={copy.appName}>
-            {visibleNav.map(([id, label]) => (
-              <a key={id} href={`#/${id}`} aria-current={view === id ? 'page' : undefined}>
-                {label}
+        {view === 'home' ? null : posture === 'phone' ? (
+          <>
+            {phoneDrawer !== 'none' ? (
+              <div
+                className="drawer-scrim"
+                aria-hidden="true"
+                onClick={() => setPhoneDrawer('none')}
+              />
+            ) : null}
+            <aside
+              className={phoneDrawer === 'nav' ? 'phone-drawer phone-drawer-left open' : 'phone-drawer phone-drawer-left'}
+              aria-label={copy.navSectionsLabel}
+              hidden={phoneDrawer !== 'nav'}
+            >
+              <div className="drawer-header">
+                <strong>{copy.navSectionsLabel}</strong>
+                <button type="button" onClick={() => setPhoneDrawer('none')}>
+                  {copy.close}
+                </button>
+              </div>
+              <div className="drawer-scroll">
+                {visiblePhases.map((phase) => (
+                  <div key={phase.id} className="nav-phase">
+                    <p className="drawer-phase-label">{phase.label}</p>
+                    <div className="nav-phase-items">
+                      {phase.items.map((id) => (
+                        <a
+                          key={id}
+                          href={`#/${id}`}
+                          aria-current={view === id ? 'page' : undefined}
+                          onClick={() => setPhoneDrawer('none')}
+                        >
+                          {navItemLabel(id)}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </aside>
+            <aside
+              className={
+                phoneDrawer === 'details' ? 'phone-drawer phone-drawer-right open' : 'phone-drawer phone-drawer-right'
+              }
+              aria-label={copy.detailsDrawerToggle}
+              hidden={phoneDrawer !== 'details'}
+            >
+              <div className="drawer-header">
+                <strong>{copy.detailsDrawerToggle}</strong>
+                <button type="button" onClick={() => setPhoneDrawer('none')}>
+                  {copy.close}
+                </button>
+              </div>
+              <div className="drawer-scroll">
+                <div className="drawer-stack">
+                  <button
+                    type="button"
+                    aria-pressed={tooltipsEnabled}
+                    onClick={() => toggleTooltips(!tooltipsEnabled)}
+                  >
+                    {copy.helpTipsLabel}
+                  </button>
+                  <button type="button" disabled={!openProject} onClick={() => void sendSyncUpdate()}>
+                    {copy.syncSendFile}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!openProject}
+                    onClick={() => mergeFileRef.current?.click()}
+                  >
+                    {copy.syncMergeFile}
+                  </button>
+                  <a href="#/settings" onClick={() => setPhoneDrawer('none')}>
+                    {navItemLabel('settings')}
+                  </a>
+                </div>
+              </div>
+            </aside>
+            <nav className="nav phone-bottom-bar" aria-label={copy.appName}>
+              <button
+                type="button"
+                aria-expanded={phoneDrawer === 'nav'}
+                onClick={() => setPhoneDrawer((current) => (current === 'nav' ? 'none' : 'nav'))}
+              >
+                {copy.navSectionsLabel}
+              </button>
+              <a href="#/ideas" aria-current={view === 'ideas' ? 'page' : undefined}>
+                {navItemLabel('ideas')}
               </a>
-            ))}
+              <button
+                type="button"
+                aria-expanded={phoneDrawer === 'details'}
+                onClick={() => setPhoneDrawer((current) => (current === 'details' ? 'none' : 'details'))}
+              >
+                {copy.detailsDrawerToggle}
+              </button>
+            </nav>
+          </>
+        ) : (
+          <nav
+            className={
+              posture === 'tablet' && !tabletDrawerOpen ? 'nav nav-rail-only' : 'nav nav-with-panel'
+            }
+            aria-label={copy.appName}
+          >
+            <div className="nav-rail" role="group" aria-label={copy.navSectionsLabel}>
+              {visiblePhases.map((phase) => {
+                const isActive = activePhase?.id === phase.id
+                return (
+                  <button
+                    key={phase.id}
+                    type="button"
+                    className={isActive ? 'nav-rail-btn active' : 'nav-rail-btn'}
+                    aria-pressed={isActive}
+                    title={phase.label}
+                    onClick={() => {
+                      if (posture === 'tablet') {
+                        if (isActive) setTabletDrawerOpen((openNow) => !openNow)
+                        else {
+                          setActivePhaseId(phase.id)
+                          setTabletDrawerOpen(true)
+                        }
+                      } else {
+                        setActivePhaseId(phase.id)
+                      }
+                    }}
+                  >
+                    <PhaseIcon id={phase.id} />
+                    <span className="nav-rail-label">{phase.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {activePhase && (posture === 'desktop' || tabletDrawerOpen) ? (
+              <div className="nav-section-panel">
+                <div className="nav-section-head">
+                  <span className="nav-section-title">{activePhase.label}</span>
+                  {posture === 'tablet' ? (
+                    <button
+                      type="button"
+                      className="nav-close-btn"
+                      aria-label={copy.closeDrawer}
+                      onClick={() => setTabletDrawerOpen(false)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+                <div className="nav-phase-items">
+                  {activePhase.items.map((id) => (
+                    <a
+                      key={id}
+                      href={`#/${id}`}
+                      aria-current={view === id ? 'page' : undefined}
+                      onClick={() => setTabletDrawerOpen(false)}
+                    >
+                      {navItemLabel(id)}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </nav>
         )}
         <main className="screen">
@@ -227,16 +646,61 @@ export function Shell() {
               focusHeading={() => headingRef.current?.focus()}
             />
           ) : null}
-          <ImportScreen visible={view === 'script'} registerPick={registerPick} onAccept={acceptImport} />
+          <ImportScreen
+            visible={view === 'script'}
+            hasScript={Boolean(openProject?.script)}
+            project={openProject}
+            registerPick={registerPick}
+            onAccept={acceptImport}
+            onMerge={mergeImport}
+            onReplace={replaceImport}
+          />
+          {view === 'script' && openProject ? (
+            <Suspense fallback={null}>
+              <ScriptEditor
+                project={openProject}
+                scriptInk={scriptInk}
+                onCommand={(command) => {
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            </Suspense>
+          ) : null}
+          {view === 'ideas' || view === 'location-scout' ? (
+            <Suspense fallback={null}>
+              <FieldCapture
+                key={view}
+                project={openProject}
+                mode={view === 'location-scout' ? 'scout' : 'ideas'}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            </Suspense>
+          ) : null}
+          {view === 'previs' ? (
+            <Suspense fallback={null}>
+              <PrevisEditor
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            </Suspense>
+          ) : null}
           {view === 'script' && openProject?.script ? (
             <ScriptSettings
               locked={openProject.script.locked}
               onLock={(locked) => {
                 if (!openProject) return
-                void library.change(openProject.id, { type: 'set-script-locked', locked })
+                void changeOpenProject(openProject.id, { type: 'set-script-locked', locked })
               }}
             >
-              <ExportScript project={openProject} />
+              <Suspense fallback={null}>
+                <ExportScript project={openProject} />
+              </Suspense>
             </ScriptSettings>
           ) : null}
           {view === 'breakdown' ? (
@@ -269,73 +733,256 @@ export function Shell() {
                 void library.change(openProject.id, command)
               }}
               sceneId={pickedSceneId}
+              selectedElementId={profileElementId}
               onSelectScene={setPickedSceneId}
               onOpenElement={setProfileElementId}
               onFocusHeading={() => headingRef.current?.focus()}
             />
           ) : null}
-          {view === 'breakdown' && openProject ? (
-            <Categories
-              project={openProject}
-              profileElementId={profileElementId}
-              onProfile={setProfileElementId}
-              onSelectScene={setPickedSceneId}
-              onUndo={() => void undo()}
-              onCommand={(command) => {
-                void library.change(openProject.id, command)
-              }}
-            />
-          ) : null}
-          {view === 'stripboard' ? (
-            <Stripboard
-              project={openProject}
-              onUndo={() => void undo()}
-              onCommand={(command) => {
-                if (!openProject) return
-                void library.change(openProject.id, command)
-              }}
-            />
-          ) : null}
-          {view === 'reports' ? <Reports project={openProject} /> : null}
-          {view === 'call-sheets' ? (
-            <CallSheets
-              project={openProject}
-              onCommand={(command) => {
-                if (!openProject) return
-                void library.change(openProject.id, command)
-              }}
-            />
-          ) : null}
-          {view === 'sides' ? <Sides project={openProject} /> : null}
-          {view === 'contacts' ? (
-            <Contacts
-              project={openProject}
-              projects={library.records ? library.records.map((row) => row.project) : null}
-              onCommand={(projectId, command) => library.change(projectId, command)}
-            />
-          ) : null}
-          {view === 'locations' ? (
-            <Locations
-              project={openProject}
-              onCommand={(command) => {
-                if (!openProject) return
-                void library.change(openProject.id, command)
-              }}
-            />
-          ) : null}
+          <Suspense fallback={null}>
+            {view === 'breakdown' && openProject ? (
+              <Categories
+                project={openProject}
+                profileElementId={profileElementId}
+                onProfile={setProfileElementId}
+                onSelectScene={setPickedSceneId}
+                onUndo={() => void undo()}
+                onCommand={(command) => {
+                  void library.change(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'elements' ? (
+              openProject ? (
+                <Categories
+                  project={openProject}
+                  showPrepTabs
+                  profileElementId={profileElementId}
+                  onProfile={setProfileElementId}
+                  onSelectScene={(sceneId) => {
+                    setPickedSceneId(sceneId)
+                    window.location.hash = '#/breakdown'
+                  }}
+                  onUndo={() => void undo()}
+                  onCommand={(command) => {
+                    void library.change(openProject.id, command)
+                  }}
+                />
+              ) : (
+                <p>{copy.elementsEmpty}</p>
+              )
+            ) : null}
+            {view === 'casting' ? (
+              <Casting
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+                onOpenSides={() => {
+                  window.location.hash = '#/sides'
+                }}
+              />
+            ) : null}
+            {view === 'stripboard' ? (
+              <Stripboard
+                project={openProject}
+                onUndo={() => void undo()}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'dood' ? (
+              <DayOutOfDays
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'calendar' ? (
+              <Calendar
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'budget' ? (
+              <Budget
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'mood-boards' ? (
+              <MoodBoards
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'shot-lists' ? (
+              <ShotLists
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'storyboards' ? (
+              <Storyboards
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'floor-plans' ? (
+              <FloorPlans
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'reports' ? <Reports project={openProject} /> : null}
+            {view === 'call-sheets' ? (
+              <CallSheets
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void library.change(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'set-log' ? (
+              <SetLog
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'sides' ? <Sides project={openProject} /> : null}
+            {view === 'contacts' ? (
+              <Contacts
+                project={openProject}
+                projects={library.records ? library.records.map((row) => row.project) : null}
+                onCommand={(projectId, command) => library.change(projectId, command)}
+              />
+            ) : null}
+            {view === 'locations' ? (
+              <Locations
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void library.change(openProject.id, command)
+                }}
+              />
+            ) : null}
+          </Suspense>
           {view === 'settings' ? (
             <>
               <Appearance
                 choice={themeChoice}
                 density={density}
                 onChoice={chooseTheme}
+                tooltipsEnabled={tooltipsEnabled}
+                onTooltips={toggleTooltips}
                 persistenceDenied={library.persistenceDenied}
               />
-              <ExportProject project={openProject} />
+              <EditorPrefsPanel
+                scriptInk={scriptInk}
+                saveReminderMin={saveReminderMin}
+                onInk={(mode) => setScriptInk(writeScriptInk(mode))}
+                onReminder={(minutes) => setSaveReminderMin(writeSaveReminder(minutes))}
+              />
+              {openProject ? (
+                <ProjectSettingsPanel
+                  project={openProject}
+                  onCommand={(command) => {
+                    void changeOpenProject(openProject.id, command)
+                  }}
+                />
+              ) : null}
+              <ExportProject
+                project={openProject}
+                hasFileHandle={hasFileHandle}
+                onReloadFromDisk={async () => {
+                  if (!openProject) return
+                  const result = await library.reloadFromDisk(openProject.id)
+                  if (result.kind === 'reloaded') {
+                    setEditedSinceSave(false)
+                    if (result.id !== openProject.id) setOpenId(result.id)
+                  }
+                }}
+                onStatus={setStatus}
+              />
+              <section>
+                <h2>{copy.syncHeading}</h2>
+                <p className="help">{copy.syncHelp}</p>
+                <div className="export-actions">
+                  <button type="button" disabled={!openProject} onClick={() => void sendSyncUpdate()}>
+                    {copy.syncSendFile}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!openProject}
+                    onClick={() => mergeFileRef.current?.click()}
+                  >
+                    {copy.syncMergeFile}
+                  </button>
+                </div>
+              </section>
+              <Suspense fallback={null}>
+                <StudioBinderImport
+                  project={openProject}
+                  onCommand={(command) => {
+                    if (!openProject) return
+                    return changeOpenProject(openProject.id, command)
+                  }}
+                />
+              </Suspense>
+              <section>
+                <h2>{copy.shortcutsHeading}</h2>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    shortcutsTrigger.current = event.currentTarget
+                    setShortcutsOpen(true)
+                  }}
+                >
+                  {copy.openShortcuts}
+                </button>
+              </section>
             </>
           ) : null}
         </main>
       </div>
+      {shortcutsOpen ? (
+        <ShortcutsDialog
+          onClose={() => {
+            setShortcutsOpen(false)
+            const trigger = shortcutsTrigger.current
+            shortcutsTrigger.current = null
+            trigger?.focus()
+          }}
+        />
+      ) : null}
+      <HelpTooltipLayer enabled={tooltipsEnabled} />
     </div>
   )
 }
@@ -344,11 +991,15 @@ function Appearance({
   choice,
   density,
   onChoice,
+  tooltipsEnabled,
+  onTooltips,
   persistenceDenied,
 }: {
   choice: ThemeChoice
   density: DensityMode
   onChoice: (choice: ThemeChoice) => void
+  tooltipsEnabled: boolean
+  onTooltips: (enabled: boolean) => void
   persistenceDenied: boolean
 }) {
   const options: { value: ThemeChoice; label: string }[] = [
@@ -374,6 +1025,14 @@ function Appearance({
           </label>
         ))}
       </fieldset>
+      <label className="choice">
+        <input
+          type="checkbox"
+          checked={tooltipsEnabled}
+          onChange={(event) => onTooltips(event.target.checked)}
+        />
+        {copy.helpTipsSetting}
+      </label>
       <p className="help">{copy.themeHelp}</p>
       {persistenceDenied ? <p className="help">{copy.storageMayClear}</p> : null}
       <p className="layout-line" data-testid="layout-line">
@@ -383,7 +1042,17 @@ function Appearance({
   )
 }
 
-function ExportProject({ project }: { project: Project | undefined }) {
+function ExportProject({
+  project,
+  hasFileHandle,
+  onReloadFromDisk,
+  onStatus,
+}: {
+  project: Project | undefined
+  hasFileHandle: boolean
+  onReloadFromDisk: () => Promise<void>
+  onStatus: (message: string) => void
+}) {
   const busy = useRef(false)
   const [holding, setHolding] = useState(false)
   async function onExport() {
@@ -401,12 +1070,296 @@ function ExportProject({ project }: { project: Project | undefined }) {
       markExporting(false)
     }
   }
+  async function onExportZip() {
+    if (!project || busy.current) return
+    busy.current = true
+    setHolding(true)
+    markExporting(true)
+    try {
+      const contacts = await listContacts().catch(() => [])
+      const result = await saveFullBundleZip(project, contacts)
+      if (result === 'saved') onStatus(copy.fullArchiveSaved)
+    } catch {
+      // The project stays as it is. A failed save leaves the file unwritten.
+    } finally {
+      busy.current = false
+      setHolding(false)
+      markExporting(false)
+    }
+  }
+  async function onReload() {
+    if (!project || !hasFileHandle || busy.current) return
+    busy.current = true
+    setHolding(true)
+    try {
+      await onReloadFromDisk()
+    } finally {
+      busy.current = false
+      setHolding(false)
+    }
+  }
   return (
     <section>
       <h2>{copy.exportHeading}</h2>
-      <button type="button" disabled={!project || holding} onClick={() => void onExport()}>
-        {copy.exportEverything}
-      </button>
+      <div className="export-actions">
+        <button type="button" disabled={!project || holding} onClick={() => void onExport()}>
+          {copy.exportEverything}
+        </button>
+        <button type="button" disabled={!project || holding} onClick={() => void onExportZip()}>
+          {copy.exportFullArchive}
+        </button>
+        <button
+          type="button"
+          disabled={!project || !hasFileHandle || holding}
+          onClick={() => void onReload()}
+        >
+          {copy.reloadFromDisk}
+        </button>
+      </div>
+      {project ? <p className="help">{copy.reloadFromDiskHelp}</p> : null}
     </section>
+  )
+}
+
+function EditorPrefsPanel({
+  scriptInk,
+  saveReminderMin,
+  onInk,
+  onReminder,
+}: {
+  scriptInk: ScriptInkMode
+  saveReminderMin: SaveReminderMinutes
+  onInk: (mode: ScriptInkMode) => void
+  onReminder: (minutes: SaveReminderMinutes) => void
+}) {
+  return (
+    <section className="settings-form">
+      <h2>{copy.editorHeading}</h2>
+      <label>
+        {copy.scriptTextStyle}
+        <select value={scriptInk} onChange={(event) => onInk(event.target.value as ScriptInkMode)}>
+          <option value="default">{copy.scriptInkDefault}</option>
+          <option value="accent-headings">{copy.scriptInkAccentHeadings}</option>
+          <option value="muted-action">{copy.scriptInkMutedAction}</option>
+        </select>
+      </label>
+      <label>
+        {copy.saveReminderLabel}
+        <select
+          value={String(saveReminderMin)}
+          onChange={(event) => onReminder(Number(event.target.value) as SaveReminderMinutes)}
+        >
+          <option value="0">{copy.saveReminderOff}</option>
+          <option value="30">{copy.saveReminder30}</option>
+          <option value="60">{copy.saveReminder60}</option>
+        </select>
+      </label>
+    </section>
+  )
+}
+
+function ProjectSettingsPanel({
+  project,
+  onCommand,
+}: {
+  project: Project
+  onCommand: (command: Command) => void
+}) {
+  function changePaper(paper: 'letter' | 'a4') {
+    if (paper === project.settings.paper) return
+    const profile = profileForPaper(paper)
+    const commands: AtomicCommand[] = [
+      { type: 'set-settings', settings: { paper, linesPerPage: profile.linesPerPage } },
+    ]
+    const script = project.script
+    if (script && script.source !== 'pdf' && script.fountain.trim()) {
+      const map = paginate(script.fountain, profile)
+      if (map.scenes.length === project.scenes.length) {
+        const scenes = project.scenes.map((scene, index) => {
+          const measured = map.scenes[index]
+          return measured ? { ...scene, pageStart: measured.pageStart, eighths: measured.eighths } : scene
+        })
+        commands.push({
+          type: 'set-script',
+          script: {
+            ...script,
+            importReport: { ...script.importReport, pageCount: map.pageCount },
+          },
+          scenes,
+        })
+      }
+    }
+    onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
+  }
+
+  return (
+    <section className="settings-form">
+      <h2>{copy.projectSettingsHeading}</h2>
+      <label>
+        {copy.paperSize}
+        <select
+          value={project.settings.paper}
+          onChange={(event) => changePaper(event.target.value as 'letter' | 'a4')}
+        >
+          <option value="letter">{copy.paperLetter}</option>
+          <option value="a4">{copy.paperA4}</option>
+        </select>
+      </label>
+      <label>
+        {copy.productionCompany}
+        <input
+          type="text"
+          key={`${project.id}:company:${project.company ?? ''}`}
+          defaultValue={project.company ?? ''}
+          onBlur={(event) => {
+            const next = event.target.value.trim()
+            if (next === (project.company ?? '')) return
+            onCommand({ type: 'set-project-meta', company: next.length === 0 ? null : next })
+          }}
+        />
+      </label>
+      <label>
+        {copy.dayLengthHours}
+        <input
+          type="number"
+          min={1}
+          step={0.5}
+          key={`${project.id}:hours:${project.settings.dayLengthHours}`}
+          defaultValue={String(project.settings.dayLengthHours)}
+          onBlur={(event) => {
+            const hours = Number(event.target.value)
+            if (!Number.isFinite(hours) || hours <= 0) {
+              event.target.value = String(project.settings.dayLengthHours)
+              return
+            }
+            if (hours === project.settings.dayLengthHours) return
+            onCommand({ type: 'set-settings', settings: { dayLengthHours: hours } })
+          }}
+        />
+      </label>
+      <label>
+        {copy.timeZone}
+        <input
+          type="text"
+          key={`${project.id}:tz:${project.settings.timeZone}`}
+          defaultValue={project.settings.timeZone}
+          onBlur={(event) => {
+            const next = event.target.value.trim()
+            if (!next || next === project.settings.timeZone) {
+              event.target.value = project.settings.timeZone
+              return
+            }
+            onCommand({ type: 'set-settings', settings: { timeZone: next } })
+          }}
+        />
+      </label>
+    </section>
+  )
+}
+
+const shortcutRows = [
+  ['Ctrl+K / ⌘K', 'Search entire project'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  ['Ctrl+S', 'Save project file'],
+  ['Ctrl+F', 'Find scene or element (breakdown) / find in script (editor)'],
+  ['Ctrl+B / I / U', 'Bold, italic, or underline selection (editor)'],
+  ['Tab / Shift+Tab', 'Cycle screenplay element or toggle parenthetical (editor)'],
+  ['J / K', 'Next / previous scene (breakdown)'],
+  ['1 to 9', 'Tag selected text as category 1 to 9 (breakdown)'],
+  ['Space / Arrows / Esc', 'Pick up, move, drop, or cancel strip'],
+  ['Ctrl+= / Ctrl+-', 'Zoom stripboard'],
+  ['D', 'Add day break after focused strip'],
+  ['?', 'Open shortcuts list'],
+] as const
+
+function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (!dialog.open) dialog.showModal()
+    closeRef.current?.focus()
+    const onCancel = (event: Event) => {
+      event.preventDefault()
+      onClose()
+    }
+    dialog.addEventListener('cancel', onCancel)
+    return () => {
+      dialog.removeEventListener('cancel', onCancel)
+      if (dialog.open) dialog.close()
+    }
+  }, [onClose])
+
+  return (
+    <dialog ref={dialogRef} aria-labelledby="shortcuts-title">
+      <h2 id="shortcuts-title">{copy.shortcutsHeading}</h2>
+      <dl className="shortcuts-list">
+        {shortcutRows.map(([keys, action]) => (
+          <div key={keys} className="shortcut-row">
+            <dt>
+              <kbd>{keys}</kbd>
+            </dt>
+            <dd>{action}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="dialog-actions">
+        <button ref={closeRef} type="button" onClick={onClose}>
+          {copy.close}
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+function PhaseIcon({ id }: { id: NavPhase['id'] }) {
+  if (id === 'write') {
+    return (
+      <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M4 15.5L5 11.5L13.5 3L16.5 6L8 14.5L4 15.5Z" />
+        <path d="M11.5 5L14.5 8" />
+      </svg>
+    )
+  }
+  if (id === 'visualize') {
+    return (
+      <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <rect x="3" y="4" width="14" height="12" rx="1.5" />
+        <circle cx="8" cy="9" r="1.5" />
+        <path d="M4 14L8.5 10.5L12 13L14.5 11L16.5 14" />
+      </svg>
+    )
+  }
+  if (id === 'breakdown') {
+    return (
+      <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M4 6H16M4 10H12M4 14H15" />
+        <circle cx="15" cy="10" r="1.5" />
+      </svg>
+    )
+  }
+  if (id === 'plan') {
+    return (
+      <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <rect x="3" y="4" width="14" height="12" rx="1.5" />
+        <path d="M3 8H17M8 8V16" />
+      </svg>
+    )
+  }
+  if (id === 'shoot') {
+    return (
+      <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <rect x="3" y="6" width="10" height="8" rx="1.5" />
+        <path d="M13 8.5L17 6.5V13.5L13 11.5" />
+      </svg>
+    )
+  }
+  return (
+    <svg className="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="3" />
+      <path d="M10 3V5M10 15V17M3 10H5M15 10H17M5.2 5.2L6.6 6.6M13.4 13.4L14.8 14.8M14.8 5.2L13.4 6.6M6.6 13.4L5.2 14.8" />
+    </svg>
   )
 }

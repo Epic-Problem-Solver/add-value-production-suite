@@ -1,7 +1,34 @@
 import type { Project } from '../model'
-import { getMedia, getProjectHandle, listOriginals, saveProjectHandle } from '../store/db'
+import {
+  backupLegacyProject,
+  getMedia,
+  getProjectHandle,
+  listOriginals,
+  putStoredProject,
+  saveMedia,
+  saveOriginal,
+  saveProjectHandle,
+  type StoredProject,
+} from '../store/db'
 import { packArchive } from './archive'
+import { openArchiveBytes } from './open'
 import { saveProjectFile } from './save'
+
+interface PermissionableHandle extends FileSystemFileHandle {
+  queryPermission?: (descriptor: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>
+  requestPermission?: (descriptor: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>
+}
+
+export type ReloadProjectOutcome =
+  | { kind: 'reloaded'; saved: StoredProject; migrated: boolean }
+  | { kind: 'no-handle' }
+  | { kind: 'newer' }
+  | { kind: 'unreadable' }
+
+export async function hasProjectHandle(projectId: string): Promise<boolean> {
+  const handle = await getProjectHandle(projectId)
+  return handle !== null
+}
 
 export async function writeOpenProject(project: Project): Promise<'saved' | 'aborted'> {
   const media = []
@@ -26,4 +53,57 @@ export async function writeOpenProject(project: Project): Promise<'saved' | 'abo
     }
   }
   return 'saved'
+}
+
+export async function readOpenProjectFromHandle(projectId: string): Promise<ReloadProjectOutcome> {
+  const handle = (await getProjectHandle(projectId)) as PermissionableHandle | null
+  if (!handle) return { kind: 'no-handle' }
+
+  try {
+    if (typeof handle.queryPermission === 'function') {
+      const state = await handle.queryPermission({ mode: 'read' })
+      if (state !== 'granted') {
+        if (typeof handle.requestPermission !== 'function') return { kind: 'unreadable' }
+        const requested = await handle.requestPermission({ mode: 'read' })
+        if (requested !== 'granted') return { kind: 'unreadable' }
+      }
+    }
+    const file = await handle.getFile()
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const opened = openArchiveBytes(bytes)
+    if (opened.kind === 'newer') return { kind: 'newer' }
+    if (opened.kind === 'rejected') return { kind: 'unreadable' }
+
+    if (opened.migrated && opened.legacy !== undefined) {
+      await backupLegacyProject(opened.project.id, opened.legacy, opened.project)
+    }
+    for (const item of opened.media) {
+      await saveMedia(item.hash, {
+        mime: item.mime,
+        name: item.name,
+        data: bytesToArrayBuffer(item.bytes),
+      })
+    }
+    for (const item of opened.originals) {
+      await saveOriginal(opened.project.id, item.name, bytesToArrayBuffer(item.bytes))
+    }
+
+    const saved = await putStoredProject(opened.project)
+    if (opened.project.id !== projectId) {
+      try {
+        await saveProjectHandle(opened.project.id, handle)
+      } catch {
+        // Reloaded successfully; keeping the project on device even if handle copy fails.
+      }
+    }
+    return { kind: 'reloaded', saved, migrated: opened.migrated }
+  } catch {
+    return { kind: 'unreadable' }
+  }
+}
+
+function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(copy).set(bytes)
+  return copy
 }

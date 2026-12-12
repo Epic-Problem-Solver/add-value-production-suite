@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import { expect, test } from '@playwright/test'
 import { validate } from '../../src/model'
 import { SAMPLE_PROJECT_ID } from '../../src/sample/harvest-moon'
@@ -21,7 +22,7 @@ test('export everything writes schema-valid JSON', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.openSample }).click()
   await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await openSection(page, 'Settings')
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   const button = page.getByRole('button', { name: copy.exportEverything })
   await expect(button).toBeEnabled()

@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newId, type Command, type Element, type Project, type Scene } from '../model'
-import { lineSlices, occurrenceOf, reviseSceneText, sceneBody } from '../model/tag'
+import {
+  occurrenceOf,
+  resolveHighlightRanges,
+  reviseSceneText,
+  sceneBody,
+  sliceLineWithRanges,
+} from '../model/tag'
 import { copy, fill } from './copy'
+import { TagAllPanel } from './TagAllPanel'
 
 interface QuoteSelection {
   quote: string
@@ -12,10 +19,12 @@ export function ScriptTagger({
   project,
   scene,
   onCommand,
+  selectedElementId = null,
 }: {
   project: Project
   scene: Scene
   onCommand: (command: Command) => void
+  selectedElementId?: string | null
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
@@ -25,9 +34,43 @@ export function ScriptTagger({
   const [notice, setNotice] = useState('')
   const [manualName, setManualName] = useState('')
   const [manualCategory, setManualCategory] = useState(project.categories[0]?.id ?? '')
-  const body = project.script ? sceneBody(project.script.fountain, scene) : ''
+  const [taggerElementId, setTaggerElementId] = useState<string | null>(null)
+  const [tagAllOpen, setTagAllOpen] = useState(false)
+  const fountain = project.script?.fountain ?? null
+  const body = useMemo(
+    () => (fountain !== null ? sceneBody(fountain, scene) : ''),
+    [fountain, scene],
+  )
   const locked = project.script?.locked ?? false
-  const lines = body.length === 0 ? [] : body.split('\n')
+  const elementById = useMemo(
+    () => new Map(project.elements.map((element) => [element.id, element])),
+    [project.elements],
+  )
+  const categoryById = useMemo(
+    () => new Map(project.categories.map((category) => [category.id, category])),
+    [project.categories],
+  )
+  const activeElement = useMemo(() => {
+    const candidateIds = [taggerElementId, selectedElementId, scene.highlights[0]?.elementId ?? null]
+    for (const id of candidateIds) {
+      if (!id) continue
+      const match = elementById.get(id)
+      if (match) return match
+    }
+    return null
+  }, [elementById, scene.highlights, selectedElementId, taggerElementId])
+  const lineEntries = useMemo(() => {
+    if (body.length === 0) return []
+    const lines = body.split('\n')
+    const ranges = resolveHighlightRanges(body, scene.highlights)
+    const out: { slices: ReturnType<typeof sliceLineWithRanges> }[] = []
+    let offset = 0
+    for (const line of lines) {
+      out.push({ slices: sliceLineWithRanges(offset, line.length, body, ranges) })
+      offset += line.length + 1
+    }
+    return out
+  }, [body, scene.highlights])
 
   function remember(next: QuoteSelection | null) {
     selectionRef.current = next
@@ -57,6 +100,7 @@ export function ScriptTagger({
             patch: { categoryIds: [...element.categoryIds, category.id] },
           })
         }
+        setTaggerElementId(existing.elementId)
       } else {
         const found = project.elements.find(
           (item) => item.name === picked.quote && item.categoryIds.includes(category.id),
@@ -80,6 +124,7 @@ export function ScriptTagger({
           quote: picked.quote,
           occurrence: picked.occurrence,
         })
+        setTaggerElementId(elementId)
       }
       setNotice(fill(copy.tagged, { name: picked.quote, category: category.name }))
       setMenuOpen(false)
@@ -122,57 +167,92 @@ export function ScriptTagger({
 
   function addManual() {
     const name = manualName.trim()
-    const category = project.categories.find((item) => item.id === manualCategory)
+    const category = categoryById.get(manualCategory)
     if (!name || !category) return
     const id = newId()
     onCommand({
-      type: 'add-element',
-      element: {
-        id,
-        name,
-        categoryIds: [category.id],
-        notes: '',
-        source: 'manual',
-        status: 'accepted',
-      },
+      type: 'batch',
+      commands: [
+        {
+          type: 'add-element',
+          element: {
+            id,
+            name,
+            categoryIds: [category.id],
+            notes: '',
+            source: 'manual',
+            status: 'accepted',
+          },
+        },
+        {
+          type: 'update-scene',
+          sceneId: scene.id,
+          patch: { elementIds: [...scene.elementIds, id] },
+        },
+      ],
     })
-    onCommand({
-      type: 'update-scene',
-      sceneId: scene.id,
-      patch: { elementIds: [...scene.elementIds, id] },
-    })
+    setTaggerElementId(id)
     setManualName('')
   }
 
   return (
     <div className="tagger">
-      <div className="tag-menu">
-        <button
-          type="button"
-          ref={menuRef}
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          disabled={!selection}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          {copy.tagAs}
-        </button>
-        {menuOpen ? (
-          <div className="tag-menu-list" role="menu">
-            {project.categories.map((category, index) => (
-              <button
-                key={category.id}
-                type="button"
-                role="menuitem"
-                onClick={() => tagAs(category.id)}
-              >
-                {category.letter} {category.name}
-                {index < 9 ? ` ${index + 1}` : ''}
-              </button>
-            ))}
-          </div>
+      <div className="tagger-bar">
+        <div className="tag-menu">
+          <button
+            type="button"
+            ref={menuRef}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            disabled={!selection}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {copy.tagAs}
+          </button>
+          {menuOpen ? (
+            <div className="tag-menu-list" role="menu">
+              {project.categories.map((category, index) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => tagAs(category.id)}
+                >
+                  {category.letter} {category.name}
+                  {index < 9 ? ` ${index + 1}` : ''}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {activeElement && project.script ? (
+          <button
+            type="button"
+            aria-expanded={tagAllOpen}
+            title={activeElement.name}
+            onClick={() => setTagAllOpen((open) => !open)}
+          >
+            {copy.tagAllOccurrences}
+          </button>
         ) : null}
       </div>
+      {tagAllOpen && activeElement && project.script ? (
+        <TagAllPanel
+          key={activeElement.id}
+          project={project}
+          element={activeElement}
+          onCommand={onCommand}
+          onDone={(count) =>
+            setNotice(
+              fill(copy.tagAllDone, {
+                count: String(count),
+                name: activeElement.name,
+              }),
+            )
+          }
+          onClose={() => setTagAllOpen(false)}
+        />
+      ) : null}
       {notice ? (
         <p className="scene-note" role="status">
           {notice}
@@ -184,33 +264,37 @@ export function ScriptTagger({
         onMouseUp={readSelection}
         onKeyUp={readSelection}
       >
-        {lines.map((line, index) => {
-          const lineStart = lines.slice(0, index).reduce((sum, item) => sum + item.length + 1, 0)
-          const slices = lineSlices(lineStart, line, body, scene.highlights)
-          return (
+        {lineEntries.map((entry, index) => (
             <span key={`${scene.id}-${index}`}>
               {index > 0 ? '\n' : null}
-              {slices.map((slice, sliceAt) => {
+              {entry.slices.map((slice, sliceAt) => {
                 if (!slice.elementId) return <span key={sliceAt}>{slice.text}</span>
-                const element = project.elements.find((item) => item.id === slice.elementId)
+                const element = elementById.get(slice.elementId)
                 const letters = (element?.categoryIds ?? [])
-                  .map((id) => project.categories.find((item) => item.id === id)?.letter)
+                  .map((id) => categoryById.get(id)?.letter)
                   .filter((letter) => letter !== undefined)
-                const color = project.categories.find((item) => item.id === element?.categoryIds[0])?.color
+                const firstCategoryId = element?.categoryIds[0]
+                const color = firstCategoryId ? categoryById.get(firstCategoryId)?.color : undefined
                 return (
-                  <mark key={sliceAt} className="tag-mark" data-color={color}>
+                  <mark
+                    key={sliceAt}
+                    className="tag-mark"
+                    data-color={color}
+                    onClick={() => {
+                      if (slice.elementId) setTaggerElementId(slice.elementId)
+                    }}
+                  >
                     {slice.text}
                     <span className="tag-letter">{letters.join(' ')}</span>
                   </mark>
                 )
               })}
             </span>
-          )
-        })}
+          ))}
       </div>
       <ul className="element-list">
         {scene.highlights.map((highlight) => {
-          const element = project.elements.find((item) => item.id === highlight.elementId)
+          const element = elementById.get(highlight.elementId)
           const name = element?.name ?? highlight.quote
           return (
             <li key={`${highlight.elementId}-${highlight.quote}-${highlight.occurrence}`} className="element-row">

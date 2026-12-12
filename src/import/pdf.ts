@@ -100,62 +100,82 @@ function runsInNode(): boolean {
 async function readLines(data: Uint8Array): Promise<{ lines: Line[]; pages: number } | null> {
   const pdfjs = await import('pdfjs-dist')
   if (!runsInNode()) pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>
+  const task = pdfjs.getDocument({ data, disableWorkerRendering: true })
+  let doc: Awaited<typeof task.promise>
   try {
-    doc = await pdfjs.getDocument({ data, disableWorkerRendering: true }).promise
+    doc = await task.promise
   } catch (error) {
+    await task.destroy().catch(() => undefined)
     if (!isUnreadablePdf(error)) throw error
     return null
   }
   const lines: Line[] = []
   let textItems = 0
-  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
-    const page = await doc.getPage(pageNumber)
-    const { height } = page.getViewport({ scale: 1 })
-    const top = height - 72
-    const scale = TEXT_HEIGHT / (height - 144)
-    const content = await page.getTextContent()
-    const rows = new Map<number, { x: number; w: number; s: string }[]>()
-    for (const item of content.items) {
-      if (!isTextItem(item) || !item.str.trim()) continue
-      textItems += 1
-      const y = Math.round(item.transform[5] ?? 0)
-      const key = [...rows.keys()].find((row) => Math.abs(row - y) <= 2) ?? y
-      const piece = { x: item.transform[4] ?? 0, w: item.width, s: item.str }
-      const row = rows.get(key)
-      if (row) row.push(piece)
-      else rows.set(key, [piece])
-    }
-    for (const [y, pieces] of [...rows.entries()].sort((a, b) => b[0] - a[0])) {
-      pieces.sort((a, b) => a.x - b.x)
-      const first = pieces[0]
-      if (!first) continue
-      let segment = { x: first.x, end: first.x, text: '' }
-      const flush = () => {
-        const text = segment.text.replace(/\s+/g, ' ').trim()
-        if (!text) return
-        lines.push({
-          text,
-          x: segment.x,
-          pos: (pageNumber - 1) * TEXT_HEIGHT + (top - y) * scale,
-          page: pageNumber,
-        })
-      }
-      for (const piece of pieces) {
-        const gap = piece.x - segment.end
-        if (segment.text && gap > 40) {
-          flush()
-          segment = { x: piece.x, end: piece.x, text: '' }
+  try {
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber)
+      try {
+        const { height } = page.getViewport({ scale: 1 })
+        const top = height - 72
+        const scale = TEXT_HEIGHT / (height - 144)
+        const content = await page.getTextContent()
+        const rows = new Map<number, { x: number; w: number; s: string }[]>()
+        for (const item of content.items) {
+          if (!isTextItem(item) || !item.str.trim()) continue
+          textItems += 1
+          const y = Math.round(item.transform[5] ?? 0)
+          const key = findRowKey(rows, y)
+          const piece = { x: item.transform[4] ?? 0, w: item.width, s: item.str }
+          const row = rows.get(key)
+          if (row) row.push(piece)
+          else rows.set(key, [piece])
         }
-        const space = segment.text && gap > 1.5 && !segment.text.endsWith(' ') && !piece.s.startsWith(' ') ? ' ' : ''
-        segment.text += space + piece.s
-        segment.end = piece.x + piece.w
+        for (const [y, pieces] of [...rows.entries()].sort((a, b) => b[0] - a[0])) {
+          pieces.sort((a, b) => a.x - b.x)
+          const first = pieces[0]
+          if (!first) continue
+          let segment = { x: first.x, end: first.x, text: '' }
+          const flush = () => {
+            const text = segment.text.replace(/\s+/g, ' ').trim()
+            if (!text) return
+            lines.push({
+              text,
+              x: segment.x,
+              pos: (pageNumber - 1) * TEXT_HEIGHT + (top - y) * scale,
+              page: pageNumber,
+            })
+          }
+          for (const piece of pieces) {
+            const gap = piece.x - segment.end
+            if (segment.text && gap > 40) {
+              flush()
+              segment = { x: piece.x, end: piece.x, text: '' }
+            }
+            const space =
+              segment.text && gap > 1.5 && !segment.text.endsWith(' ') && !piece.s.startsWith(' ') ? ' ' : ''
+            segment.text += space + piece.s
+            segment.end = piece.x + piece.w
+          }
+          flush()
+        }
+      } finally {
+        page.cleanup()
       }
-      flush()
     }
+    if (textItems === 0) return null
+    return { lines, pages: doc.numPages }
+  } finally {
+    await task.destroy().catch(() => undefined)
   }
-  if (textItems === 0) return null
-  return { lines, pages: doc.numPages }
+}
+
+function findRowKey(rows: Map<number, unknown>, y: number): number {
+  if (rows.has(y)) return y
+  if (rows.has(y - 1)) return y - 1
+  if (rows.has(y + 1)) return y + 1
+  if (rows.has(y - 2)) return y - 2
+  if (rows.has(y + 2)) return y + 2
+  return y
 }
 
 function isTextItem(item: unknown): item is { str: string; transform: number[]; width: number } {

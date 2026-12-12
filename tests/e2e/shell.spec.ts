@@ -2,19 +2,6 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
 
-const nav = [
-  'Script',
-  'Breakdown',
-  'Elements',
-  'Stripboard',
-  'Reports',
-  'Call sheets',
-  'Sides',
-  'Contacts',
-  'Locations',
-  'Settings',
-]
-
 async function enableCoarsePointer(page: Page) {
   const client = await page.context().newCDPSession(page)
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
@@ -32,17 +19,19 @@ async function tokenHeight(page: Page, token: string) {
   }, token)
 }
 
-test('keyboard reaches every nav item', async ({ page }) => {
+const phases = ['Write', 'Visualize', 'Breakdown', 'Plan', 'Shoot', 'Project']
+
+test('keyboard reaches every nav phase and active section link', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/#/script')
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   const seen: string[] = []
-  for (let i = 0; i < nav.length + 3; i += 1) {
+  for (let i = 0; i < phases.length + 14; i += 1) {
     await page.keyboard.press('Tab')
     const label = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
-    if (nav.includes(label)) seen.push(label)
+    if (phases.includes(label) || label === 'Ideas' || label === 'Script') seen.push(label)
   }
-  expect(seen.slice(0, nav.length)).toEqual(nav)
+  expect(seen.slice(0, phases.length + 2)).toEqual([...phases, 'Ideas', 'Script'])
 })
 
 test('system theme follows colorScheme and pinned themes stay put', async ({ page }) => {

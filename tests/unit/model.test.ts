@@ -250,6 +250,58 @@ describe('commands', () => {
       },
     },
     {
+      type: 'set-script-revision',
+      run: () => {
+        const withScript = apply(base(), { type: 'set-script', script: script() })
+        const withSnap = apply(withScript, {
+          type: 'add-snapshot',
+          snapshot: {
+            id: 'snap1',
+            fountain: script().fountain,
+            sceneIds: [],
+            label: 'White Draft',
+            revisionColor: 'white',
+            revisionDate: '2026-12-01',
+          },
+        })
+        expectCommand(
+          withSnap,
+          {
+            type: 'set-script-revision',
+            revisionColor: 'blue',
+            revisionDate: '2026-12-11',
+            revisionBaseSnapshotId: 'snap1',
+          },
+          (next) => {
+            expect(next.script?.revisionColor).toBe('blue')
+            expect(next.script?.revisionDate).toBe('2026-12-11')
+            expect(next.script?.revisionBaseSnapshotId).toBe('snap1')
+          },
+        )
+        const set = apply(withSnap, {
+          type: 'set-script-revision',
+          revisionColor: 'pink',
+          revisionDate: '2026-12-12',
+          revisionBaseSnapshotId: 'snap1',
+        })
+        expectCommand(
+          set,
+          { type: 'set-script-revision', revisionColor: null, revisionDate: null, revisionBaseSnapshotId: null },
+          (next) => {
+            expect(next.script?.revisionColor).toBeUndefined()
+            expect(next.script?.revisionDate).toBeUndefined()
+            expect(next.script?.revisionBaseSnapshotId).toBeUndefined()
+          },
+        )
+        const removed = apply(set, { type: 'remove-snapshot', snapshotId: 'snap1' })
+        expect(removed.script?.revisionBaseSnapshotId).toBeUndefined()
+        expect(() => apply(base(), { type: 'set-script-revision', revisionColor: 'blue' })).toThrow(ApplyError)
+        expect(() =>
+          apply(withScript, { type: 'set-script-revision', revisionBaseSnapshotId: 'missing' }),
+        ).toThrow(ApplyError)
+      },
+    },
+    {
       type: 'add-scene',
       run: () => {
         expectCommand(base(), { type: 'add-scene', scene: scene('s1') }, (next) => {
@@ -376,16 +428,48 @@ describe('commands', () => {
     {
       type: 'update-element',
       run: () => {
-        const added = apply(base(), { type: 'add-element', element: element('e1', { castId: 2, photo: 'hash' }) })
+        const added = apply(base(), {
+          type: 'add-element',
+          element: element('e1', {
+            castId: 2,
+            photo: 'hash',
+            prepStatus: 'sourced',
+            vendor: 'Acme Props',
+            vendorContactId: 'c1',
+          }),
+        })
         expectCommand(
           added,
-          { type: 'update-element', elementId: 'e1', patch: { name: 'Blue umbrella', castId: null, photo: null } },
+          {
+            type: 'update-element',
+            elementId: 'e1',
+            patch: {
+              name: 'Blue umbrella',
+              castId: null,
+              photo: null,
+              prepStatus: 'ready',
+              vendor: 'Prop House',
+              vendorContactId: null,
+              blackoutDates: ['2026-12-05', '2026-12-03'],
+            },
+          },
           (next) => {
             expect(next.elements[0]?.name).toBe('Blue umbrella')
             expect(next.elements[0]?.castId).toBeUndefined()
             expect(next.elements[0]?.photo).toBeUndefined()
+            expect(next.elements[0]?.prepStatus).toBe('ready')
+            expect(next.elements[0]?.vendor).toBe('Prop House')
+            expect(next.elements[0]?.vendorContactId).toBeUndefined()
+            expect(next.elements[0]?.blackoutDates).toEqual(['2026-12-03', '2026-12-05'])
           },
         )
+        const cleared = apply(added, {
+          type: 'update-element',
+          elementId: 'e1',
+          patch: { prepStatus: null, vendor: '   ' },
+        })
+        expect(cleared.elements[0]?.prepStatus).toBeUndefined()
+        expect(cleared.elements[0]?.vendor).toBeUndefined()
       },
     },
     {
@@ -408,11 +492,40 @@ describe('commands', () => {
           scheduleId: 'sch1',
           strips: [{ kind: 'manual', id: 'm1', title: 'Extra', eighths: 1, dayId: null, castIds: ['e1'] }],
         })
+        project = apply(project, {
+          type: 'add-continuity',
+          entry: {
+            id: 'cont1',
+            elementId: 'e1',
+            storyDay: 'Day 1',
+            lookLabel: 'Look 1',
+            wardrobe: 'Coat',
+            hairMakeup: 'Natural',
+            notes: '',
+            photos: [],
+          },
+        })
+        project = apply(project, {
+          type: 'add-budget-line',
+          line: {
+            id: 'bl1',
+            category: 'cast',
+            description: 'Lead hold days',
+            rate: 500,
+            quantity: 0,
+            unit: 'day',
+            linkedKind: 'cast-hold-days',
+            linkedId: 'e1',
+            notes: '',
+          },
+        })
         expectCommand(project, { type: 'remove-element', elementId: 'e1' }, (next) => {
           expect(next.elements).toEqual([])
           expect(next.scenes[0]?.elementIds).toEqual([])
           expect(next.scenes[0]?.highlights).toEqual([])
           expect(next.contacts[0]?.castElementId).toBeUndefined()
+          expect(next.continuity).toEqual([])
+          expect(next.budget?.[0]?.linkedId).toBeUndefined()
           const strip = next.schedules[0]?.strips[0]
           expect(strip?.kind).toBe('manual')
           if (strip?.kind === 'manual') expect(strip.castIds).toEqual([])
@@ -467,6 +580,32 @@ describe('commands', () => {
           scheduleId: 'sch1',
           strips: [{ kind: 'manual', id: 'm1', title: 'Extra', eighths: 1, dayId: null, castIds: ['e2', 'e1'] }],
         })
+        project = apply(project, {
+          type: 'add-continuity',
+          entry: {
+            id: 'cont-keep',
+            elementId: 'e1',
+            storyDay: 'Day 1',
+            lookLabel: 'Look 1',
+            wardrobe: 'Jacket',
+            hairMakeup: '',
+            notes: 'Clean',
+            photos: ['p1'],
+          },
+        })
+        project = apply(project, {
+          type: 'add-continuity',
+          entry: {
+            id: 'cont-drop',
+            elementId: 'e2',
+            storyDay: 'Day 1',
+            lookLabel: '',
+            wardrobe: '',
+            hairMakeup: 'Mud',
+            notes: 'Wet hem',
+            photos: ['p2'],
+          },
+        })
         expectCommand(project, { type: 'merge-elements', keepId: 'e1', dropIds: ['e2'] }, (next) => {
           expect(next.elements.map((item) => item.id)).toEqual(['e1'])
           expect(next.elements[0]?.categoryIds).toEqual(['cat-p', 'cat-w'])
@@ -474,6 +613,16 @@ describe('commands', () => {
           expect(next.scenes[0]?.elementIds).toEqual(['e1'])
           expect(next.scenes[0]?.highlights[0]?.elementId).toBe('e1')
           expect(next.contacts[0]?.castElementId).toBe('e1')
+          expect(next.continuity).toHaveLength(1)
+          expect(next.continuity?.[0]).toMatchObject({
+            elementId: 'e1',
+            storyDay: 'Day 1',
+            lookLabel: 'Look 1',
+            wardrobe: 'Jacket',
+            hairMakeup: 'Mud',
+            notes: 'Clean\nWet hem',
+            photos: ['p1', 'p2'],
+          })
           const strip = next.schedules[0]?.strips[0]
           if (strip?.kind === 'manual') expect(strip.castIds).toEqual(['e1'])
         })
@@ -556,19 +705,43 @@ describe('commands', () => {
       run: () => {
         expectCommand(
           base(),
-          { type: 'update-schedule', scheduleId: 'sch1', patch: { name: 'Main', startDate: '2026-12-03' } },
+          {
+            type: 'update-schedule',
+            scheduleId: 'sch1',
+            patch: {
+              name: 'Main',
+              startDate: '2026-12-03',
+              unit: 'Main Unit',
+              nonShootDays: [{ date: '2026-12-05', kind: 'off', label: 'Rest' }],
+            },
+          },
           (next) => {
-            expect(next.schedules[0]).toMatchObject({ name: 'Main', startDate: '2026-12-03' })
+            expect(next.schedules[0]).toMatchObject({
+              name: 'Main',
+              startDate: '2026-12-03',
+              unit: 'Main Unit',
+              nonShootDays: [{ date: '2026-12-05', kind: 'off', label: 'Rest' }],
+            })
           },
         )
         const dated = apply(base(), {
           type: 'update-schedule',
           scheduleId: 'sch1',
-          patch: { startDate: '2026-12-03' },
+          patch: {
+            startDate: '2026-12-03',
+            unit: '2nd Unit',
+            nonShootDays: [{ date: '2026-12-06', kind: 'travel' }],
+          },
         })
-        expectCommand(dated, { type: 'update-schedule', scheduleId: 'sch1', patch: { startDate: null } }, (next) => {
-          expect(next.schedules[0]?.startDate).toBeUndefined()
-        })
+        expectCommand(
+          dated,
+          { type: 'update-schedule', scheduleId: 'sch1', patch: { startDate: null, unit: null, nonShootDays: null } },
+          (next) => {
+            expect(next.schedules[0]?.startDate).toBeUndefined()
+            expect(next.schedules[0]?.unit).toBeUndefined()
+            expect(next.schedules[0]?.nonShootDays).toBeUndefined()
+          },
+        )
       },
     },
     {
@@ -775,11 +948,13 @@ describe('commands', () => {
               lat: 39.7,
               lon: -86.1,
               hospital: { name: 'General', address: '2 Lane', phone: '555', source: 'manual' },
+              blackoutDates: ['2026-12-10'],
             },
           },
           (next) => {
             expect(next.locations[0]?.lat).toBe(39.7)
             expect(next.locations[0]?.hospital?.name).toBe('General')
+            expect(next.locations[0]?.blackoutDates).toEqual(['2026-12-10'])
           },
         )
       },
@@ -791,10 +966,37 @@ describe('commands', () => {
         project = apply(project, { type: 'add-scene', scene: scene('s1') })
         project = apply(project, { type: 'update-scene', sceneId: 's1', patch: { locationId: 'loc1' } })
         project = apply(project, { type: 'add-call-sheet', callSheet: callSheet('cs1', { locationIds: ['loc1'] }) })
+        project = apply(project, {
+          type: 'add-calendar-event',
+          event: {
+            id: 'ce1',
+            date: '2026-12-01',
+            kind: 'scout',
+            title: 'Tech scout',
+            notes: '',
+            locationId: 'loc1',
+          },
+        })
+        project = apply(project, {
+          type: 'add-budget-line',
+          line: {
+            id: 'bl1',
+            category: 'locations',
+            description: 'Farmhouse fee',
+            rate: 1200,
+            quantity: 0,
+            unit: 'day',
+            linkedKind: 'location-days',
+            linkedId: 'loc1',
+            notes: '',
+          },
+        })
         expectCommand(project, { type: 'remove-location', locationId: 'loc1' }, (next) => {
           expect(next.locations).toEqual([])
           expect(next.scenes[0]?.locationId).toBeUndefined()
           expect(next.callSheets[0]?.locationIds).toEqual([])
+          expect(next.calendarEvents?.[0]?.locationId).toBeUndefined()
+          expect(next.budget?.[0]?.linkedId).toBeUndefined()
         })
       },
     },
@@ -840,6 +1042,1438 @@ describe('commands', () => {
         expectCommand(added, { type: 'remove-call-sheet', callSheetId: 'cs1' }, (next) => {
           expect(next.callSheets).toEqual([])
         })
+      },
+    },
+    {
+      type: 'add-snapshot',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-snapshot',
+            snapshot: {
+              id: 'snap1',
+              fountain: 'INT. BARN - DAY\n\nAction.\n',
+              sceneIds: ['s1'],
+              label: 'Draft 1',
+              createdAt: '2026-12-08T12:00:00Z',
+            },
+          },
+          (next) => {
+            expect(next.snapshots.map((item) => item.id)).toEqual(['snap1'])
+            expect(next.snapshots[0]?.label).toBe('Draft 1')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-snapshot',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-snapshot',
+          snapshot: { id: 'snap1', fountain: 'INT. BARN - DAY\n', sceneIds: [] },
+        })
+        expectCommand(added, { type: 'remove-snapshot', snapshotId: 'snap1' }, (next) => {
+          expect(next.snapshots).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-media',
+      run: () => {
+        expectCommand(
+          base(),
+          { type: 'add-media', hash: 'abc123', media: { mime: 'image/png', bytes: 42, name: 'frame.png' } },
+          (next) => {
+            expect(next.media.abc123?.name).toBe('frame.png')
+          },
+        )
+      },
+    },
+    {
+      type: 'add-shot-list',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-shot-list',
+            shotList: { id: 'sl1', name: 'Day 1 Shots', shots: [] },
+          },
+          (next) => {
+            expect(next.shotLists.map((item) => item.id)).toEqual(['sl1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-shot-list',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-shot-list',
+          shotList: { id: 'sl1', name: 'Day 1', shots: [] },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-shot-list',
+            shotListId: 'sl1',
+            patch: {
+              name: 'Main Unit',
+              group: 'Act 1',
+              shots: [
+                {
+                  id: 'sh1',
+                  number: '1A',
+                  description: 'Wide on barn',
+                  size: 'Wide',
+                  angle: 'Eye level',
+                  movement: 'Static',
+                  lens: '35mm',
+                  equipment: 'Tripod',
+                  notes: '',
+                },
+              ],
+            },
+          },
+          (next) => {
+            expect(next.shotLists[0]?.name).toBe('Main Unit')
+            expect(next.shotLists[0]?.shots).toHaveLength(1)
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-shot-list',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-shot-list',
+          shotList: { id: 'sl1', name: 'Day 1', shots: [] },
+        })
+        expectCommand(added, { type: 'remove-shot-list', shotListId: 'sl1' }, (next) => {
+          expect(next.shotLists).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-storyboard',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-storyboard',
+            storyboard: { id: 'sb1', name: 'Scene 1 Boards', frames: [] },
+          },
+          (next) => {
+            expect(next.storyboards.map((item) => item.id)).toEqual(['sb1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-storyboard',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-storyboard',
+          storyboard: { id: 'sb1', name: 'Scene 1', frames: [] },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-storyboard',
+            storyboardId: 'sb1',
+            patch: {
+              name: 'Barn Sequence',
+              aspectRatio: '2.39:1',
+              frames: [
+                {
+                  id: 'fr1',
+                  number: '1',
+                  title: 'Establishing',
+                  notes: 'Dawn fog',
+                  durationSec: 4.5,
+                },
+              ],
+              audioTracks: [
+                {
+                  id: 'aud1',
+                  name: 'Temp Score',
+                  kind: 'music',
+                  mediaHash: 'hash-audio-1',
+                  startSec: 0,
+                  volume: 0.8,
+                  muted: false,
+                },
+              ],
+            },
+          },
+          (next) => {
+            expect(next.storyboards[0]?.name).toBe('Barn Sequence')
+            expect(next.storyboards[0]?.aspectRatio).toBe('2.39:1')
+            expect(next.storyboards[0]?.frames).toHaveLength(1)
+            expect(next.storyboards[0]?.frames[0]?.durationSec).toBe(4.5)
+            expect(next.storyboards[0]?.audioTracks).toHaveLength(1)
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-storyboard',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-storyboard',
+          storyboard: { id: 'sb1', name: 'Scene 1', frames: [] },
+        })
+        expectCommand(added, { type: 'remove-storyboard', storyboardId: 'sb1' }, (next) => {
+          expect(next.storyboards).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-mood-board',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-mood-board',
+            moodBoard: {
+              id: 'mb1',
+              name: 'Act 1 Palette',
+              scope: 'overall',
+              notes: 'Warm twilight',
+              items: [],
+            },
+          },
+          (next) => {
+            expect(next.moodBoards?.map((item) => item.id)).toEqual(['mb1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-mood-board',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-mood-board',
+          moodBoard: {
+            id: 'mb1',
+            name: 'Lookbook',
+            scope: 'overall',
+            notes: '',
+            items: [],
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-mood-board',
+            moodBoardId: 'mb1',
+            patch: {
+              name: 'Barn Look',
+              scope: 'location',
+              targetId: 'loc1',
+              notes: 'Dusty sunbeams',
+              items: [
+                {
+                  id: 'mbi1',
+                  image: 'hash-img-1',
+                  caption: 'Golden hour',
+                  notes: 'Backlight',
+                  palette: [{ r: 210, g: 140, b: 60 }],
+                },
+              ],
+            },
+          },
+          (next) => {
+            expect(next.moodBoards?.[0]?.name).toBe('Barn Look')
+            expect(next.moodBoards?.[0]?.scope).toBe('location')
+            expect(next.moodBoards?.[0]?.targetId).toBe('loc1')
+            expect(next.moodBoards?.[0]?.items).toHaveLength(1)
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-mood-board',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-mood-board',
+          moodBoard: { id: 'mb1', name: 'Lookbook', scope: 'overall', notes: '', items: [] },
+        })
+        expectCommand(added, { type: 'remove-mood-board', moodBoardId: 'mb1' }, (next) => {
+          expect(next.moodBoards).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-floor-plan',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-floor-plan',
+            floorPlan: {
+              id: 'fp1',
+              name: 'Barn Blocking',
+              notes: '',
+              width: 800,
+              height: 500,
+              items: [],
+            },
+          },
+          (next) => {
+            expect(next.floorPlans?.map((item) => item.id)).toEqual(['fp1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-floor-plan',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-floor-plan',
+          floorPlan: {
+            id: 'fp1',
+            name: 'Barn Blocking',
+            notes: '',
+            width: 800,
+            height: 500,
+            items: [],
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-floor-plan',
+            floorPlanId: 'fp1',
+            patch: {
+              name: 'Barn Setup A',
+              sceneId: 's1',
+              notes: 'Wide master',
+              items: [
+                {
+                  id: 'fpi1',
+                  kind: 'camera',
+                  label: 'Cam A',
+                  x: 200,
+                  y: 250,
+                  rotation: 15,
+                  lens: '35mm',
+                  fovDeg: 54,
+                },
+              ],
+            },
+          },
+          (next) => {
+            expect(next.floorPlans?.[0]?.name).toBe('Barn Setup A')
+            expect(next.floorPlans?.[0]?.sceneId).toBe('s1')
+            expect(next.floorPlans?.[0]?.items).toHaveLength(1)
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-floor-plan',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-floor-plan',
+          floorPlan: { id: 'fp1', name: 'Barn', notes: '', width: 800, height: 500, items: [] },
+        })
+        expectCommand(added, { type: 'remove-floor-plan', floorPlanId: 'fp1' }, (next) => {
+          expect(next.floorPlans).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-continuity',
+      run: () => {
+        const ready = apply(base(), { type: 'add-element', element: element('e1', { name: 'MAYA', castId: 1 }) })
+        expectCommand(
+          ready,
+          {
+            type: 'add-continuity',
+            entry: {
+              id: 'cont1',
+              elementId: 'e1',
+              storyDay: 'Day 1',
+              lookLabel: 'Look 1 — Barn Coat',
+              wardrobe: 'Canvas jacket',
+              hairMakeup: 'Braided hair',
+              notes: 'Light dust on sleeves',
+              photos: ['hash-1'],
+            },
+          },
+          (next) => {
+            expect(next.continuity).toHaveLength(1)
+            expect(next.continuity?.[0]?.lookLabel).toBe('Look 1 — Barn Coat')
+          },
+        )
+        expect(() =>
+          apply(base(), {
+            type: 'add-continuity',
+            entry: {
+              id: 'cont1',
+              elementId: 'missing',
+              storyDay: 'Day 1',
+              lookLabel: '',
+              wardrobe: '',
+              hairMakeup: '',
+              notes: '',
+              photos: [],
+            },
+          }),
+        ).toThrow(ApplyError)
+      },
+    },
+    {
+      type: 'update-continuity',
+      run: () => {
+        let ready = apply(base(), { type: 'add-element', element: element('e1', { name: 'MAYA', castId: 1 }) })
+        ready = apply(ready, {
+          type: 'add-continuity',
+          entry: {
+            id: 'cont1',
+            elementId: 'e1',
+            storyDay: 'Day 1',
+            lookLabel: 'Look 1',
+            wardrobe: 'Coat',
+            hairMakeup: 'Clean',
+            notes: '',
+            photos: [],
+          },
+        })
+        expectCommand(
+          ready,
+          {
+            type: 'update-continuity',
+            entryId: 'cont1',
+            patch: {
+              storyDay: 'Day 2',
+              lookLabel: 'Look 2 — Rain',
+              wardrobe: 'Wet raincoat',
+              hairMakeup: 'Damp hair',
+              notes: 'Keep spray bottle handy',
+              photos: ['hash-2', 'hash-2'],
+            },
+          },
+          (next) => {
+            expect(next.continuity?.[0]).toMatchObject({
+              storyDay: 'Day 2',
+              lookLabel: 'Look 2 — Rain',
+              wardrobe: 'Wet raincoat',
+              hairMakeup: 'Damp hair',
+              notes: 'Keep spray bottle handy',
+              photos: ['hash-2'],
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-continuity',
+      run: () => {
+        let ready = apply(base(), { type: 'add-element', element: element('e1', { name: 'MAYA', castId: 1 }) })
+        ready = apply(ready, {
+          type: 'add-continuity',
+          entry: {
+            id: 'cont1',
+            elementId: 'e1',
+            storyDay: 'Day 1',
+            lookLabel: 'Look 1',
+            wardrobe: '',
+            hairMakeup: '',
+            notes: '',
+            photos: [],
+          },
+        })
+        expectCommand(ready, { type: 'remove-continuity', entryId: 'cont1' }, (next) => {
+          expect(next.continuity).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-calendar-event',
+      run: () => {
+        const ready = apply(base(), { type: 'add-location', location: location('loc1') })
+        expectCommand(
+          ready,
+          {
+            type: 'add-calendar-event',
+            event: {
+              id: 'ev1',
+              date: '2026-12-01',
+              endDate: '2026-12-02',
+              kind: 'scout',
+              title: 'Tech scout',
+              notes: 'Meet at 09:00',
+              locationId: 'loc1',
+            },
+          },
+          (next) => {
+            expect(next.calendarEvents).toHaveLength(1)
+            expect(next.calendarEvents?.[0]?.locationId).toBe('loc1')
+          },
+        )
+        expect(() =>
+          apply(base(), {
+            type: 'add-calendar-event',
+            event: {
+              id: 'ev2',
+              date: '2026-12-05',
+              kind: 'prep',
+              title: 'Bad loc',
+              notes: '',
+              locationId: 'missing',
+            },
+          }),
+        ).toThrow(ApplyError)
+      },
+    },
+    {
+      type: 'update-calendar-event',
+      run: () => {
+        let ready = apply(base(), { type: 'add-location', location: location('loc1') })
+        ready = apply(ready, {
+          type: 'add-calendar-event',
+          event: {
+            id: 'ev1',
+            date: '2026-12-01',
+            endDate: '2026-12-02',
+            kind: 'prep',
+            title: 'Prep meeting',
+            notes: '',
+            locationId: 'loc1',
+          },
+        })
+        expectCommand(
+          ready,
+          {
+            type: 'update-calendar-event',
+            eventId: 'ev1',
+            patch: {
+              title: 'Camera prep',
+              kind: 'gear',
+              date: '2026-12-03',
+              endDate: null,
+              locationId: null,
+              notes: 'Check lenses',
+            },
+          },
+          (next) => {
+            expect(next.calendarEvents?.[0]).toEqual({
+              id: 'ev1',
+              date: '2026-12-03',
+              kind: 'gear',
+              title: 'Camera prep',
+              notes: 'Check lenses',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-calendar-event',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-calendar-event',
+          event: { id: 'ev1', date: '2026-12-01', kind: 'wrap', title: 'Wrap party', notes: '' },
+        })
+        expectCommand(added, { type: 'remove-calendar-event', eventId: 'ev1' }, (next) => {
+          expect(next.calendarEvents).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-prep-task',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-prep-task',
+            task: {
+              id: 'task1',
+              title: 'Book camera package',
+              department: 'Camera',
+              dueDate: '2026-11-28',
+              done: false,
+              notes: 'Confirm matte box',
+            },
+          },
+          (next) => {
+            expect(next.prepTasks).toHaveLength(1)
+            expect(next.prepTasks?.[0]?.title).toBe('Book camera package')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-prep-task',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-prep-task',
+          task: {
+            id: 'task1',
+            title: 'Book camera package',
+            department: 'Camera',
+            dueDate: '2026-11-28',
+            done: false,
+            assigneeContactId: 'c1',
+            notes: '',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-prep-task',
+            taskId: 'task1',
+            patch: {
+              title: 'Confirm camera rental',
+              department: 'Production',
+              dueDate: null,
+              done: true,
+              assigneeContactId: null,
+              notes: 'Signed PO',
+            },
+          },
+          (next) => {
+            expect(next.prepTasks?.[0]).toEqual({
+              id: 'task1',
+              title: 'Confirm camera rental',
+              department: 'Production',
+              done: true,
+              notes: 'Signed PO',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-prep-task',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-prep-task',
+          task: { id: 'task1', title: 'Call sheets', department: 'Production', done: false, notes: '' },
+        })
+        expectCommand(added, { type: 'remove-prep-task', taskId: 'task1' }, (next) => {
+          expect(next.prepTasks).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-budget-line',
+      run: () => {
+        const ready = apply(base(), { type: 'add-element', element: element('e1', { name: 'MAYA', castId: 1 }) })
+        expectCommand(
+          ready,
+          {
+            type: 'add-budget-line',
+            line: {
+              id: 'bl1',
+              category: 'cast',
+              description: 'Maya hold rate',
+              rate: 400,
+              quantity: 0,
+              unit: 'day',
+              linkedKind: 'cast-hold-days',
+              linkedId: 'e1',
+              actual: 200,
+              notes: 'SAG scale',
+            },
+          },
+          (next) => {
+            expect(next.budget).toHaveLength(1)
+            expect(next.budget?.[0]?.linkedId).toBe('e1')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-budget-line',
+      run: () => {
+        let ready = apply(base(), { type: 'add-element', element: element('e1', { name: 'MAYA', castId: 1 }) })
+        ready = apply(ready, {
+          type: 'add-budget-line',
+          line: {
+            id: 'bl1',
+            category: 'cast',
+            description: 'Maya hold rate',
+            rate: 400,
+            quantity: 0,
+            unit: 'day',
+            linkedKind: 'cast-hold-days',
+            linkedId: 'e1',
+            actual: 200,
+            notes: '',
+          },
+        })
+        expectCommand(
+          ready,
+          {
+            type: 'update-budget-line',
+            lineId: 'bl1',
+            patch: {
+              category: 'crew',
+              description: 'Gaffer package',
+              rate: 750,
+              quantity: 3,
+              unit: 'flat',
+              linkedKind: 'manual',
+              actual: null,
+              notes: 'Includes van',
+            },
+          },
+          (next) => {
+            expect(next.budget?.[0]).toEqual({
+              id: 'bl1',
+              category: 'crew',
+              description: 'Gaffer package',
+              rate: 750,
+              quantity: 3,
+              unit: 'flat',
+              linkedKind: 'manual',
+              notes: 'Includes van',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-budget-line',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-budget-line',
+          line: {
+            id: 'bl1',
+            category: 'gear',
+            description: 'Camera rental',
+            rate: 1500,
+            quantity: 1,
+            unit: 'week',
+            notes: '',
+          },
+        })
+        expectCommand(added, { type: 'remove-budget-line', lineId: 'bl1' }, (next) => {
+          expect(next.budget).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'set-budget-currency',
+      run: () => {
+        expectCommand(base(), { type: 'set-budget-currency', currency: 'eur' }, (next) => {
+          expect(next.budgetCurrency).toBe('EUR')
+        })
+      },
+    },
+    {
+      type: 'add-dpr',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-dpr',
+            report: {
+              id: 'dpr1',
+              dayId: 'day1',
+              scheduleId: 'sch1',
+              date: '2026-12-01',
+              crewCall: '07:00',
+              firstShot: '07:45',
+              completedSceneIds: ['s1', 's1'],
+              completedShotIds: ['sh1'],
+              delays: 'Rain 15m',
+              notes: 'Smooth wrap',
+            },
+          },
+          (next) => {
+            expect(next.productionReports).toHaveLength(1)
+            expect(next.productionReports?.[0]?.completedSceneIds).toEqual(['s1'])
+            expect(next.productionReports?.[0]?.crewCall).toBe('07:00')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-dpr',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-dpr',
+          report: {
+            id: 'dpr1',
+            dayId: 'day1',
+            scheduleId: 'sch1',
+            date: '2026-12-01',
+            crewCall: '07:00',
+            firstShot: '07:45',
+            completedSceneIds: ['s1'],
+            completedShotIds: [],
+            delays: '',
+            notes: '',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-dpr',
+            reportId: 'dpr1',
+            patch: {
+              crewCall: '06:30',
+              firstShot: null,
+              mealIn: '13:00',
+              mealOut: '13:30',
+              secondMealIn: '19:00',
+              secondMealOut: '19:30',
+              cameraWrap: '20:15',
+              completedSceneIds: ['s1', 's2'],
+              completedShotIds: ['sh1', 'sh2'],
+              delays: 'Generator swap',
+              notes: 'All coverage complete',
+            },
+          },
+          (next) => {
+            expect(next.productionReports?.[0]).toEqual({
+              id: 'dpr1',
+              dayId: 'day1',
+              scheduleId: 'sch1',
+              date: '2026-12-01',
+              crewCall: '06:30',
+              mealIn: '13:00',
+              mealOut: '13:30',
+              secondMealIn: '19:00',
+              secondMealOut: '19:30',
+              cameraWrap: '20:15',
+              completedSceneIds: ['s1', 's2'],
+              completedShotIds: ['sh1', 'sh2'],
+              delays: 'Generator swap',
+              notes: 'All coverage complete',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-dpr',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-dpr',
+          report: {
+            id: 'dpr1',
+            dayId: 'day1',
+            scheduleId: 'sch1',
+            completedSceneIds: [],
+            completedShotIds: [],
+            delays: '',
+            notes: '',
+          },
+        })
+        expectCommand(added, { type: 'remove-dpr', reportId: 'dpr1' }, (next) => {
+          expect(next.productionReports).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-take-log',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-take-log',
+            take: {
+              id: 'tk1',
+              sceneId: 's1',
+              sceneNumber: '1',
+              shotNumber: '1A',
+              takeNumber: '1',
+              circled: true,
+              lens: '35mm',
+              cameraRoll: 'A001',
+              soundRoll: 'S001',
+              durationSec: 42,
+              continuityNotes: 'Cup in left hand',
+              photo: 'hash1',
+            },
+          },
+          (next) => {
+            expect(next.takeLogs).toHaveLength(1)
+            expect(next.takeLogs?.[0]?.circled).toBe(true)
+            expect(next.takeLogs?.[0]?.photo).toBe('hash1')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-take-log',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-take-log',
+          take: {
+            id: 'tk1',
+            sceneId: 's1',
+            sceneNumber: '1',
+            shotNumber: '1A',
+            takeNumber: '1',
+            circled: false,
+            lens: '35mm',
+            cameraRoll: 'A001',
+            soundRoll: 'S001',
+            durationSec: 30,
+            continuityNotes: '',
+            photo: 'hash1',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-take-log',
+            takeId: 'tk1',
+            patch: {
+              sceneId: null,
+              shotNumber: '1B',
+              takeNumber: '2',
+              circled: true,
+              lens: '50mm',
+              cameraRoll: 'A002',
+              soundRoll: 'S002',
+              durationSec: null,
+              continuityNotes: 'Print take',
+              photo: null,
+            },
+          },
+          (next) => {
+            expect(next.takeLogs?.[0]).toEqual({
+              id: 'tk1',
+              sceneNumber: '1',
+              shotNumber: '1B',
+              takeNumber: '2',
+              circled: true,
+              lens: '50mm',
+              cameraRoll: 'A002',
+              soundRoll: 'S002',
+              continuityNotes: 'Print take',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-take-log',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-take-log',
+          take: {
+            id: 'tk1',
+            sceneNumber: '1',
+            shotNumber: '1A',
+            takeNumber: '1',
+            circled: false,
+            lens: '',
+            cameraRoll: '',
+            soundRoll: '',
+            continuityNotes: '',
+          },
+        })
+        expectCommand(added, { type: 'remove-take-log', takeId: 'tk1' }, (next) => {
+          expect(next.takeLogs).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-gear-item',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-gear-item',
+            item: {
+              id: 'g1',
+              name: 'FX6 Camera Body',
+              department: 'Camera',
+              ownership: 'rented',
+              vendor: 'LensRentals',
+              quantity: 2,
+              dayIds: ['day1', 'day1'],
+              packed: true,
+              returned: false,
+              notes: 'Includes 2x V-mount batteries',
+            },
+          },
+          (next) => {
+            expect(next.gearItems).toHaveLength(1)
+            expect(next.gearItems?.[0]?.dayIds).toEqual(['day1'])
+            expect(next.gearItems?.[0]?.vendor).toBe('LensRentals')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-gear-item',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-gear-item',
+          item: {
+            id: 'g1',
+            name: 'FX6 Camera Body',
+            department: 'Camera',
+            ownership: 'rented',
+            vendor: 'LensRentals',
+            quantity: 1,
+            dayIds: ['day1'],
+            packed: false,
+            returned: false,
+            notes: '',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-gear-item',
+            itemId: 'g1',
+            patch: {
+              name: 'FX6 Kit',
+              department: 'G&E',
+              ownership: 'owned',
+              vendor: null,
+              quantity: 3,
+              dayIds: ['day1', 'day2'],
+              packed: true,
+              returned: true,
+              notes: 'Checked in clean',
+            },
+          },
+          (next) => {
+            expect(next.gearItems?.[0]).toEqual({
+              id: 'g1',
+              name: 'FX6 Kit',
+              department: 'G&E',
+              ownership: 'owned',
+              quantity: 3,
+              dayIds: ['day1', 'day2'],
+              packed: true,
+              returned: true,
+              notes: 'Checked in clean',
+            })
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-gear-item',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-gear-item',
+          item: {
+            id: 'g1',
+            name: 'C-Stand',
+            department: 'Grip & Electric',
+            ownership: 'owned',
+            quantity: 4,
+            dayIds: [],
+            packed: false,
+            returned: false,
+            notes: '',
+          },
+        })
+        expectCommand(added, { type: 'remove-gear-item', itemId: 'g1' }, (next) => {
+          expect(next.gearItems).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-idea',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-idea',
+            idea: {
+              id: 'idea1',
+              kind: 'note',
+              title: 'Barn rain beat',
+              text: 'Lantern flickers on entry.',
+              tags: ['lighting'],
+              createdAt: '2026-12-12T00:00:00.000Z',
+            },
+          },
+          (next) => {
+            expect(next.ideas?.map((item) => item.id)).toEqual(['idea1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-idea',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-idea',
+          idea: {
+            id: 'idea1',
+            kind: 'note',
+            title: 'Old title',
+            text: '',
+            tags: [],
+            createdAt: '2026-12-12T00:00:00.000Z',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-idea',
+            ideaId: 'idea1',
+            patch: { title: 'Updated beat', text: 'Refined note', tags: ['sound'] },
+          },
+          (next) => {
+            expect(next.ideas?.[0]?.title).toBe('Updated beat')
+            expect(next.ideas?.[0]?.tags).toEqual(['sound'])
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-idea',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-idea',
+          idea: {
+            id: 'idea1',
+            kind: 'note',
+            title: 'Temp',
+            text: '',
+            tags: [],
+            createdAt: '2026-12-12T00:00:00.000Z',
+          },
+        })
+        expectCommand(added, { type: 'remove-idea', ideaId: 'idea1' }, (next) => {
+          expect(next.ideas).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-previs-sequence',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-previs-sequence',
+            sequence: {
+              id: 'seq1',
+              name: 'Act 1 Pre-Vis',
+              fps: 24,
+              resolution: '1920x1080',
+              aspectRatio: '16:9',
+              startTimecodeSec: 3600,
+              tracks: [
+                { id: 'v1', name: 'V1', kind: 'video', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
+              ],
+              clips: [],
+              markers: [],
+            },
+          },
+          (next) => {
+            expect(next.previsSequences?.map((item) => item.id)).toEqual(['seq1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-previs-sequence',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-previs-sequence',
+          sequence: {
+            id: 'seq1',
+            name: 'Act 1',
+            fps: 24,
+            resolution: '1920x1080',
+            aspectRatio: '16:9',
+            startTimecodeSec: 3600,
+            tracks: [
+              { id: 'v1', name: 'V1', kind: 'video', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
+            ],
+            clips: [],
+            markers: [],
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-previs-sequence',
+            sequenceId: 'seq1',
+            patch: { name: 'Act 1 Locked', fps: 23.976, aspectRatio: '2.39:1' },
+          },
+          (next) => {
+            expect(next.previsSequences?.[0]?.name).toBe('Act 1 Locked')
+            expect(next.previsSequences?.[0]?.fps).toBe(23.976)
+            expect(next.previsSequences?.[0]?.aspectRatio).toBe('2.39:1')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-previs-sequence',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-previs-sequence',
+          sequence: {
+            id: 'seq1',
+            name: 'Temp',
+            fps: 24,
+            resolution: '1920x1080',
+            aspectRatio: '16:9',
+            startTimecodeSec: 3600,
+            tracks: [
+              { id: 'v1', name: 'V1', kind: 'video', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
+            ],
+            clips: [],
+            markers: [],
+          },
+        })
+        expectCommand(added, { type: 'remove-previs-sequence', sequenceId: 'seq1' }, (next) => {
+          expect(next.previsSequences).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'upsert-casting-role',
+      run: () => {
+        const withCast = apply(base(), { type: 'add-element', element: element('el-role', { name: 'MAYA' }) })
+        expectCommand(
+          withCast,
+          {
+            type: 'upsert-casting-role',
+            role: {
+              elementId: 'el-role',
+              roleType: 'lead',
+              ageRange: '28-35',
+              description: 'Lead detective.',
+              targetDayRate: 600,
+            },
+          },
+          (next) => {
+            expect(next.castingRoles?.[0]?.elementId).toBe('el-role')
+            expect(next.castingRoles?.[0]?.roleType).toBe('lead')
+          },
+        )
+      },
+    },
+    {
+      type: 'add-casting-candidate',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-casting-candidate',
+            candidate: {
+              id: 'cand1',
+              name: 'Elena Vance',
+              bio: 'Indie drama lead.',
+              directorNotes: '',
+              castingNotes: '',
+            },
+          },
+          (next) => {
+            expect(next.castingCandidates?.map((cand) => cand.id)).toEqual(['cand1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-casting-candidate',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-casting-candidate',
+          candidate: {
+            id: 'cand1',
+            name: 'Elena Vance',
+            bio: '',
+            directorNotes: '',
+            castingNotes: '',
+          },
+        })
+        expectCommand(
+          added,
+          {
+            type: 'update-casting-candidate',
+            candidateId: 'cand1',
+            patch: { bio: 'Updated bio', unionStatus: 'sag-aftra', dayRate: 700 },
+          },
+          (next) => {
+            expect(next.castingCandidates?.[0]?.bio).toBe('Updated bio')
+            expect(next.castingCandidates?.[0]?.unionStatus).toBe('sag-aftra')
+            expect(next.castingCandidates?.[0]?.dayRate).toBe(700)
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-casting-candidate',
+      run: () => {
+        const added = apply(base(), {
+          type: 'add-casting-candidate',
+          candidate: {
+            id: 'cand1',
+            name: 'Elena Vance',
+            bio: '',
+            directorNotes: '',
+            castingNotes: '',
+          },
+        })
+        expectCommand(added, { type: 'remove-casting-candidate', candidateId: 'cand1' }, (next) => {
+          expect(next.castingCandidates).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-casting-consideration',
+      run: () => {
+        const setup = apply(base(), {
+          type: 'batch',
+          commands: [
+            { type: 'add-element', element: element('el-role', { name: 'MAYA' }) },
+            {
+              type: 'add-casting-candidate',
+              candidate: { id: 'cand1', name: 'Elena Vance', bio: '', directorNotes: '', castingNotes: '' },
+            },
+          ],
+        })
+        expectCommand(
+          setup,
+          {
+            type: 'add-casting-consideration',
+            consideration: {
+              id: 'cons1',
+              elementId: 'el-role',
+              candidateId: 'cand1',
+              stage: 'self-tape',
+              auditionTapes: [],
+              directorNotes: '',
+              castingNotes: '',
+            },
+          },
+          (next) => {
+            expect(next.castingConsiderations?.map((item) => item.id)).toEqual(['cons1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-casting-consideration',
+      run: () => {
+        const setup = apply(base(), {
+          type: 'batch',
+          commands: [
+            { type: 'add-element', element: element('el-role', { name: 'MAYA' }) },
+            {
+              type: 'add-casting-candidate',
+              candidate: { id: 'cand1', name: 'Elena Vance', bio: '', directorNotes: '', castingNotes: '' },
+            },
+            {
+              type: 'add-casting-consideration',
+              consideration: {
+                id: 'cons1',
+                elementId: 'el-role',
+                candidateId: 'cand1',
+                stage: 'self-tape',
+                auditionTapes: [],
+                directorNotes: '',
+                castingNotes: '',
+              },
+            },
+          ],
+        })
+        expectCommand(
+          setup,
+          {
+            type: 'update-casting-consideration',
+            considerationId: 'cons1',
+            patch: { stage: 'callback', directorNotes: 'Strong read' },
+          },
+          (next) => {
+            expect(next.castingConsiderations?.[0]?.stage).toBe('callback')
+            expect(next.castingConsiderations?.[0]?.directorNotes).toBe('Strong read')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-casting-consideration',
+      run: () => {
+        const setup = apply(base(), {
+          type: 'batch',
+          commands: [
+            { type: 'add-element', element: element('el-role', { name: 'MAYA' }) },
+            {
+              type: 'add-casting-candidate',
+              candidate: { id: 'cand1', name: 'Elena Vance', bio: '', directorNotes: '', castingNotes: '' },
+            },
+            {
+              type: 'add-casting-consideration',
+              consideration: {
+                id: 'cons1',
+                elementId: 'el-role',
+                candidateId: 'cand1',
+                stage: 'self-tape',
+                auditionTapes: [],
+                directorNotes: '',
+                castingNotes: '',
+              },
+            },
+          ],
+        })
+        expectCommand(setup, { type: 'remove-casting-consideration', considerationId: 'cons1' }, (next) => {
+          expect(next.castingConsiderations).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'set-casting-rank',
+      run: () => {
+        const setup = apply(base(), {
+          type: 'batch',
+          commands: [
+            { type: 'add-element', element: element('el-role', { name: 'MAYA' }) },
+            {
+              type: 'add-casting-candidate',
+              candidate: { id: 'cand1', name: 'Elena Vance', bio: '', directorNotes: '', castingNotes: '' },
+            },
+            {
+              type: 'add-casting-consideration',
+              consideration: {
+                id: 'cons1',
+                elementId: 'el-role',
+                candidateId: 'cand1',
+                stage: 'callback',
+                auditionTapes: [],
+                directorNotes: '',
+                castingNotes: '',
+              },
+            },
+          ],
+        })
+        expectCommand(
+          setup,
+          { type: 'set-casting-rank', elementId: 'el-role', candidateId: 'cand1', rank: 1 },
+          (next) => {
+            expect(next.castingConsiderations?.[0]?.rank).toBe(1)
+          },
+        )
+      },
+    },
+    {
+      type: 'batch',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'batch',
+            commands: [
+              { type: 'rename-project', title: 'Night Shoot' },
+              { type: 'add-location', location: location('loc1') },
+            ],
+          },
+          (next) => {
+            expect(next.title).toBe('Night Shoot')
+            expect(next.locations.map((item) => item.id)).toEqual(['loc1'])
+          },
+        )
       },
     },
   ]

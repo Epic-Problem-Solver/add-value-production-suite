@@ -21,6 +21,7 @@ export function Home({
 }) {
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
   const [openName, setOpenName] = useState('')
   const openRef = useRef<HTMLInputElement>(null)
@@ -131,8 +132,16 @@ export function Home({
               key={row.project.id}
               row={row}
               renaming={renamingId === row.project.id}
+              menuOpen={openMenuId === row.project.id}
+              onToggleMenu={() =>
+                setOpenMenuId((current) => (current === row.project.id ? null : row.project.id))
+              }
+              onCloseMenu={() => setOpenMenuId((current) => (current === row.project.id ? null : current))}
               onOpen={() => onOpen(row.project.id)}
-              onRenameStart={() => setRenamingId(row.project.id)}
+              onRenameStart={() => {
+                setOpenMenuId(null)
+                setRenamingId(row.project.id)
+              }}
               onRename={(title) => {
                 setRenamingId(null)
                 void library.change(row.project.id, { type: 'rename-project', title })
@@ -145,12 +154,14 @@ export function Home({
                 })
               }}
               onArchive={(archivedNow) => {
+                setOpenMenuId(null)
                 void library.change(row.project.id, { type: 'set-archived', archived: archivedNow })
               }}
               onHidden={(hiddenModules) => {
                 void library.change(row.project.id, { type: 'set-hidden-modules', hiddenModules })
               }}
               onDelete={(button) => {
+                setOpenMenuId(null)
                 deleteTrigger.current = button
                 setPendingDelete(row)
               }}
@@ -187,6 +198,9 @@ export function Home({
 function ProjectRow({
   row,
   renaming,
+  menuOpen,
+  onToggleMenu,
+  onCloseMenu,
   onOpen,
   onRenameStart,
   onRename,
@@ -198,6 +212,9 @@ function ProjectRow({
 }: {
   row: StoredProject
   renaming: boolean
+  menuOpen: boolean
+  onToggleMenu: () => void
+  onCloseMenu: () => void
   onOpen: () => void
   onRenameStart: () => void
   onRename: (title: string) => void
@@ -208,69 +225,130 @@ function ProjectRow({
   onDelete: (button: HTMLButtonElement) => void
 }) {
   const project = row.project
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+        onCloseMenu()
+      }
+    }
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseMenu()
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [menuOpen, onCloseMenu])
+
   return (
     <li className="project-row">
-      {renaming ? (
-        <TitleField
-          id={`title-${project.id}`}
-          title={project.title}
-          onRename={onRename}
-          onCancel={onRenameCancel}
-        />
-      ) : (
-        <a
-          href="#/script"
-          onClick={(event) => {
-            event.preventDefault()
-            onOpen()
-          }}
+      <div className="project-row-main">
+        {renaming ? (
+          <TitleField
+            id={`title-${project.id}`}
+            title={project.title}
+            onRename={onRename}
+            onCancel={onRenameCancel}
+          />
+        ) : (
+          <a
+            className="project-open-btn"
+            href="#/script"
+            data-tip="Open this project to edit its script, breakdown, schedule, and call sheets."
+            onClick={(event) => {
+              event.preventDefault()
+              onOpen()
+            }}
+          >
+            {project.title}
+          </a>
+        )}
+        <time dateTime={row.savedAt}>{formatSavedAt(row.savedAt, project.settings.timeZone)}</time>
+        {project.group ? <span className="project-group-badge">{project.group}</span> : null}
+      </div>
+
+      <div className="project-menu" ref={menuRef}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="project-menu-trigger"
+          aria-label={fill(copy.projectActionsFor, { title: project.title })}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={onToggleMenu}
         >
-          {project.title}
-        </a>
-      )}
-      <time dateTime={row.savedAt}>{formatSavedAt(row.savedAt, project.settings.timeZone)}</time>
-      <label htmlFor={`group-${project.id}`}>
-        {copy.group}
-        <input
-          id={`group-${project.id}`}
-          type="text"
-          defaultValue={project.group ?? ''}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
-          }}
-          onBlur={(event) => {
-            const next = event.target.value
-            if (next !== (project.group ?? '')) onGroup(next)
-          }}
-        />
-      </label>
-      {renaming ? null : (
-        <button type="button" onClick={onRenameStart}>
-          {copy.renameProject}
+          <span aria-hidden="true">⋯</span>
         </button>
-      )}
-      <button type="button" onClick={() => onArchive(!project.archived)}>
-        {project.archived ? copy.restoreProject : copy.archiveProject}
-      </button>
-      <button type="button" onClick={(event) => onDelete(event.currentTarget)}>
-        {copy.deleteProject}
-      </button>
-      <details className="hide-modules">
-        <summary>{copy.hideUnused}</summary>
-        <fieldset>
-          <legend>{copy.hideUnused}</legend>
-          {moduleKeys.map((key) => (
-            <label key={key} className="check">
+
+        {menuOpen ? (
+          <div className="project-menu-popover" role="region" aria-label={fill(copy.projectActionsFor, { title: project.title })}>
+            <div className="project-menu-actions">
+              {renaming ? null : (
+                <button type="button" className="project-menu-item" onClick={onRenameStart}>
+                  {copy.renameProject}
+                </button>
+              )}
+              <button type="button" className="project-menu-item" onClick={() => onArchive(!project.archived)}>
+                {project.archived ? copy.restoreProject : copy.archiveProject}
+              </button>
+              <button
+                type="button"
+                className="project-menu-item"
+                onClick={() => {
+                  if (triggerRef.current) onDelete(triggerRef.current)
+                }}
+              >
+                {copy.deleteProject}
+              </button>
+            </div>
+
+            <hr className="project-menu-divider" />
+
+            <label className="project-menu-group" htmlFor={`group-${project.id}`}>
+              {copy.group}
               <input
-                type="checkbox"
-                checked={project.hiddenModules.includes(key)}
-                onChange={(event) => onHidden(toggleHidden(project, key, event.target.checked))}
+                id={`group-${project.id}`}
+                type="text"
+                defaultValue={project.group ?? ''}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur()
+                }}
+                onBlur={(event) => {
+                  const next = event.target.value
+                  if (next !== (project.group ?? '')) onGroup(next)
+                }}
               />
-              {moduleLabels[key]}
             </label>
-          ))}
-        </fieldset>
-      </details>
+
+            <details className="hide-modules">
+              <summary>{copy.hideUnused}</summary>
+              <fieldset>
+                <legend>{copy.hideUnused}</legend>
+                {moduleKeys.map((key) => (
+                  <label key={key} className="check">
+                    <input
+                      type="checkbox"
+                      checked={project.hiddenModules.includes(key)}
+                      onChange={(event) => onHidden(toggleHidden(project, key, event.target.checked))}
+                    />
+                    {moduleLabels[key]}
+                  </label>
+                ))}
+              </fieldset>
+            </details>
+          </div>
+        ) : null}
+      </div>
     </li>
   )
 }
@@ -286,17 +364,26 @@ function TitleField({
   onRename: (title: string) => void
   onCancel: () => void
 }) {
+  const inputRef = useRef<HTMLInputElement>(null)
   const done = useRef(false)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+
   function finish(value: string) {
     if (done.current) return
     done.current = true
     if (!value.trim() || value === title) onCancel()
     else onRename(value)
   }
+
   return (
     <label htmlFor={id}>
       {copy.projectTitle}
       <input
+        ref={inputRef}
         id={id}
         type="text"
         defaultValue={title}

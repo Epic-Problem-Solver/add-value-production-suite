@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -32,7 +33,7 @@ test('sides ask for a scene, then save a PDF', async ({ page }) => {
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Sides' }).click()
+  await openSection(page, 'Sides')
   const scene = page.getByRole('checkbox', { name: '1 INT. BARN - DAY' })
   await scene.check()
   const button = page.getByRole('button', { name: copy.exportSidesPdf })
@@ -52,6 +53,6 @@ test('sides ask for a scene, then save a PDF', async ({ page }) => {
     })
   }).toBe(true)
   await axe(page)
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.locator('[data-paper="int-day"]')).toContainText('INT. BARN - DAY')
 })

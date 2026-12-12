@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -15,7 +16,7 @@ test('an empty day shows zero and the board zooms', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await page.getByRole('button', { name: copy.addDayBreak }).click()
   const day = page.locator('li', { has: page.getByRole('button', { name: 'Move strip, Day 1', exact: true }) })
   await expect(day).toContainText(copy.noScenesDay)
@@ -41,7 +42,7 @@ test('a strip edits the scene, and selected strips share a location and cast', a
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await page.locator('[data-paper="int-day"]').getByRole('button', { name: copy.editStrip }).click()
   const set = page.getByRole('textbox', { name: copy.setName })
   await expect(set).toHaveValue('BARN')

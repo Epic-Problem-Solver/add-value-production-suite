@@ -2,17 +2,56 @@ import { moduleKeys, type ModuleKey } from '../model'
 
 export const moduleLabels: Record<ModuleKey, string> = {
   script: 'Script',
+  ideas: 'Ideas',
+  'mood-boards': 'Mood boards',
+  storyboards: 'Storyboards',
+  'shot-lists': 'Shot lists',
+  'floor-plans': 'Floor plans',
+  'location-scout': 'Location scout',
+  previs: 'Pre-vis',
   breakdown: 'Breakdown',
   elements: 'Elements',
+  casting: 'Casting',
   stripboard: 'Stripboard',
-  reports: 'Reports',
-  'call-sheets': 'Call sheets',
-  sides: 'Sides',
+  dood: 'Day Out of Days',
+  calendar: 'Calendar',
+  budget: 'Budget',
   contacts: 'Contacts',
   locations: 'Locations',
+  'call-sheets': 'Call sheets',
+  'set-log': 'Set log & DPR',
+  sides: 'Sides',
+  reports: 'Reports',
 }
 
-export const navItems = [
+export type NavItemId = ModuleKey | 'settings'
+
+export interface NavPhase {
+  id: 'write' | 'visualize' | 'breakdown' | 'plan' | 'shoot' | 'project'
+  label: string
+  shortLabel: string
+  items: readonly NavItemId[]
+}
+
+export const navPhases: readonly NavPhase[] = [
+  { id: 'write', label: 'Write', shortLabel: 'W', items: ['ideas', 'script'] },
+  {
+    id: 'visualize',
+    label: 'Visualize',
+    shortLabel: 'V',
+    items: ['mood-boards', 'storyboards', 'shot-lists', 'floor-plans', 'location-scout', 'previs'],
+  },
+  { id: 'breakdown', label: 'Breakdown', shortLabel: 'B', items: ['breakdown', 'elements'] },
+  { id: 'plan', label: 'Plan', shortLabel: 'P', items: ['casting', 'stripboard', 'dood', 'calendar', 'budget', 'contacts', 'locations'] },
+  { id: 'shoot', label: 'Shoot', shortLabel: 'S', items: ['call-sheets', 'set-log', 'sides', 'reports'] },
+  { id: 'project', label: 'Project', shortLabel: 'Pr', items: ['settings'] },
+]
+
+export const navItems: readonly (readonly [NavItemId, string])[] = [
   ...moduleKeys.map((id) => [id, moduleLabels[id]] as const),
   ['settings', 'Settings'] as const,
 ]
+
+export function navItemLabel(id: NavItemId): string {
+  return id === 'settings' ? 'Settings' : moduleLabels[id]
+}

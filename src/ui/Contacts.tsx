@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { emailProblem, phoneProblem } from '../contacts/check'
+import { parseContactsCsv, saveContactsCsv } from '../export/contacts-csv'
 import {
   contactSchema,
   newId,
   shareModes,
+  type AtomicCommand,
   type Command,
   type Contact,
   type Department,
   type Project,
   type ShareOnCallSheet,
 } from '../model'
+import { crewListPdf, saveCrewListPdf } from '../pdf/crew-list'
+import { loadScriptFont } from '../pdf/script'
 import {
   deleteCompanyDepartment,
   deleteContact,
@@ -20,7 +24,8 @@ import {
   saveContact,
   saveMedia,
 } from '../store/db'
-import { copy } from './copy'
+import { copy, fill } from './copy'
+import { setExporting as markExporting } from './update'
 
 const shareLabel: Record<ShareOnCallSheet, string> = {
   'name-role': copy.shareNameRole,
@@ -40,6 +45,11 @@ export function Contacts({
   const [contacts, setContacts] = useState<Contact[] | null>(null)
   const [company, setCompany] = useState<Department[] | null>(null)
   const [status, setStatus] = useState('')
+  const [toolsStatus, setToolsStatus] = useState('')
+  const [filterScope, setFilterScope] = useState<'all' | 'project'>('all')
+  const [watermark, setWatermark] = useState('')
+  const [exportingCrew, setExportingCrew] = useState(false)
+  const csvInputRef = useRef<HTMLInputElement>(null)
   const [projectDepartmentName, setProjectDepartmentName] = useState('')
   const [companyDepartmentName, setCompanyDepartmentName] = useState('')
   const [roleDraft, setRoleDraft] = useState<Record<string, string>>({})
@@ -135,15 +145,149 @@ export function Contacts({
     await onCommand(project.id, { type: 'add-department', department })
   }
 
+  async function onImportCsv(file: File | undefined) {
+    if (!file || !contacts) return
+    const text = await file.text()
+    const parsed = parseContactsCsv(text)
+    if (csvInputRef.current) csvInputRef.current.value = ''
+
+    const nextList = [...contacts]
+    let added = 0
+    let updated = 0
+    const projectCommands: AtomicCommand[] = []
+    const projectDepts = [...(project?.departments ?? [])]
+    const existingRefs = new Set(
+      (project?.contacts ?? []).map((ref) => `${ref.contactId}\0${ref.departmentId}\0${ref.role.toLowerCase()}`),
+    )
+
+    for (const row of parsed.rows) {
+      const match = findMatchingContact(nextList, row.contact)
+      let savedContact: Contact
+      if (match) {
+        savedContact = contactSchema.parse({
+          ...match,
+          name: row.contact.name,
+          phone: row.contact.phone ?? match.phone,
+          email: row.contact.email ?? match.email,
+          notes: row.contact.notes || match.notes,
+          shareOnCallSheet: row.contact.shareOnCallSheet,
+        })
+        await saveContact(savedContact)
+        const index = nextList.findIndex((item) => item.id === savedContact.id)
+        if (index >= 0) nextList[index] = savedContact
+        updated += 1
+      } else {
+        savedContact = row.contact
+        await saveContact(savedContact)
+        nextList.push(savedContact)
+        added += 1
+      }
+
+      if (project && row.department && row.role) {
+        const deptName = row.department.split(';')[0]?.trim() ?? ''
+        const roleName = row.role.split(';')[0]?.trim() ?? ''
+        if (deptName && roleName) {
+          let dept = projectDepts.find((item) => item.name.trim().toLowerCase() === deptName.toLowerCase())
+          if (!dept) {
+            dept = { id: newId(), name: deptName, roles: [roleName] }
+            projectDepts.push(dept)
+            projectCommands.push({ type: 'add-department', department: dept })
+          } else if (!dept.roles.some((item) => item.trim().toLowerCase() === roleName.toLowerCase())) {
+            dept = { ...dept, roles: [...dept.roles, roleName] }
+            const deptIndex = projectDepts.findIndex((item) => item.id === dept!.id)
+            if (deptIndex >= 0) projectDepts[deptIndex] = dept
+            projectCommands.push({
+              type: 'update-department',
+              departmentId: dept.id,
+              patch: { roles: dept.roles },
+            })
+          }
+          const refKey = `${savedContact.id}\0${dept.id}\0${roleName.toLowerCase()}`
+          if (!existingRefs.has(refKey)) {
+            existingRefs.add(refKey)
+            projectCommands.push({
+              type: 'add-contact-ref',
+              ref: { contactId: savedContact.id, departmentId: dept.id, role: roleName },
+            })
+          }
+        }
+      }
+    }
+
+    if (project && projectCommands.length > 0) {
+      await onCommand(
+        project.id,
+        projectCommands.length === 1 ? projectCommands[0]! : { type: 'batch', commands: projectCommands },
+      )
+    }
+
+    setContacts(sortByName(nextList))
+    setToolsStatus(
+      fill(copy.contactsCsvImported, {
+        added: String(added),
+        updated: String(updated),
+        skipped: String(parsed.skipped),
+      }),
+    )
+  }
+
+  async function onExportCsv() {
+    if (!contacts) return
+    const result = await saveContactsCsv(visibleContacts, project)
+    if (result === 'saved') setToolsStatus(copy.contactsCsvExported)
+  }
+
+  async function onExportCrewPdf() {
+    if (!contacts || exportingCrew) return
+    setExportingCrew(true)
+    markExporting(true)
+    try {
+      const fontBytes = await loadScriptFont()
+      const bytes = await crewListPdf(project, visibleContacts, fontBytes, { watermark })
+      const result = await saveCrewListPdf(bytes, project?.title)
+      if (result === 'saved') setToolsStatus(copy.crewListSaved)
+    } catch {
+      setToolsStatus(copy.pdfFailed)
+    } finally {
+      setExportingCrew(false)
+      markExporting(false)
+    }
+  }
+
+  const assignedSet = new Set((project?.contacts ?? []).map((ref) => ref.contactId))
+  const visibleContacts =
+    project && filterScope === 'project' ? contacts.filter((contact) => assignedSet.has(contact.id)) : contacts
+
   return (
     <section className="contacts-form">
+      <p className="help">{copy.deviceContactsNote}</p>
+      {project ? (
+        <div className="contact-filter" role="group" aria-label="Contacts filter">
+          <button
+            type="button"
+            className={filterScope === 'all' ? 'primary' : undefined}
+            aria-pressed={filterScope === 'all'}
+            onClick={() => setFilterScope('all')}
+          >
+            {copy.contactsFilterAll}
+          </button>
+          <button
+            type="button"
+            className={filterScope === 'project' ? 'primary' : undefined}
+            aria-pressed={filterScope === 'project'}
+            onClick={() => setFilterScope('project')}
+          >
+            {copy.contactsFilterProject}
+          </button>
+        </div>
+      ) : null}
       {contacts.length === 0 ? <p>{copy.contactsEmpty}</p> : null}
       <AddContactForm
         status={status}
         onStatus={setStatus}
         onAdded={(contact) => setContacts((rows) => sortByName([...(rows ?? []), contact]))}
       />
-      {contacts.map((contact) => (
+      {visibleContacts.map((contact) => (
         <ContactCard
           key={contact.id}
           contact={contact}
@@ -154,6 +298,43 @@ export function Contacts({
           onRemoved={(id) => setContacts((rows) => (rows ?? []).filter((row) => row.id !== id))}
         />
       ))}
+      <section className="contacts-tools" aria-label={copy.contactsTools}>
+        <label>
+          {copy.importContactsCsv}
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => {
+              void onImportCsv(event.target.files?.item(0) ?? undefined)
+            }}
+          />
+        </label>
+        <div className="contact-actions">
+          <button type="button" disabled={visibleContacts.length === 0} onClick={() => void onExportCsv()}>
+            {copy.exportContactsCsv}
+          </button>
+        </div>
+        <label>
+          {copy.crewListWatermark}
+          <input
+            type="text"
+            value={watermark}
+            onChange={(event) => setWatermark(event.target.value)}
+            placeholder="Confidential — Crew use only"
+          />
+        </label>
+        <div className="contact-actions">
+          <button
+            type="button"
+            disabled={visibleContacts.length === 0 || exportingCrew}
+            onClick={() => void onExportCrewPdf()}
+          >
+            {copy.exportCrewListPdf}
+          </button>
+        </div>
+        {toolsStatus ? <p role="status">{toolsStatus}</p> : null}
+      </section>
       {project ? (
         <section aria-label={copy.projectDepartments}>
           <label>
@@ -726,6 +907,16 @@ function roleTaken(roles: string[], role: string): boolean {
 
 function sortByName<T extends { name: string; id: string }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
+function findMatchingContact(existing: readonly Contact[], incoming: Contact): Contact | undefined {
+  const email = incoming.email?.trim().toLowerCase()
+  if (email) {
+    const byEmail = existing.find((item) => item.email?.trim().toLowerCase() === email)
+    if (byEmail) return byEmail
+  }
+  const name = incoming.name.trim().toLowerCase()
+  return existing.find((item) => item.name.trim().toLowerCase() === name)
 }
 
 async function storePhoto(file: File): Promise<string> {

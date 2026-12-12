@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import { expect, test } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
 
@@ -21,7 +22,8 @@ test('export script PDF writes a PDF and leaves the project in place', async ({ 
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Script' }).click()
+  await openSection(page, 'Script')
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
   const button = page.getByRole('button', { name: copy.exportScriptPdf })
   await expect(button).toBeEnabled()
   await button.click()
@@ -37,6 +39,6 @@ test('export script PDF writes a PDF and leaves the project in place', async ({ 
       }
     })
   }).toBe(true)
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.locator('[data-paper="int-day"]')).toContainText('INT. BARN - DAY')
 })

@@ -1,6 +1,7 @@
 import { copy } from './copy'
 
 export type DensityMode = 'roomy' | 'compact' | 'compact-touch'
+export type DevicePosture = 'phone' | 'tablet' | 'desktop'
 
 export function densitySentence(mode: DensityMode): string {
   if (mode === 'compact') return copy.densityCompact
@@ -24,6 +25,23 @@ export function readNavMode(): 'side' | 'bottom' {
   return window.matchMedia(query).matches ? 'bottom' : 'side'
 }
 
+export function desktopQuery(): string {
+  const token = getComputedStyle(document.documentElement).getPropertyValue('--desktop-min').trim()
+  const match = /^([\d.]+)([a-z%]+)$/i.exec(token)
+  if (!match) return '(min-width: 67.5em)'
+  const width = Number(match[1])
+  const unit = match[2] ?? ''
+  return `(min-width: ${width}${unit})`
+}
+
+export function readDevicePosture(): DevicePosture {
+  if (readNavMode() === 'bottom') return 'phone'
+  const isWideDesktop = window.matchMedia(desktopQuery()).matches
+  const isCoarsePrimary = window.matchMedia('(pointer: coarse)').matches
+  if (!isWideDesktop || isCoarsePrimary) return 'tablet'
+  return 'desktop'
+}
+
 export function navQuery(): string {
   const token = getComputedStyle(document.documentElement).getPropertyValue('--nav-collapse').trim()
   const match = /^([\d.]+)([a-z%]+)$/i.exec(token)
@@ -41,6 +59,7 @@ export function subscribeChrome(onChange: () => void): () => void {
     '(hover: none)',
     '(any-pointer: coarse)',
     '(any-pointer: fine)',
+    desktopQuery(),
     navQuery(),
   ]
   const media = queries.map((query) => window.matchMedia(query))

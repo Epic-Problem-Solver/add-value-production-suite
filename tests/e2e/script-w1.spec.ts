@@ -1,0 +1,237 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { copy } from '../../src/ui/copy'
+
+async function axe(page: Page, label: string) {
+  const results = await new AxeBuilder({ page }).analyze()
+  const bad = results.violations.filter((item) => item.impact === 'serious' || item.impact === 'critical')
+  expect(bad, label).toEqual([])
+}
+
+test('Stage W1: smart typing, autocomplete, Scene Navigator, Beat Cards, Inline notes, layout modes, and collapsed import', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+
+  // Before a script exists, the full import drop zone is visible.
+  await expect(page.getByTestId('drop-zone')).toBeVisible()
+
+  // Start writing -> drop zone collapses into a compact toggle button.
+  await page.getByRole('button', { name: copy.startWriting }).click()
+  await expect(page.getByTestId('drop-zone')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: copy.importReplaceScript })).toBeVisible()
+  await page.getByRole('button', { name: copy.importReplaceScript }).click()
+  await expect(page.getByTestId('drop-zone')).toBeVisible()
+  await page.getByRole('button', { name: copy.hideImportZone }).click()
+  await expect(page.getByTestId('drop-zone')).toHaveCount(0)
+
+  // Switch to Split + Scene list for Fountain/Split verification.
+  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
+  await page.getByRole('button', { name: copy.sceneNavigatorToggle, exact: true }).click()
+  const editor = page.getByRole('textbox', { name: copy.fountainScript })
+  await editor.fill(
+    [
+      'Title: Highway Song',
+      '',
+      'INT. DINER - NIGHT',
+      '',
+      'CLARA',
+      'Coffee, please. [[Check neon reflection]]',
+      '',
+      'EXT. HIGHWAY - DAWN',
+      '',
+      'Headlights cut through fog.',
+      '',
+    ].join('\n'),
+  )
+  await editor.blur()
+
+  // Live stats bar shows pages, estimated runtime, words, scenes, and characters.
+  await expect(page.locator('.editor-stats')).toContainText('2 scenes')
+  await expect(page.locator('.editor-stats')).toContainText('1 character')
+  await expect(page.locator('.editor-stats')).toContainText('min')
+
+  // Scene Navigator lists scenes and reorders them directly in the Fountain script.
+  const nav = page.getByRole('complementary', { name: copy.sceneNavigatorHeading })
+  await expect(nav).toContainText('INT. DINER - NIGHT')
+  await expect(nav).toContainText('EXT. HIGHWAY - DAWN')
+  await nav.getByRole('button', { name: `${copy.moveSceneEarlier}: EXT. HIGHWAY - DAWN` }).click()
+  await expect(page.locator('.screenplay-preview .sp-heading').first()).toContainText('EXT. HIGHWAY - DAWN')
+
+  // Inline [[notes]] panel lists existing notes and inserts a new note cleanly.
+  await page.getByRole('button', { name: /Notes \(1\)/ }).click()
+  const notesPanel = page.getByRole('complementary', { name: copy.inlineNotesHeading })
+  await expect(notesPanel).toContainText('Check neon reflection')
+  await notesPanel.getByRole('textbox', { name: copy.insertInlineNote }).fill('Verify rain sound')
+  await notesPanel.getByRole('button', { name: copy.insertInlineNote }).click()
+  await expect(notesPanel).toContainText('Verify rain sound')
+
+  // Autocomplete suggests known character names and completes on click.
+  await editor.focus()
+  const current = await editor.inputValue()
+  await editor.fill(`${current}\n\nCL`)
+  await editor.press('End')
+  const listbox = page.getByRole('listbox', { name: copy.autocompleteLabel })
+  await expect(listbox).toBeVisible()
+  await listbox.getByRole('option', { name: /CLARA/ }).dispatchEvent('mousedown')
+  await expect(editor).toHaveValue(/CLARA$/)
+
+  // Ctrl+F auto-expands Find & Replace and focuses the search input.
+  await page.keyboard.press('Control+f')
+  const findInput = page.getByRole('textbox', { name: copy.findInScript })
+  await expect(findInput).toBeVisible()
+  await expect(findInput).toBeFocused()
+  await findInput.fill('CLARA')
+  await expect(page.locator('.find-match-chip').first()).toBeVisible()
+
+  await axe(page, 'W1 write tab with panels open')
+
+  // Layout switcher: Fountain, Preview, Focus (and Escape / Exit focus) inside the Format inspector tab.
+  await page.getByRole('tab', { name: copy.inspectorTabFormat, exact: true }).click()
+  await page.getByRole('button', { name: copy.layoutFountain, exact: true }).first().click()
+  await expect(page.locator('.editor-preview-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: copy.layoutPreview, exact: true }).click()
+  await expect(page.locator('.editor-preview-panel')).toBeVisible()
+  await page.getByRole('button', { name: copy.layoutFocus, exact: true }).first().click()
+  await expect(page.getByRole('button', { name: copy.exitFocus })).toBeVisible()
+  await page.getByRole('button', { name: copy.exitFocus }).click()
+  await expect(page.getByRole('button', { name: copy.exitFocus })).toHaveCount(0)
+  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).first().click()
+
+  // Beat Cards tab: edit synopsis, sync to Fountain, reorder, and jump back to Write.
+  await page.getByRole('tab', { name: copy.beatCardsTab }).click()
+  const firstCard = page.locator('.beat-card').first()
+  await expect(firstCard).toContainText('EXT. HIGHWAY - DAWN')
+  const synopsisBox = firstCard.getByRole('textbox', { name: copy.beatSynopsisLabel })
+  await synopsisBox.fill('Clara leaves town before sunrise.')
+  await synopsisBox.blur()
+  await axe(page, 'W1 beat cards tab')
+
+  await firstCard.getByRole('button', { name: copy.openSceneInEditor }).click()
+  await expect(editor).toBeVisible()
+  await expect(editor).toHaveValue(/= Clara leaves town before sunrise\./)
+
+  // Multi-page script displays visible Page 2 divider in the preview.
+  const multiPage = Array.from(
+    { length: 28 },
+    (_, idx) => `INT. ROOM ${idx + 1} - DAY\n\nClara checks the ledger on the desk.\n`,
+  ).join('\n')
+  await editor.fill(multiPage)
+  await editor.blur()
+  await expect(page.locator('.sp-page-marker', { hasText: 'Page 2' })).toBeVisible()
+})
+
+test('switching Action to Character keeps editor focused, undoes cleanly with Ctrl+Z, and restores casing on Action', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await page.getByRole('button', { name: copy.startWriting }).click()
+  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
+  await page.getByRole('button', { name: copy.detailsDrawerToggle, exact: true }).click()
+
+  const editor = page.getByRole('textbox', { name: copy.fountainScript })
+  const original = 'INT. HALLWAY - NIGHT\n\nMae runs down the hall. She grabs the keys.'
+  await editor.fill(original)
+  await editor.focus()
+  await editor.press('End')
+
+  // Click Character toolbar button: converts line to ALL CAPS AND keeps editor focused!
+  await page.getByRole('button', { name: copy.elementCharacter, exact: true }).click()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('INT. HALLWAY - NIGHT\n\nMAE RUNS DOWN THE HALL. SHE GRABS THE KEYS.')
+
+  // Ctrl+Z inside the focused editor immediately undoes the accidental conversion with original casing!
+  await page.keyboard.press('Control+z')
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue(original)
+
+  // Redo with Ctrl+Y re-applies it, then clicking Action restores the exact original mixed casing!
+  await page.keyboard.press('Control+y')
+  await expect(editor).toHaveValue('INT. HALLWAY - NIGHT\n\nMAE RUNS DOWN THE HALL. SHE GRABS THE KEYS.')
+  await page.getByRole('button', { name: copy.elementAction, exact: true }).click()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue(original)
+})
+
+test('central formatted editor default, centered character/dialogue, inline Title Page + Notes, Script Settings submenu, and 13-color infinite revisions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await page.getByRole('button', { name: copy.startWriting }).click()
+
+  // 1. Central formatted editor is the default — no crowded sidebars open by default!
+  const sheet = page.locator('.formatted-page-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(page.locator('.scene-navigator')).toHaveCount(0)
+  await expect(page.locator('.editor-inspector')).toHaveCount(0)
+
+  // Type a Character cue and Dialogue right inside the formatted central page -> properly centered!
+  const firstInput = sheet.locator('textarea.fe-input').last()
+  await firstInput.click()
+  await firstInput.fill('CLARA')
+  await firstInput.press('Enter')
+  const dialogueRow = sheet.locator('.fe-row[data-kind="dialogue"] textarea.fe-input').first()
+  await expect(dialogueRow).toBeFocused()
+  await dialogueRow.fill('We leave before sunrise.')
+
+  const charAlign = await sheet
+    .locator('.fe-row[data-kind="character"] textarea.fe-input')
+    .evaluate((el) => getComputedStyle(el).textAlign)
+  expect(charAlign).toBe('center')
+  const [sheetBox, dialogueBox] = await Promise.all([
+    sheet.boundingBox(),
+    dialogueRow.boundingBox(),
+  ])
+  expect(sheetBox && dialogueBox).toBeTruthy()
+  if (sheetBox && dialogueBox) {
+    const sheetCenter = sheetBox.x + sheetBox.width / 2
+    const dialogueCenter = dialogueBox.x + dialogueBox.width / 2
+    expect(Math.abs(sheetCenter - dialogueCenter)).toBeLessThan(24)
+  }
+  await axe(page, 'central formatted editor default')
+
+  // 2. Script Settings buttons are tucked cleanly inside a submenu until clicked.
+  await expect(page.getByRole('button', { name: copy.lockScript })).toHaveCount(0)
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
+  await expect(page.getByRole('button', { name: copy.lockScript })).toBeVisible()
+  await expect(page.getByRole('button', { name: copy.exportScriptPdf })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: copy.lockScript })).toHaveCount(0)
+
+  // 3. Title page puts fields directly on the preview sheet with Notes as a right-side option.
+  await page.getByRole('tab', { name: copy.titlePageTab }).click()
+  await expect(page.locator('.title-page-notes-panel')).toHaveCount(0)
+  const titleOnSheet = page.locator('.title-page-sheet').getByRole('textbox', { name: copy.titlePageTitle })
+  await titleOnSheet.fill('MIDNIGHT EXPRESS')
+  await titleOnSheet.blur()
+  await page.getByRole('button', { name: copy.titlePageNotesToggle }).click()
+  const notesBox = page.locator('.title-page-notes-panel').getByRole('textbox', { name: copy.titlePageNotes })
+  await expect(notesBox).toBeVisible()
+  await notesBox.fill('WGA Registered 2026')
+  await notesBox.blur()
+  await axe(page, 'inline title page with right-side notes')
+
+  // 4. Revisions cycle through all 13 colors and increment the numeric cycle seamlessly.
+  await page.getByRole('tab', { name: /Revisions/ }).click()
+  const colorSelect = page.getByRole('combobox', { name: copy.revisionColorLabel, exact: true })
+  const options = await colorSelect.locator('option').allTextContents()
+  expect(options).toHaveLength(14) // None + 13 colors
+  expect(options).toContain('Lavender')
+  await colorSelect.selectOption('lavender')
+  await page.getByRole('button', { name: copy.nextRevisionAction }).click()
+  await expect(colorSelect).toHaveValue('white')
+  await expect(page.getByLabel(copy.revisionRoundLabel, { exact: true })).toHaveValue('2')
+  await expect(page.getByTestId('editor-revision-pill')).toContainText('White 2 Revision')
+  await axe(page, '13-color infinite cycle revisions')
+})

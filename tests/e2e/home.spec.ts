@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, deleteProjectConfirm, fill } from '../../src/ui/copy'
+import { openSection, selectPhase } from './helpers/nav'
 
 const themes = [
   { width: 1280, scheme: 'dark' as const },
@@ -25,6 +26,10 @@ async function shoot(page: Page, name: string) {
     fullPage: true,
     mask: [page.locator('time')],
   })
+}
+
+async function openMenu(page: Page, title: string) {
+  await page.getByRole('button', { name: fill(copy.projectActionsFor, { title }) }).click()
 }
 
 test('empty home is the landing screen', async ({ page }) => {
@@ -67,6 +72,7 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await expect(page.getByRole('status')).toHaveText(copy.saved)
   await expect(page.locator('time')).not.toHaveText('')
 
+  await openMenu(page, copy.newProject)
   await page.getByRole('button', { name: copy.renameProject }).click()
   const titleField = page.getByLabel(copy.projectTitle)
   await titleField.fill('Harvest Road')
@@ -74,6 +80,7 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('link', { name: copy.newProject })).toBeVisible()
+  await openMenu(page, copy.newProject)
   await page.getByRole('button', { name: copy.renameProject }).click()
   const again = page.getByLabel(copy.projectTitle)
   await again.fill('Harvest Road')
@@ -84,6 +91,7 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await page.keyboard.press('Control+y')
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
 
+  await openMenu(page, 'Harvest Road')
   await page.getByLabel(copy.group).fill('Features')
   await page.getByLabel(copy.group).press('Tab')
   await expect(page.getByRole('status')).toHaveText(copy.saved)
@@ -93,12 +101,15 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
 
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.archiveProject }).click()
   await page.getByRole('button', { name: fill(copy.showArchived, { n: '1' }) }).click()
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.restoreProject }).click()
   await expect(page.getByRole('button', { name: fill(copy.showArchived, { n: '1' }) })).toHaveCount(0)
 
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.deleteProject }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -108,10 +119,12 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await page.keyboard.press('Escape')
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
 
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.deleteProject }).click()
   await page.getByRole('dialog').getByRole('button', { name: copy.keep }).click()
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
 
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.deleteProject }).click()
   await page.getByRole('dialog').getByRole('button', { name: copy.deleteProject }).click()
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toHaveCount(0)
@@ -119,6 +132,8 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
+  await expect(page.locator('.project-group-badge')).toHaveText('Features')
+  await openMenu(page, 'Harvest Road')
   await expect(page.getByLabel(copy.group)).toHaveValue('Features')
   expect(await fits(page)).toBe(true)
 })
@@ -126,12 +141,15 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
 test('a saved list and an archived row can be shot in both themes', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
+  await openMenu(page, copy.newProject)
   await page.getByRole('button', { name: copy.renameProject }).click()
   const titleField = page.getByLabel(copy.projectTitle)
   await titleField.fill('Harvest Road')
   await titleField.press('Enter')
+  await openMenu(page, 'Harvest Road')
   await page.getByLabel(copy.group).fill('Features')
   await page.getByLabel(copy.group).press('Tab')
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('status')).toHaveText(copy.saved)
   await axe(page, 'project list')
   for (const item of themes) {
@@ -141,6 +159,7 @@ test('a saved list and an archived row can be shot in both themes', async ({ pag
     expect(await fits(page)).toBe(true)
     await shoot(page, `home-list-${item.scheme}-${item.width}`)
   }
+  await openMenu(page, 'Harvest Road')
   await page.getByRole('button', { name: copy.archiveProject }).click()
   await page.getByRole('button', { name: fill(copy.showArchived, { n: '1' }) }).click()
   await expect(page.getByRole('link', { name: 'Harvest Road' })).toBeVisible()
@@ -160,6 +179,7 @@ test('the sample project opens the script and does not duplicate', async ({ page
   await page.getByRole('link', { name: copy.appName }).click()
   await expect(page.getByRole('heading', { name: copy.homeHeading })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Harvest Moon' })).toHaveCount(1)
+  await openMenu(page, 'Harvest Moon')
   await page.getByRole('button', { name: copy.archiveProject }).click()
   await expect(page.getByRole('link', { name: 'Harvest Moon' })).toHaveCount(0)
   await page.getByRole('button', { name: copy.openSample }).click()
@@ -172,12 +192,16 @@ test('the sample project opens the script and does not duplicate', async ({ page
 test('hiding Reports removes it from the nav and keeps Settings', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
+  await openMenu(page, copy.newProject)
   await page.locator('summary', { hasText: copy.hideUnused }).click()
   await page.getByRole('checkbox', { name: 'Reports' }).check()
   await expect(page.getByRole('checkbox', { name: 'Reports' })).toBeChecked()
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: copy.newProject }).click()
   await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await selectPhase(page, 'Reports')
   await expect(page.getByRole('link', { name: 'Reports' })).toHaveCount(0)
+  await selectPhase(page, 'Settings')
   await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 800 })
   expect(await fits(page)).toBe(true)
@@ -187,6 +211,8 @@ test('six saves keep only five backups', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   for (let index = 1; index <= 6; index += 1) {
+    const currentTitle = index === 1 ? copy.newProject : `Cut ${index - 1}`
+    await openMenu(page, currentTitle)
     await page.getByRole('button', { name: copy.renameProject }).click()
     const field = page.getByLabel(copy.projectTitle)
     await field.fill(`Cut ${index}`)
@@ -246,7 +272,7 @@ test('a denied storage persist warns on Settings', async ({ page }) => {
   await page.getByRole('button', { name: copy.newProject }).click()
   await expect(page.getByRole('status')).toHaveText(copy.saved)
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await openSection(page, 'Settings')
   await expect(page.getByText(copy.storageMayClear)).toBeVisible()
   for (const item of themes) {
     await page.setViewportSize({ width: item.width, height: 800 })
@@ -254,4 +280,49 @@ test('a denied storage persist warns on Settings', async ({ page }) => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', item.scheme)
     await shoot(page, `home-storage-${item.scheme}-${item.width}`)
   }
+})
+
+test('project titles look like buttons, 3-dot menu works, and help tooltips toggle on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+
+  const titleBtn = page.getByRole('link', { name: copy.newProject })
+  await expect(titleBtn).toHaveClass(/project-open-btn/)
+  const decoration = await titleBtn.evaluate((el) => getComputedStyle(el).textDecorationLine)
+  expect(decoration).toBe('none')
+
+  // Help tips default on: hovering shows explanatory tooltip, Escape dismisses
+  const helpToggle = page.getByRole('button', { name: copy.helpTipsLabel })
+  await expect(helpToggle).toHaveAttribute('aria-pressed', 'true')
+  await titleBtn.hover()
+  await expect(page.getByRole('tooltip')).toContainText('Open this project')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+  // 3-dot menu opens, passes axe, and closes on Escape
+  await openMenu(page, copy.newProject)
+  await expect(page.getByRole('button', { name: copy.renameProject })).toBeVisible()
+  await expect(page.getByRole('button', { name: copy.deleteProject })).toBeVisible()
+  await axe(page, 'project 3-dot menu open')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: copy.renameProject })).toHaveCount(0)
+
+  // Toggle help tips off and verify hover no longer shows tooltips (persists on reload)
+  await helpToggle.click()
+  await expect(helpToggle).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: copy.importScript }).hover()
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: copy.helpTipsLabel })).toHaveAttribute('aria-pressed', 'false')
+
+  // Turn back on from Settings and verify nav hover tooltips work
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await openSection(page, 'Settings')
+  const settingBox = page.getByRole('checkbox', { name: copy.helpTipsSetting })
+  await expect(settingBox).not.toBeChecked()
+  await settingBox.check()
+  await selectPhase(page, 'Stripboard')
+  await page.getByRole('link', { name: 'Stripboard' }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('shoot days')
 })

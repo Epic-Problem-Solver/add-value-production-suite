@@ -1,0 +1,725 @@
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import {
+  floorPlanItemKinds,
+  newId,
+  shotLenses,
+  type Command,
+  type FloorPlan,
+  type FloorPlanItem,
+  type FloorPlanItemKind,
+  type Project,
+} from '../model'
+import { floorPlanPdf } from '../pdf/floorplan'
+import { loadScriptFont } from '../pdf/script'
+import { saveVisualPdf } from '../pdf/visual'
+import {
+  cameraWedgePoints,
+  clampToPlan,
+  createFloorPlanItem,
+  DEFAULT_FLOOR_PLAN_HEIGHT,
+  DEFAULT_FLOOR_PLAN_WIDTH,
+  floorPlanToSvg,
+  lensToFovDeg,
+  normalizeAngle,
+  saveFloorPlanSvg,
+  segmentEndpoints,
+} from '../visual/floorplan'
+import { copy } from './copy'
+import { setExporting as markExporting } from './update'
+
+function kindLabel(kind: FloorPlanItemKind): string {
+  switch (kind) {
+    case 'wall':
+      return copy.floorPlanKindWall
+    case 'door':
+      return copy.floorPlanKindDoor
+    case 'actor':
+      return copy.floorPlanKindActor
+    case 'camera':
+      return copy.floorPlanKindCamera
+    case 'light':
+      return copy.floorPlanKindLight
+    case 'prop':
+      return copy.floorPlanKindProp
+    case 'arrow':
+      return copy.floorPlanKindArrow
+  }
+}
+
+export function FloorPlans({
+  project,
+  onCommand,
+}: {
+  project: Project | undefined
+  onCommand: (command: Command) => void
+}) {
+  const [planName, setPlanName] = useState('')
+  const [planSceneId, setPlanSceneId] = useState('')
+  const [activeId, setActiveId] = useState('')
+  const [tool, setTool] = useState<FloorPlanItemKind>('camera')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dragState, setDragState] = useState<{ itemId: string; x: number; y: number } | null>(null)
+  const [status, setStatus] = useState('')
+  const [holding, setHolding] = useState(false)
+  const busy = useRef(false)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const dragOriginRef = useRef<{ itemId: string; offsetX: number; offsetY: number; moved: boolean } | null>(null)
+
+  const plans = useMemo(() => project?.floorPlans ?? [], [project?.floorPlans])
+  const active: FloorPlan | undefined = plans.find((plan) => plan.id === activeId) ?? plans[0]
+  const scenes = useMemo(() => (project?.scenes ?? []).filter((scene) => !scene.omitted), [project?.scenes])
+
+  const selectedItem = useMemo(
+    () => active?.items.find((item) => item.id === selectedId) ?? null,
+    [active, selectedId],
+  )
+
+  if (!project) {
+    return (
+      <section className="visual-screen">
+        <p>{copy.floorPlansEmpty}</p>
+      </section>
+    )
+  }
+
+  function createPlan() {
+    const trimmed = planName.trim()
+    if (!trimmed) return
+    const id = newId()
+    const floorPlan: FloorPlan = {
+      id,
+      name: trimmed,
+      notes: '',
+      width: DEFAULT_FLOOR_PLAN_WIDTH,
+      height: DEFAULT_FLOOR_PLAN_HEIGHT,
+      items: [],
+    }
+    if (planSceneId) floorPlan.sceneId = planSceneId
+    onCommand({ type: 'add-floor-plan', floorPlan })
+    setActiveId(id)
+    setSelectedId(null)
+    setPlanName('')
+    setPlanSceneId('')
+  }
+
+  function updateItems(nextItems: FloorPlanItem[]) {
+    if (!active) return
+    onCommand({ type: 'update-floor-plan', floorPlanId: active.id, patch: { items: nextItems } })
+  }
+
+  function patchItem(itemId: string, updater: (item: FloorPlanItem) => FloorPlanItem) {
+    if (!active) return
+    updateItems(active.items.map((item) => (item.id === itemId ? updater(item) : item)))
+  }
+
+  function addItemAt(kind: FloorPlanItemKind, rawX: number, rawY: number) {
+    if (!active) return
+    const pos = clampToPlan(rawX, rawY, active.width, active.height)
+    const countOfKind = active.items.filter((item) => item.kind === kind).length
+    const created = createFloorPlanItem(kind, countOfKind, pos.x, pos.y, newId())
+    updateItems([...active.items, created])
+    setSelectedId(created.id)
+  }
+
+  function addItemCenter() {
+    if (!active) return
+    const offset = (active.items.length % 5) * 28 - 56
+    addItemAt(tool, active.width / 2 + offset, active.height / 2 + offset / 2)
+  }
+
+  function clientToPlan(clientX: number, clientY: number): { x: number; y: number } {
+    const svg = svgRef.current
+    if (!svg || !active) return { x: 0, y: 0 }
+    const rect = svg.getBoundingClientRect()
+    const scaleX = rect.width > 0 ? active.width / rect.width : 1
+    const scaleY = rect.height > 0 ? active.height / rect.height : 1
+    return clampToPlan((clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY, active.width, active.height)
+  }
+
+  function onCanvasClick(event: ReactMouseEvent<SVGSVGElement>) {
+    if (event.target !== event.currentTarget && !(event.target instanceof SVGRectElement && event.target.dataset.canvasBg === 'true')) {
+      return
+    }
+    const pos = clientToPlan(event.clientX, event.clientY)
+    addItemAt(tool, pos.x, pos.y)
+  }
+
+  function onItemPointerDown(item: FloorPlanItem, event: ReactPointerEvent<SVGGElement>) {
+    event.stopPropagation()
+    setSelectedId(item.id)
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const pt = clientToPlan(event.clientX, event.clientY)
+    dragOriginRef.current = {
+      itemId: item.id,
+      offsetX: pt.x - item.x,
+      offsetY: pt.y - item.y,
+      moved: false,
+    }
+    setDragState({ itemId: item.id, x: item.x, y: item.y })
+  }
+
+  function onItemPointerMove(event: ReactPointerEvent<SVGGElement>) {
+    const origin = dragOriginRef.current
+    if (!origin || !active) return
+    const pt = clientToPlan(event.clientX, event.clientY)
+    const clamped = clampToPlan(pt.x - origin.offsetX, pt.y - origin.offsetY, active.width, active.height)
+    origin.moved = true
+    setDragState({ itemId: origin.itemId, x: clamped.x, y: clamped.y })
+  }
+
+  function onItemPointerUp() {
+    const origin = dragOriginRef.current
+    const currentDrag = dragState
+    dragOriginRef.current = null
+    setDragState(null)
+    if (!origin || !origin.moved || !currentDrag) return
+    patchItem(origin.itemId, (item) => ({ ...item, x: currentDrag.x, y: currentDrag.y }))
+  }
+
+  function onItemKeyDown(item: FloorPlanItem, event: ReactKeyboardEvent<SVGGElement>) {
+    if (!active) return
+    const step = event.shiftKey ? 25 : 10
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      const pos = clampToPlan(item.x - step, item.y, active.width, active.height)
+      patchItem(item.id, (cur) => ({ ...cur, x: pos.x, y: pos.y }))
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      const pos = clampToPlan(item.x + step, item.y, active.width, active.height)
+      patchItem(item.id, (cur) => ({ ...cur, x: pos.x, y: pos.y }))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      const pos = clampToPlan(item.x, item.y - step, active.width, active.height)
+      patchItem(item.id, (cur) => ({ ...cur, x: pos.x, y: pos.y }))
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      const pos = clampToPlan(item.x, item.y + step, active.width, active.height)
+      patchItem(item.id, (cur) => ({ ...cur, x: pos.x, y: pos.y }))
+    } else if (event.key === '[') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, rotation: normalizeAngle(cur.rotation - 15) }))
+    } else if (event.key === ']') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, rotation: normalizeAngle(cur.rotation + 15) }))
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      updateItems(active.items.filter((entry) => entry.id !== item.id))
+      setSelectedId(null)
+    }
+  }
+
+  async function exportPdf() {
+    if (!project || !active || busy.current) return
+    busy.current = true
+    setHolding(true)
+    setStatus('')
+    markExporting(true)
+    const timer = window.setTimeout(() => setStatus(copy.buildingPdf), 1000)
+    try {
+      const bytes = await floorPlanPdf(project, active, await loadScriptFont())
+      const saved = await saveVisualPdf(bytes, project.title, `floor plan ${active.name}`)
+      if (saved === 'saved') setStatus(copy.floorPlanSaved)
+    } catch {
+      setStatus(copy.pdfFailed)
+    } finally {
+      window.clearTimeout(timer)
+      busy.current = false
+      setHolding(false)
+      markExporting(false)
+      setStatus((current) => (current === copy.buildingPdf ? '' : current))
+    }
+  }
+
+  async function exportSvg() {
+    if (!project || !active || busy.current) return
+    busy.current = true
+    setHolding(true)
+    setStatus('')
+    markExporting(true)
+    try {
+      const scene = active.sceneId ? scenes.find((item) => item.id === active.sceneId) : undefined
+      const heading = [project.title, active.name, scene ? `Sc ${scene.number}` : ''].filter(Boolean).join(' — ')
+      const svg = floorPlanToSvg(active, heading)
+      const saved = await saveFloorPlanSvg(svg, project.title, active.name)
+      if (saved === 'saved') setStatus(copy.floorPlanSaved)
+    } finally {
+      busy.current = false
+      setHolding(false)
+      markExporting(false)
+    }
+  }
+
+  const gridLinesX: number[] = []
+  const gridLinesY: number[] = []
+  if (active) {
+    for (let x = 50; x < active.width; x += 50) gridLinesX.push(x)
+    for (let y = 50; y < active.height; y += 50) gridLinesY.push(y)
+  }
+
+  return (
+    <section className="visual-screen">
+      <form
+        className="element-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          createPlan()
+        }}
+      >
+        <label>
+          {copy.floorPlanName}
+          <input type="text" value={planName} onChange={(event) => setPlanName(event.target.value)} />
+        </label>
+        {scenes.length > 0 ? (
+          <label>
+            {copy.shotScene}
+            <select value={planSceneId} onChange={(event) => setPlanSceneId(event.target.value)}>
+              <option value="">{copy.noScene}</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {`${scene.number} ${scene.heading}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <button type="submit" className="primary" disabled={planName.trim().length === 0}>
+          {copy.addFloorPlan}
+        </button>
+      </form>
+
+      {plans.length === 0 ? <p>{copy.floorPlansEmpty}</p> : null}
+
+      {active ? (
+        <>
+          <div className="element-form">
+            <label>
+              {copy.selectFloorPlan}
+              <select
+                value={active.id}
+                onChange={(event) => {
+                  setActiveId(event.target.value)
+                  setSelectedId(null)
+                }}
+              >
+                {plans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {scenes.length > 0 ? (
+              <label>
+                {copy.shotScene}
+                <select
+                  aria-label={`${copy.shotScene} (${active.name})`}
+                  value={active.sceneId ?? ''}
+                  onChange={(event) =>
+                    onCommand({
+                      type: 'update-floor-plan',
+                      floorPlanId: active.id,
+                      patch: { sceneId: event.target.value || null },
+                    })
+                  }
+                >
+                  <option value="">{copy.noScene}</option>
+                  {scenes.map((scene) => (
+                    <option key={scene.id} value={scene.id}>
+                      {`${scene.number} ${scene.heading}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label>
+              {copy.floorPlanNotes}
+              <input
+                type="text"
+                key={`${active.id}:notes:${active.notes}`}
+                defaultValue={active.notes}
+                onBlur={(event) => {
+                  if (event.target.value === active.notes) return
+                  onCommand({
+                    type: 'update-floor-plan',
+                    floorPlanId: active.id,
+                    patch: { notes: event.target.value },
+                  })
+                }}
+              />
+            </label>
+            <button type="button" disabled={holding} onClick={() => void exportPdf()}>
+              {copy.exportFloorPlanPdf}
+            </button>
+            <button type="button" disabled={holding} onClick={() => void exportSvg()}>
+              {copy.exportFloorPlanSvg}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCommand({ type: 'remove-floor-plan', floorPlanId: active.id })
+                setActiveId('')
+                setSelectedId(null)
+              }}
+            >
+              {copy.deleteFloorPlan}
+            </button>
+          </div>
+
+          <p role="status">{status}</p>
+
+          <div className="floorplan-toolbar" role="toolbar" aria-label={copy.floorPlanAddTool}>
+            <div className="strip-toggle-group">
+              {floorPlanItemKinds.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={tool === kind}
+                  onClick={() => setTool(kind)}
+                >
+                  {kindLabel(kind)}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="primary" onClick={addItemCenter}>
+              {copy.floorPlanAddCenter}
+            </button>
+          </div>
+
+          <div className="floorplan-workspace">
+            <div className="floorplan-canvas-wrap">
+              <svg
+                ref={svgRef}
+                className="floorplan-svg"
+                viewBox={`0 0 ${active.width} ${active.height}`}
+                role="group"
+                aria-label={copy.floorPlanCanvasLabel}
+                onClick={onCanvasClick}
+              >
+                <rect
+                  x={0}
+                  y={0}
+                  width={active.width}
+                  height={active.height}
+                  className="floorplan-bg"
+                  data-canvas-bg="true"
+                />
+                {gridLinesX.map((gx) => (
+                  <line key={`gx-${gx}`} x1={gx} y1={0} x2={gx} y2={active.height} className="floorplan-grid-line" />
+                ))}
+                {gridLinesY.map((gy) => (
+                  <line key={`gy-${gy}`} x1={0} y1={gy} x2={active.width} y2={gy} className="floorplan-grid-line" />
+                ))}
+
+                {active.items.map((item) => {
+                  const posX = dragState?.itemId === item.id ? dragState.x : item.x
+                  const posY = dragState?.itemId === item.id ? dragState.y : item.y
+                  const displayItem: FloorPlanItem = { ...item, x: posX, y: posY }
+                  const isSelected = selectedId === item.id
+                  return (
+                    <g
+                      key={item.id}
+                      className="floorplan-item"
+                      data-kind={item.kind}
+                      data-selected={isSelected ? 'true' : 'false'}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`${kindLabel(item.kind)}: ${item.label}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setSelectedId(item.id)
+                      }}
+                      onPointerDown={(event) => onItemPointerDown(item, event)}
+                      onPointerMove={onItemPointerMove}
+                      onPointerUp={onItemPointerUp}
+                      onPointerCancel={onItemPointerUp}
+                      onKeyDown={(event) => onItemKeyDown(item, event)}
+                    >
+                      <FloorPlanItemGraphic item={displayItem} />
+                    </g>
+                  )
+                })}
+              </svg>
+            </div>
+
+            <aside className="floorplan-inspector" aria-label={copy.floorPlanInspector}>
+              <h2>{copy.floorPlanInspector}</h2>
+              {selectedItem ? (
+                <div className="floorplan-inspector-fields">
+                  <span className="project-group-badge">{kindLabel(selectedItem.kind)}</span>
+                  <label>
+                    {copy.floorPlanItemLabel}
+                    <input
+                      type="text"
+                      key={`${selectedItem.id}:label:${selectedItem.label}`}
+                      defaultValue={selectedItem.label}
+                      onBlur={(event) => {
+                        if (event.target.value === selectedItem.label) return
+                        patchItem(selectedItem.id, (cur) => ({ ...cur, label: event.target.value }))
+                      }}
+                    />
+                  </label>
+                  <div className="floorplan-rotate-row">
+                    <label>
+                      {copy.floorPlanItemRotation}
+                      <input
+                        type="number"
+                        step={5}
+                        key={`${selectedItem.id}:rot:${selectedItem.rotation}`}
+                        defaultValue={String(Math.round(selectedItem.rotation))}
+                        onBlur={(event) => {
+                          const parsed = Number(event.target.value)
+                          if (!Number.isFinite(parsed)) return
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, rotation: normalizeAngle(parsed) }))
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchItem(selectedItem.id, (cur) => ({ ...cur, rotation: normalizeAngle(cur.rotation - 15) }))
+                      }
+                    >
+                      {copy.floorPlanRotateLeft}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchItem(selectedItem.id, (cur) => ({ ...cur, rotation: normalizeAngle(cur.rotation + 15) }))
+                      }
+                    >
+                      {copy.floorPlanRotateRight}
+                    </button>
+                  </div>
+                  <div className="floorplan-coord-row">
+                    <label>
+                      {copy.floorPlanItemX}
+                      <input
+                        type="number"
+                        step={10}
+                        key={`${selectedItem.id}:x:${selectedItem.x}`}
+                        defaultValue={String(Math.round(selectedItem.x))}
+                        onBlur={(event) => {
+                          const parsed = Number(event.target.value)
+                          if (!Number.isFinite(parsed)) return
+                          const pos = clampToPlan(parsed, selectedItem.y, active.width, active.height)
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, x: pos.x }))
+                        }}
+                      />
+                    </label>
+                    <label>
+                      {copy.floorPlanItemY}
+                      <input
+                        type="number"
+                        step={10}
+                        key={`${selectedItem.id}:y:${selectedItem.y}`}
+                        defaultValue={String(Math.round(selectedItem.y))}
+                        onBlur={(event) => {
+                          const parsed = Number(event.target.value)
+                          if (!Number.isFinite(parsed)) return
+                          const pos = clampToPlan(selectedItem.x, parsed, active.width, active.height)
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, y: pos.y }))
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {selectedItem.kind === 'camera' ? (
+                    <div className="floorplan-coord-row">
+                      <label>
+                        {copy.floorPlanItemLens}
+                        <select
+                          value={selectedItem.lens ?? '35mm'}
+                          onChange={(event) => {
+                            const lens = event.target.value
+                            patchItem(selectedItem.id, (cur) => ({
+                              ...cur,
+                              lens,
+                              fovDeg: lensToFovDeg(lens),
+                            }))
+                          }}
+                        >
+                          {shotLenses.map((lens) => (
+                            <option key={lens} value={lens}>
+                              {lens}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {copy.floorPlanItemFov}
+                        <input
+                          type="number"
+                          min={5}
+                          max={160}
+                          step={1}
+                          key={`${selectedItem.id}:fov:${selectedItem.fovDeg ?? 54}`}
+                          defaultValue={String(Math.round(selectedItem.fovDeg ?? 54))}
+                          onBlur={(event) => {
+                            const parsed = Number(event.target.value)
+                            if (!Number.isFinite(parsed) || parsed < 5 || parsed > 160) return
+                            patchItem(selectedItem.id, (cur) => ({ ...cur, fovDeg: parsed }))
+                          }}
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                  {selectedItem.kind === 'wall' || selectedItem.kind === 'door' || selectedItem.kind === 'arrow' ? (
+                    <label>
+                      {copy.floorPlanItemLength}
+                      <input
+                        type="number"
+                        min={20}
+                        max={600}
+                        step={10}
+                        key={`${selectedItem.id}:len:${selectedItem.length ?? 100}`}
+                        defaultValue={String(Math.round(selectedItem.length ?? 100))}
+                        onBlur={(event) => {
+                          const parsed = Number(event.target.value)
+                          if (!Number.isFinite(parsed) || parsed < 20) return
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, length: parsed }))
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateItems(active.items.filter((entry) => entry.id !== selectedItem.id))
+                      setSelectedId(null)
+                    }}
+                  >
+                    {copy.floorPlanDeleteItem}
+                  </button>
+                </div>
+              ) : (
+                <p className="help">{copy.floorPlanNoSelection}</p>
+              )}
+
+              {active.items.length > 0 ? (
+                <div className="floorplan-list-wrap">
+                  <h3>{copy.floorPlanItemsList}</h3>
+                  <ul className="floorplan-item-list">
+                    {active.items.map((item) => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          aria-pressed={selectedId === item.id}
+                          onClick={() => setSelectedId(item.id)}
+                        >
+                          {`${kindLabel(item.kind)} — ${item.label}${item.lens ? ` (${item.lens})` : ''}`}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </aside>
+          </div>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+function FloorPlanItemGraphic({ item }: { item: FloorPlanItem }) {
+  if (item.kind === 'wall') {
+    const { start, end } = segmentEndpoints(item.x, item.y, item.rotation, item.length ?? 140)
+    return (
+      <>
+        <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="fp-wall" />
+        <text x={item.x} y={item.y - 12} textAnchor="middle" className="fp-label">
+          {item.label}
+        </text>
+      </>
+    )
+  }
+  if (item.kind === 'door') {
+    const { start, end } = segmentEndpoints(item.x, item.y, item.rotation, item.length ?? 64)
+    return (
+      <>
+        <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="fp-door" />
+        <circle cx={start.x} cy={start.y} r={3.5} className="fp-solid" />
+        <text x={item.x} y={item.y - 12} textAnchor="middle" className="fp-label">
+          {item.label}
+        </text>
+      </>
+    )
+  }
+  if (item.kind === 'camera') {
+    const wedge = cameraWedgePoints(item, 130)
+    return (
+      <>
+        <polygon
+          points={`${wedge.origin.x},${wedge.origin.y} ${wedge.left.x},${wedge.left.y} ${wedge.right.x},${wedge.right.y}`}
+          className="fp-fov"
+        />
+        <g transform={`translate(${item.x}, ${item.y}) rotate(${item.rotation})`}>
+          <rect x={-12} y={-8} width={20} height={16} className="fp-camera" />
+          <polygon points="8,-5 16,-9 16,9 8,5" className="fp-camera" />
+        </g>
+        <text x={item.x} y={item.y + 24} textAnchor="middle" className="fp-label">
+          {item.lens ? `${item.label} (${item.lens})` : item.label}
+        </text>
+      </>
+    )
+  }
+  if (item.kind === 'light') {
+    return (
+      <>
+        <g transform={`translate(${item.x}, ${item.y}) rotate(${item.rotation})`}>
+          <circle cx={0} cy={0} r={10} className="fp-light" />
+          <line x1={12} y1={-6} x2={24} y2={-10} className="fp-stroke" />
+          <line x1={13} y1={0} x2={26} y2={0} className="fp-stroke" />
+          <line x1={12} y1={6} x2={24} y2={10} className="fp-stroke" />
+        </g>
+        <text x={item.x} y={item.y + 24} textAnchor="middle" className="fp-label">
+          {item.label}
+        </text>
+      </>
+    )
+  }
+  if (item.kind === 'actor') {
+    return (
+      <>
+        <g transform={`translate(${item.x}, ${item.y}) rotate(${item.rotation})`}>
+          <circle cx={0} cy={0} r={12} className="fp-actor" />
+          <polygon points="10,-5 19,0 10,5" className="fp-solid" />
+        </g>
+        <text x={item.x} y={item.y + 26} textAnchor="middle" className="fp-label">
+          {item.label}
+        </text>
+      </>
+    )
+  }
+  if (item.kind === 'arrow') {
+    const half = (item.length ?? 90) / 2
+    return (
+      <>
+        <g transform={`translate(${item.x}, ${item.y}) rotate(${item.rotation})`}>
+          <line x1={-half} y1={0} x2={half - 6} y2={0} className="fp-arrow" />
+          <polygon points={`${half},0 ${half - 12},-6 ${half - 12},6`} className="fp-solid" />
+        </g>
+        <text x={item.x} y={item.y - 12} textAnchor="middle" className="fp-label">
+          {item.label}
+        </text>
+      </>
+    )
+  }
+  // prop
+  return (
+    <>
+      <g transform={`translate(${item.x}, ${item.y}) rotate(${item.rotation})`}>
+        <rect x={-12} y={-12} width={24} height={24} className="fp-prop" />
+      </g>
+      <text x={item.x} y={item.y + 24} textAnchor="middle" className="fp-label">
+        {item.label}
+      </text>
+    </>
+  )
+}

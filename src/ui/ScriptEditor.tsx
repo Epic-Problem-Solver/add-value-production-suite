@@ -1,0 +1,2128 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
+import { newId, revisionColors, type Command, type Project, type RevisionColor, type Snapshot } from '../model'
+import { reviseScript } from '../model/tag'
+import { diffScriptLines } from '../script/diff'
+import {
+  hasChangedLineInRange,
+  nextRevisionStep,
+  resolveProjectRevision,
+  revisionColorLabel,
+  type ActiveRevisionInfo,
+} from '../script/revisions'
+import {
+  createStarterScript,
+  findTextMatches,
+  insertHelperSnippet,
+  renameCharacterInFountain,
+  replaceAllMatches,
+  type HelperSnippetKind,
+} from '../script/helpers'
+import {
+  computeScriptStats,
+  extractInlineNotes,
+  extractSceneOutline,
+  formatEighths,
+  insertInlineNote,
+  reorderScenesInFountain,
+  updateSceneSynopsisInFountain,
+  type SceneOutlineItem,
+} from '../script/outline'
+import { buildPreviewBlocks, parseEmphasis, type DialogueBlock, type PreviewBlock } from '../script/preview'
+import {
+  applyAutocomplete,
+  classifyCursorLine,
+  convertLineElement,
+  getAutocompleteSuggestions,
+  handleSmartEnter,
+  handleSmartTab,
+  wrapSelectionEmphasis,
+  type AutocompleteItem,
+  type ConvertibleElementKind,
+} from '../script/smart-typing'
+import { readTitlePage, writeTitlePage, type TitlePageFields } from '../script/title-page'
+import type { FocusRequest } from '../script/formatted-lines'
+import { copy, fill } from './copy'
+import type { ScriptInkMode } from './editor-prefs'
+import { FormattedScriptEditor } from './FormattedScriptEditor'
+
+type EditorTab = 'write' | 'cards' | 'title-page' | 'snapshots'
+type LayoutMode = 'formatted' | 'split' | 'page' | 'preview' | 'focus'
+type InspectorTab = 'format' | 'notes' | 'draft'
+
+const elementButtons: ReadonlyArray<{ kind: ConvertibleElementKind; label: string }> = [
+  { kind: 'scene-heading', label: copy.elementHeading },
+  { kind: 'action', label: copy.elementAction },
+  { kind: 'character', label: copy.elementCharacter },
+  { kind: 'parenthetical', label: copy.elementParenthetical },
+  { kind: 'dialogue', label: copy.elementDialogue },
+  { kind: 'transition', label: copy.elementTransition },
+]
+
+export function ScriptEditor({
+  project,
+  scriptInk,
+  onCommand,
+}: {
+  project: Project
+  scriptInk: ScriptInkMode
+  onCommand: (command: Command) => void
+}) {
+  const [tab, setTab] = useState<EditorTab>('write')
+  const [layout, setLayout] = useState<LayoutMode>('formatted')
+  const [showScenes, setShowScenes] = useState(false)
+  const [showInspector, setShowInspector] = useState(false)
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format')
+  const [pendingJumpOffset, setPendingJumpOffset] = useState<number | null>(null)
+  const script = project.script
+  const activeRevision = useMemo(() => resolveProjectRevision(project), [project])
+
+  function startWriting() {
+    const starter = createStarterScript(project.title, project.settings.paper)
+    onCommand({
+      type: 'batch',
+      commands: [
+        { type: 'set-script', script: starter.script, scenes: starter.scenes },
+        { type: 'renumber-cast' },
+      ],
+    })
+  }
+
+  if (!script) {
+    return (
+      <section className="script-workspace">
+        <h2>{copy.editorHeading}</h2>
+        <button type="button" className="primary" onClick={startWriting}>
+          {copy.startWriting}
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="script-workspace" aria-label={copy.editorHeading}>
+      <div className="editor-tabs-bar">
+        <div className="editor-tabs" role="tablist" aria-label={copy.editorHeading}>
+          <button
+            type="button"
+            role="tab"
+            id="tab-write"
+            aria-selected={tab === 'write'}
+            aria-controls="panel-write"
+            onClick={() => setTab('write')}
+          >
+            {copy.scriptEditorTab}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-cards"
+            aria-selected={tab === 'cards'}
+            aria-controls="panel-cards"
+            onClick={() => setTab('cards')}
+          >
+            {copy.beatCardsTab}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-title-page"
+            aria-selected={tab === 'title-page'}
+            aria-controls="panel-title-page"
+            onClick={() => setTab('title-page')}
+          >
+            {copy.titlePageTab}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-snapshots"
+            aria-selected={tab === 'snapshots'}
+            aria-controls="panel-snapshots"
+            onClick={() => setTab('snapshots')}
+          >
+            {`${copy.snapshotsTab} (${project.snapshots.length})`}
+          </button>
+        </div>
+        {activeRevision.color || activeRevision.baselineSnapshot ? (
+          <button
+            type="button"
+            className="revision-pill revision-header-pill"
+            data-rev-color={activeRevision.color ?? 'white'}
+            data-testid="editor-revision-pill"
+            onClick={() => setTab('snapshots')}
+          >
+            {formatRevisionBadgeText(activeRevision)}
+          </button>
+        ) : null}
+      </div>
+      {script.locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
+      {tab === 'write' ? (
+        <WritePane
+          key={project.id}
+          project={project}
+          fountain={script.fountain}
+          locked={script.locked}
+          scriptInk={scriptInk}
+          layout={layout}
+          onLayout={setLayout}
+          showScenes={showScenes}
+          onShowScenes={setShowScenes}
+          showInspector={showInspector}
+          onShowInspector={setShowInspector}
+          inspectorTab={inspectorTab}
+          onInspectorTab={setInspectorTab}
+          pendingJumpOffset={pendingJumpOffset}
+          onJumpHandled={() => setPendingJumpOffset(null)}
+          onCommand={onCommand}
+        />
+      ) : null}
+      {tab === 'cards' ? (
+        <BeatCardsPane
+          project={project}
+          fountain={script.fountain}
+          locked={script.locked}
+          onOpenScene={(charStart) => {
+            setPendingJumpOffset(charStart)
+            setTab('write')
+          }}
+          onCommand={onCommand}
+        />
+      ) : null}
+      {tab === 'title-page' ? (
+        <TitlePagePane
+          project={project}
+          fountain={script.fountain}
+          locked={script.locked}
+          onCommand={onCommand}
+        />
+      ) : null}
+      {tab === 'snapshots' ? (
+        <SnapshotsPane
+          project={project}
+          fountain={script.fountain}
+          locked={script.locked}
+          scriptInk={scriptInk}
+          onCommand={onCommand}
+        />
+      ) : null}
+    </section>
+  )
+}
+
+function WritePane({
+  project,
+  fountain,
+  locked,
+  scriptInk,
+  layout,
+  onLayout: setLayout,
+  showScenes,
+  onShowScenes: setShowScenes,
+  showInspector,
+  onShowInspector: setShowInspector,
+  inspectorTab,
+  onInspectorTab: setInspectorTab,
+  pendingJumpOffset,
+  onJumpHandled,
+  onCommand,
+}: {
+  project: Project
+  fountain: string
+  locked: boolean
+  scriptInk: ScriptInkMode
+  layout: LayoutMode
+  onLayout: (next: LayoutMode | ((prev: LayoutMode) => LayoutMode)) => void
+  showScenes: boolean
+  onShowScenes: (next: boolean | ((prev: boolean) => boolean)) => void
+  showInspector: boolean
+  onShowInspector: (next: boolean | ((prev: boolean) => boolean)) => void
+  inspectorTab: InspectorTab
+  onInspectorTab: (next: InspectorTab) => void
+  pendingJumpOffset: number | null
+  onJumpHandled: () => void
+  onCommand: (command: Command) => void
+}) {
+  const [draft, setDraft] = useState(fountain)
+  const [lastProp, setLastProp] = useState(fountain)
+  const [lastCommitted, setLastCommitted] = useState(fountain)
+  if (fountain !== lastProp) {
+    setLastProp(fountain)
+    if (fountain !== lastCommitted) {
+      setLastCommitted(fountain)
+      setDraft(fountain)
+    }
+  }
+
+  interface HistoryEntry {
+    text: string
+    start: number
+    end: number
+  }
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const findInputRef = useRef<HTMLInputElement>(null)
+  const timerRef = useRef<number | null>(null)
+  const scrollLockRef = useRef<'editor' | 'preview' | null>(null)
+  const latestDraftRef = useRef(draft)
+  const latestProjectRef = useRef(project)
+  const lastTypingStampRef = useRef(0)
+  const caseMemoryRef = useRef<Map<string, string>>(new Map())
+
+  useEffect(() => {
+    latestDraftRef.current = draft
+  }, [draft])
+
+  useEffect(() => {
+    latestProjectRef.current = project
+  }, [project])
+
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
+  const [cursorPos, setCursorPos] = useState(0)
+  const [cursorEnd, setCursorEnd] = useState(0)
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
+  const focusSeqRef = useRef(0)
+  const [findQuery, setFindQuery] = useState('')
+  const [replaceText, setReplaceText] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
+  const [matchIndex, setMatchIndex] = useState(0)
+  const [charFrom, setCharFrom] = useState('')
+  const [charTo, setCharTo] = useState('')
+  const [renameBody, setRenameBody] = useState(false)
+  const [quickNote, setQuickNote] = useState('')
+  const [notice, setNotice] = useState('')
+  const [acDismissedAt, setAcDismissedAt] = useState<number | null>(null)
+  const [acIndex, setAcIndex] = useState(0)
+  const [dragSceneIdx, setDragSceneIdx] = useState<number | null>(null)
+
+  const commitText = useCallback(
+    (nextText: string) => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      const current = latestProjectRef.current
+      if (!current.script || current.script.locked) return
+      if (nextText === current.script.fountain) return
+      setLastCommitted(nextText)
+      const revised = reviseScript(current, nextText)
+      onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+    },
+    [onCommand],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [])
+
+  const scheduleCommit = useCallback(
+    (nextText: string) => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null
+        commitText(nextText)
+      }, 400)
+    },
+    [commitText],
+  )
+
+  const focusEditorAt = useCallback((start: number, end = start, scrollToOffset = false) => {
+    window.requestAnimationFrame(() => {
+      setCursorPos(start)
+      setCursorEnd(end)
+      focusSeqRef.current += 1
+      setFocusRequest({ start, end, seq: focusSeqRef.current, scroll: scrollToOffset })
+      const el = textareaRef.current
+      if (!el) return
+      const savedScroll = el.scrollTop
+      if (document.activeElement !== el) el.focus({ preventScroll: !scrollToOffset })
+      el.setSelectionRange(start, end)
+      if (scrollToOffset) {
+        const total = Math.max(1, el.value.length)
+        const ratio = start / total
+        el.scrollTop = Math.max(0, ratio * el.scrollHeight - el.clientHeight * 0.25)
+      } else {
+        el.scrollTop = savedScroll
+      }
+    })
+  }, [setCursorPos, setCursorEnd])
+
+  useEffect(() => {
+    if (pendingJumpOffset === null) return
+    focusEditorAt(pendingJumpOffset, pendingJumpOffset, true)
+    onJumpHandled()
+  }, [focusEditorAt, onJumpHandled, pendingJumpOffset])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        setShowInspector(true)
+        setInspectorTab('notes')
+        window.requestAnimationFrame(() => {
+          findInputRef.current?.focus()
+          findInputRef.current?.select()
+        })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setInspectorTab, setShowInspector])
+
+  function currentEntry(): HistoryEntry {
+    const el = textareaRef.current
+    const start = el ? el.selectionStart : cursorPos
+    const end = el ? el.selectionEnd : cursorEnd
+    return { text: latestDraftRef.current, start, end }
+  }
+
+  function pushUndoCheckpoint(entry: HistoryEntry) {
+    setUndoStack((prev) => {
+      const last = prev[prev.length - 1]
+      if (last && last.text === entry.text) return prev
+      return prev.length >= 100 ? [...prev.slice(1), entry] : [...prev, entry]
+    })
+    setRedoStack([])
+  }
+
+  function updateDraft(nextText: string, immediate = false) {
+    setDraft(nextText)
+    latestDraftRef.current = nextText
+    if (immediate) commitText(nextText)
+    else scheduleCommit(nextText)
+  }
+
+  function rememberLineCase(text: string, pos: number) {
+    const info = classifyCursorLine(text, pos)
+    const trimmed = info.lineText.trim()
+    if (trimmed && /\p{Ll}/u.test(trimmed)) {
+      const key = trimmed.toUpperCase()
+      caseMemoryRef.current.set(key, trimmed)
+      if (caseMemoryRef.current.size > 100) {
+        const firstKey = caseMemoryRef.current.keys().next().value
+        if (firstKey !== undefined) caseMemoryRef.current.delete(firstKey)
+      }
+    }
+  }
+
+  function recalledLineCase(text: string, pos: number): string | undefined {
+    const info = classifyCursorLine(text, pos)
+    const cleaned = info.lineText
+      .trim()
+      .replace(/^\.(?!\.)/, '')
+      .replace(/^@\s*/, '')
+      .replace(/^>\s*/, '')
+      .replace(/\s*<$/, '')
+      .trim()
+    return caseMemoryRef.current.get(cleaned.toUpperCase())
+  }
+
+  function applyEditResult(result: { text: string; cursor: number }, immediate = true) {
+    if (result.text !== latestDraftRef.current) {
+      pushUndoCheckpoint(currentEntry())
+      lastTypingStampRef.current = 0
+    }
+    setAcDismissedAt(null)
+    setAcIndex(0)
+    updateDraft(result.text, immediate)
+    focusEditorAt(result.cursor, result.cursor, false)
+  }
+
+  function editorUndo() {
+    if (locked || undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]!
+    const current = currentEntry()
+    setUndoStack((stack) => stack.slice(0, -1))
+    setRedoStack((stack) => [...stack, current])
+    lastTypingStampRef.current = 0
+    setAcDismissedAt(null)
+    updateDraft(previous.text, false)
+    focusEditorAt(previous.start, previous.end, false)
+  }
+
+  function editorRedo() {
+    if (locked || redoStack.length === 0) return
+    const next = redoStack[redoStack.length - 1]!
+    const current = currentEntry()
+    setRedoStack((stack) => stack.slice(0, -1))
+    setUndoStack((stack) => [...stack, current])
+    lastTypingStampRef.current = 0
+    setAcDismissedAt(null)
+    updateDraft(next.text, false)
+    focusEditorAt(next.start, next.end, false)
+  }
+
+  function insertSnippet(kind: HelperSnippetKind) {
+    if (locked) return
+    const el = textareaRef.current
+    const start = el ? el.selectionStart : cursorPos || draft.length
+    const end = el ? el.selectionEnd : cursorEnd || start
+    applyEditResult(insertHelperSnippet(draft, start, end, kind), true)
+  }
+
+  function convertCurrent(kind: ConvertibleElementKind) {
+    if (locked) return
+    const el = textareaRef.current
+    const pos = el ? el.selectionStart : cursorPos
+    if (kind === 'character' || kind === 'scene-heading' || kind === 'transition') {
+      rememberLineCase(draft, pos)
+    }
+    const recalled = kind === 'action' ? recalledLineCase(draft, pos) : undefined
+    applyEditResult(convertLineElement(draft, pos, kind, recalled), false)
+  }
+
+  function applyEmphasis(kind: 'bold' | 'italic' | 'underline') {
+    if (locked) return
+    const el = textareaRef.current
+    const start = el ? el.selectionStart : cursorPos
+    const end = el ? el.selectionEnd : cursorEnd
+    applyEditResult(wrapSelectionEmphasis(draft, start, end, kind), false)
+  }
+
+  function addNoteAtCursor(noteText = '') {
+    if (locked) return
+    const el = textareaRef.current
+    const start = el ? el.selectionStart : cursorPos || draft.length
+    const end = el ? el.selectionEnd : cursorEnd || start
+    applyEditResult(insertInlineNote(draft, start, end, noteText), true)
+    setQuickNote('')
+  }
+
+  function reorderScenes(fromIndex: number, toIndex: number) {
+    if (locked || fromIndex === toIndex) return
+    const reordered = reorderScenesInFountain(draft, fromIndex, toIndex)
+    if (reordered !== draft) {
+      pushUndoCheckpoint(currentEntry())
+      updateDraft(reordered, true)
+    }
+  }
+
+  const paper = project.settings.paper
+  const matches = useMemo(() => findTextMatches(draft, findQuery, matchCase), [draft, findQuery, matchCase])
+  const previewBlocks = useMemo(
+    () => buildPreviewBlocks(draft, { paper, includePageMarkers: true }),
+    [draft, paper],
+  )
+  const outline = useMemo(() => extractSceneOutline(draft, paper), [draft, paper])
+  const notes = useMemo(() => extractInlineNotes(draft), [draft])
+  const stats = useMemo(() => computeScriptStats(draft, paper), [draft, paper])
+  const cursorInfo = useMemo(() => classifyCursorLine(draft, cursorPos), [draft, cursorPos])
+  const liveRevision = useMemo(() => resolveProjectRevision(project, draft), [project, draft])
+  const changedLines = liveRevision.comparison?.changedLines
+
+  const autocomplete = useMemo(() => {
+    if (locked || acDismissedAt === cursorPos) return null
+    return getAutocompleteSuggestions(draft, cursorPos, project)
+  }, [acDismissedAt, cursorPos, draft, locked, project])
+
+  const activeAcIndex = autocomplete ? Math.min(acIndex, autocomplete.items.length - 1) : 0
+
+  function acceptAutocomplete(item: AutocompleteItem) {
+    if (locked) return
+    applyEditResult(applyAutocomplete(draft, item), false)
+  }
+
+  function handleEditorKeyCommand(
+    event: ReactKeyboardEvent<HTMLTextAreaElement>,
+    start: number,
+    end: number,
+  ): boolean {
+    if (autocomplete && autocomplete.items.length > 0) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setAcIndex((current) => (current + 1) % autocomplete.items.length)
+        return true
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setAcIndex((current) => (current - 1 + autocomplete.items.length) % autocomplete.items.length)
+        return true
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setAcDismissedAt(cursorPos)
+        return true
+      }
+      if (event.key === 'Tab' || event.key === 'Enter') {
+        const chosen = autocomplete.items[activeAcIndex]
+        if (chosen) {
+          event.preventDefault()
+          acceptAutocomplete(chosen)
+          return true
+        }
+      }
+    }
+
+    if (event.key === 'Escape' && layout === 'focus') {
+      event.preventDefault()
+      setLayout('formatted')
+      return true
+    }
+
+    if (locked) return false
+
+    if (event.ctrlKey || event.metaKey) {
+      const lower = event.key.toLowerCase()
+      if (lower === 'z' && !event.shiftKey) {
+        if (undoStack.length > 0) {
+          event.preventDefault()
+          editorUndo()
+          return true
+        }
+        return false
+      }
+      if (lower === 'y' || (lower === 'z' && event.shiftKey)) {
+        if (redoStack.length > 0) {
+          event.preventDefault()
+          editorRedo()
+          return true
+        }
+        return false
+      }
+      if (lower === 'b') {
+        event.preventDefault()
+        applyEditResult(wrapSelectionEmphasis(draft, start, end, 'bold'), false)
+        return true
+      }
+      if (lower === 'i') {
+        event.preventDefault()
+        applyEditResult(wrapSelectionEmphasis(draft, start, end, 'italic'), false)
+        return true
+      }
+      if (lower === 'u') {
+        event.preventDefault()
+        applyEditResult(wrapSelectionEmphasis(draft, start, end, 'underline'), false)
+        return true
+      }
+    }
+
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      rememberLineCase(draft, start)
+      const recalled = recalledLineCase(draft, start)
+      applyEditResult(handleSmartTab(draft, start, end, event.shiftKey, recalled), false)
+      return true
+    }
+
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      const next = handleSmartEnter(draft, start, end)
+      if (next) {
+        event.preventDefault()
+        applyEditResult(next, false)
+        return true
+      }
+    }
+    return false
+  }
+
+  function onTextareaKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    const el = event.currentTarget
+    handleEditorKeyCommand(event, el.selectionStart, el.selectionEnd)
+  }
+
+  function syncScrollFromEditor() {
+    if (layout !== 'split' || scrollLockRef.current === 'preview') return
+    const editor = textareaRef.current
+    const preview = previewRef.current
+    if (!editor || !preview) return
+    const maxEditor = editor.scrollHeight - editor.clientHeight
+    const maxPreview = preview.scrollHeight - preview.clientHeight
+    if (maxEditor <= 0 || maxPreview <= 0) return
+    scrollLockRef.current = 'editor'
+    preview.scrollTop = (editor.scrollTop / maxEditor) * maxPreview
+    window.requestAnimationFrame(() => {
+      if (scrollLockRef.current === 'editor') scrollLockRef.current = null
+    })
+  }
+
+  function syncScrollFromPreview() {
+    if (layout !== 'split' || scrollLockRef.current === 'editor') return
+    const editor = textareaRef.current
+    const preview = previewRef.current
+    if (!editor || !preview) return
+    const maxEditor = editor.scrollHeight - editor.clientHeight
+    const maxPreview = preview.scrollHeight - preview.clientHeight
+    if (maxEditor <= 0 || maxPreview <= 0) return
+    scrollLockRef.current = 'preview'
+    editor.scrollTop = (preview.scrollTop / maxPreview) * maxEditor
+    window.requestAnimationFrame(() => {
+      if (scrollLockRef.current === 'preview') scrollLockRef.current = null
+    })
+  }
+
+  function jumpToScene(scene: SceneOutlineItem) {
+    if (layout === 'preview') {
+      document.getElementById(`preview-scene-${scene.index}`)?.scrollIntoView({ block: 'start' })
+      return
+    }
+    focusEditorAt(scene.charStart, scene.charStart, true)
+    document.getElementById(`preview-scene-${scene.index}`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function jumpToMatch(index: number) {
+    if (matches.length === 0) return
+    const safe = ((index % matches.length) + matches.length) % matches.length
+    setMatchIndex(safe)
+    const target = matches[safe]
+    if (!target) return
+    if (layout === 'preview') setLayout('split')
+    focusEditorAt(target.start, target.end, true)
+  }
+
+  function replaceCurrent() {
+    if (locked || matches.length === 0) return
+    const safe = ((matchIndex % matches.length) + matches.length) % matches.length
+    const target = matches[safe]
+    if (!target) return
+    pushUndoCheckpoint(currentEntry())
+    const nextText = `${draft.slice(0, target.start)}${replaceText}${draft.slice(target.end)}`
+    updateDraft(nextText, true)
+    setNotice(fill(copy.replacedCount, { count: '1' }))
+  }
+
+  function replaceAll() {
+    if (locked || !findQuery) return
+    const result = replaceAllMatches(draft, findQuery, replaceText, matchCase)
+    if (result.count > 0) {
+      pushUndoCheckpoint(currentEntry())
+      updateDraft(result.text, true)
+    }
+    setNotice(fill(copy.replacedCount, { count: String(result.count) }))
+  }
+
+  function renameCharacter() {
+    if (locked) return
+    const result = renameCharacterInFountain(draft, charFrom, charTo, renameBody)
+    if (result.count > 0) {
+      pushUndoCheckpoint(currentEntry())
+      updateDraft(result.fountain, true)
+    }
+    setNotice(fill(copy.renamedCount, { count: String(result.count) }))
+  }
+
+  const showFormattedEditor = layout === 'formatted' || layout === 'focus'
+  const showSourceEditor = layout === 'split' || layout === 'page'
+  const showPreview = layout === 'split' || layout === 'preview'
+  const showSidebar = showScenes && layout !== 'focus'
+  const showRightInspector = showInspector && layout !== 'focus'
+
+  return (
+    <div
+      id="panel-write"
+      role="tabpanel"
+      aria-labelledby="tab-write"
+      className={layout === 'focus' ? 'editor-pane editor-focus-mode' : 'editor-pane'}
+    >
+      {layout === 'focus' ? (
+        <div className="focus-bar">
+          <span className="editor-stats">{formatStats(stats)}</span>
+          <button type="button" onClick={() => setLayout('formatted')}>
+            {copy.exitFocus}
+          </button>
+        </div>
+      ) : null}
+
+      <div className="editor-toolbar editor-toolbar-slim" role="toolbar" aria-label={copy.editorHeading}>
+        <div className="editor-toolbar-group" role="group" aria-label="History">
+          <button
+            type="button"
+            disabled={locked || undoStack.length === 0}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={editorUndo}
+          >
+            {copy.undo}
+          </button>
+          <button
+            type="button"
+            disabled={locked || redoStack.length === 0}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={editorRedo}
+          >
+            {copy.redo}
+          </button>
+        </div>
+
+        <label className="toolbar-element-select">
+          <span className="visually-hidden">Element type</span>
+          <select
+            aria-label="Element type"
+            data-testid="cursor-element"
+            disabled={locked}
+            value={
+              elementButtons.some((item) => item.kind === cursorInfo.kind)
+                ? cursorInfo.kind
+                : 'action'
+            }
+            onChange={(event) => convertCurrent(event.target.value as ConvertibleElementKind)}
+          >
+            {elementButtons.map((item) => (
+              <option key={item.kind} value={item.kind}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {layout !== 'focus' ? (
+          <div className="editor-toolbar-group" role="group" aria-label={copy.inspectorLayoutLabel}>
+            <button type="button" aria-pressed={layout === 'formatted'} onClick={() => setLayout('formatted')}>
+              {copy.layoutFormatted}
+            </button>
+            <button type="button" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>
+              {copy.layoutSplit}
+            </button>
+            <button type="button" aria-pressed={layout === 'page'} onClick={() => setLayout('page')}>
+              {copy.layoutFountain}
+            </button>
+            <button type="button" aria-pressed={false} onClick={() => setLayout('focus')}>
+              {copy.layoutFocus}
+            </button>
+          </div>
+        ) : null}
+
+        {layout !== 'focus' ? (
+          <div className="editor-toolbar-group" role="group" aria-label="Panels">
+            <button
+              type="button"
+              aria-pressed={showScenes}
+              onClick={() => setShowScenes((open) => !open)}
+            >
+              {copy.sceneNavigatorToggle}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showRightInspector && inspectorTab === 'notes'}
+              onClick={() => {
+                if (showInspector && inspectorTab === 'notes') {
+                  setShowInspector(false)
+                } else {
+                  setShowInspector(true)
+                  setInspectorTab('notes')
+                }
+              }}
+            >
+              {`${copy.inlineNotesToggle} (${notes.length})`}
+            </button>
+            <button
+              type="button"
+              aria-pressed={showInspector}
+              onClick={() => setShowInspector((open) => !open)}
+            >
+              {copy.detailsDrawerToggle}
+            </button>
+          </div>
+        ) : null}
+
+        {layout !== 'focus' ? <span className="editor-stats">{formatStats(stats)}</span> : null}
+      </div>
+
+      {notice ? (
+        <p className="scene-note" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      <div
+        className="editor-stage"
+        data-layout={layout}
+        data-sidebar={showSidebar ? 'on' : 'off'}
+        data-notes={showRightInspector ? 'on' : 'off'}
+      >
+        {showSidebar ? (
+          <aside className="scene-navigator" aria-label={copy.sceneNavigatorHeading}>
+            <h3>{`${copy.sceneNavigatorHeading} (${outline.length})`}</h3>
+            {outline.length === 0 ? (
+              <p className="help">{copy.cardsEmpty}</p>
+            ) : (
+              <ol className="scene-nav-list">
+                {outline.map((scene) => (
+                  <li
+                    key={`${scene.index}-${scene.heading}`}
+                    className="scene-nav-item"
+                    draggable={!locked}
+                    onDragStart={() => setDragSceneIdx(scene.index)}
+                    onDragOver={(event) => {
+                      if (!locked) event.preventDefault()
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      if (dragSceneIdx !== null && dragSceneIdx !== scene.index) {
+                        reorderScenes(dragSceneIdx, scene.index)
+                      }
+                      setDragSceneIdx(null)
+                    }}
+                    onDragEnd={() => setDragSceneIdx(null)}
+                  >
+                    <button
+                      type="button"
+                      className="scene-nav-jump"
+                      onClick={() => jumpToScene(scene)}
+                    >
+                      <span className="scene-nav-title">
+                        <strong>{scene.number}</strong> {scene.heading}
+                      </span>
+                      <span className="scene-nav-meta">
+                        {`p.${scene.pageStart} · ${formatEighths(scene.eighths)} pg`}
+                        {scene.noteCount > 0 ? ` · ${scene.noteCount} note${scene.noteCount === 1 ? '' : 's'}` : ''}
+                      </span>
+                    </button>
+                    {outline.length > 1 && !locked ? (
+                      <div className="scene-nav-move">
+                        <button
+                          type="button"
+                          aria-label={`${copy.moveSceneEarlier}: ${scene.heading}`}
+                          disabled={scene.index === 0}
+                          onClick={() => reorderScenes(scene.index, scene.index - 1)}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${copy.moveSceneLater}: ${scene.heading}`}
+                          disabled={scene.index === outline.length - 1}
+                          onClick={() => reorderScenes(scene.index, scene.index + 1)}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </aside>
+        ) : null}
+
+        <div className="editor-split" data-layout={layout}>
+          {showFormattedEditor ? (
+            <div className="formatted-editor-wrap">
+              <FormattedScriptEditor
+                draft={draft}
+                paper={paper}
+                locked={locked}
+                scriptInk={scriptInk}
+                cursorPos={cursorPos}
+                focusRequest={focusRequest}
+                changedLines={changedLines}
+                autocomplete={autocomplete}
+                activeAcIndex={activeAcIndex}
+                onAcceptAutocomplete={acceptAutocomplete}
+                onCursorChange={(start, end) => {
+                  setCursorPos(start)
+                  setCursorEnd(end)
+                }}
+                onDraftChange={(nextDraft, nextCursor, isTyping) => {
+                  const now = Date.now()
+                  const prevText = latestDraftRef.current
+                  const delta = Math.abs(nextDraft.length - prevText.length)
+                  if (!isTyping || now - lastTypingStampRef.current > 600 || delta > 1 || nextDraft.endsWith('\n')) {
+                    pushUndoCheckpoint({
+                      text: prevText,
+                      start: Math.min(cursorPos, prevText.length),
+                      end: Math.min(cursorEnd, prevText.length),
+                    })
+                  }
+                  lastTypingStampRef.current = isTyping ? now : 0
+                  setAcDismissedAt(null)
+                  setAcIndex(0)
+                  updateDraft(nextDraft, false)
+                  if (!isTyping || delta > 1) {
+                    focusEditorAt(nextCursor, nextCursor, false)
+                  } else {
+                    setCursorPos(nextCursor)
+                    setCursorEnd(nextCursor)
+                  }
+                }}
+                onKeyCommand={handleEditorKeyCommand}
+                onBlurCommit={() => commitText(latestDraftRef.current)}
+              />
+            </div>
+          ) : null}
+
+          {showSourceEditor ? (
+            <div className="editor-source">
+              <div className="editor-source-header">
+                <label htmlFor="fountain-editor">{copy.fountainScript}</label>
+                <span className="element-indicator">
+                  {elementKindLabel(cursorInfo.kind)}
+                </span>
+              </div>
+
+              {autocomplete && autocomplete.items.length > 0 ? (
+                <ul
+                  className="autocomplete-list"
+                  role="listbox"
+                  aria-label={copy.autocompleteLabel}
+                >
+                  {autocomplete.items.map((item, idx) => (
+                    <li
+                      key={`${item.label}-${idx}`}
+                      role="option"
+                      aria-selected={idx === activeAcIndex}
+                      className={idx === activeAcIndex ? 'autocomplete-item active' : 'autocomplete-item'}
+                      onMouseDown={(event) => {
+                        event.preventDefault()
+                        acceptAutocomplete(item)
+                      }}
+                    >
+                      <strong>{item.label}</strong>
+                      <span className="help">{item.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <textarea
+                id="fountain-editor"
+                ref={textareaRef}
+                className="fountain-textarea"
+                data-ink={scriptInk}
+                readOnly={locked}
+                rows={26}
+                value={draft}
+                onKeyDown={onTextareaKeyDown}
+                onSelect={(event) => {
+                  setCursorPos(event.currentTarget.selectionStart)
+                  setCursorEnd(event.currentTarget.selectionEnd)
+                }}
+                onClick={(event) => {
+                  setCursorPos(event.currentTarget.selectionStart)
+                  setCursorEnd(event.currentTarget.selectionEnd)
+                }}
+                onKeyUp={(event) => {
+                  setCursorPos(event.currentTarget.selectionStart)
+                  setCursorEnd(event.currentTarget.selectionEnd)
+                }}
+                onScroll={syncScrollFromEditor}
+                onChange={(event) => {
+                  const now = Date.now()
+                  const prevText = latestDraftRef.current
+                  const nextText = event.target.value
+                  const delta = Math.abs(nextText.length - prevText.length)
+                  if (now - lastTypingStampRef.current > 600 || delta > 1 || nextText.endsWith('\n')) {
+                    pushUndoCheckpoint({
+                      text: prevText,
+                      start: Math.min(cursorPos, prevText.length),
+                      end: Math.min(cursorEnd, prevText.length),
+                    })
+                  }
+                  lastTypingStampRef.current = now
+                  setCursorPos(event.target.selectionStart)
+                  setCursorEnd(event.target.selectionEnd)
+                  setAcDismissedAt(null)
+                  setAcIndex(0)
+                  updateDraft(nextText)
+                }}
+                onBlur={() => commitText(latestDraftRef.current)}
+              />
+            </div>
+          ) : null}
+
+          {showPreview ? (
+            <section
+              ref={previewRef}
+              className="editor-preview-panel"
+              aria-label={copy.livePreview}
+              tabIndex={0}
+              onScroll={syncScrollFromPreview}
+            >
+              <div className="preview-panel-header">
+                <h3>{copy.livePreview}</h3>
+                {liveRevision.color || liveRevision.baselineSnapshot ? (
+                  <span
+                    className="revision-pill"
+                    data-rev-color={liveRevision.color ?? 'white'}
+                    data-testid="preview-revision-badge"
+                  >
+                    {formatRevisionBadgeText(liveRevision)}
+                  </span>
+                ) : null}
+              </div>
+              <ScreenplayPreview blocks={previewBlocks} ink={scriptInk} changedLines={changedLines} />
+            </section>
+          ) : null}
+        </div>
+
+        {showRightInspector ? (
+          <section className="editor-inspector" aria-label={copy.detailsDrawerToggle}>
+            <div className="inspector-tabs" role="tablist" aria-label={copy.detailsDrawerToggle}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'format'}
+                onClick={() => setInspectorTab('format')}
+              >
+                {copy.inspectorTabFormat}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'notes'}
+                onClick={() => setInspectorTab('notes')}
+              >
+                {`${copy.inspectorTabNotes} (${notes.length})`}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'draft'}
+                onClick={() => setInspectorTab('draft')}
+              >
+                {copy.inspectorTabDraft}
+              </button>
+            </div>
+
+            {inspectorTab === 'format' ? (
+              <div className="inspector-body">
+                <div className="inspector-group" role="group" aria-label="Element type">
+                  <span className="inspector-label">Element</span>
+                  <div className="inspector-grid">
+                    {elementButtons.map((item) => (
+                      <button
+                        key={item.kind}
+                        type="button"
+                        className="element-type-btn"
+                        disabled={locked}
+                        aria-pressed={cursorInfo.kind === item.kind}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => convertCurrent(item.kind)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="inspector-group" role="group" aria-label="Emphasis">
+                  <span className="inspector-label">Style</span>
+                  <div className="inspector-row">
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => applyEmphasis('bold')}
+                    >
+                      {copy.emphasisBold}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => applyEmphasis('italic')}
+                    >
+                      {copy.emphasisItalic}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => applyEmphasis('underline')}
+                    >
+                      {copy.emphasisUnderline}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="inspector-group">
+                  <label>
+                    {copy.inspectorInsertLabel}
+                    <select
+                      disabled={locked}
+                      value=""
+                      onChange={(event) => {
+                        const value = event.target.value
+                        if (!value) return
+                        if (value === 'note') addNoteAtCursor()
+                        else insertSnippet(value as HelperSnippetKind)
+                      }}
+                    >
+                      <option value="">{copy.inspectorInsertPlaceholder}</option>
+                      <option value="scene-heading">{copy.insertSceneHeading}</option>
+                      <option value="dual-dialogue">{copy.insertDualDialogue}</option>
+                      <option value="intercut">{copy.insertIntercut}</option>
+                      <option value="montage">{copy.insertMontage}</option>
+                      <option value="transition">{copy.insertTransition}</option>
+                      <option value="note">{copy.insertInlineNote}</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="inspector-group" role="group" aria-label={copy.inspectorLayoutLabel}>
+                  <span className="inspector-label">{copy.inspectorLayoutLabel}</span>
+                  <div className="inspector-grid">
+                    <button type="button" aria-pressed={layout === 'formatted'} onClick={() => setLayout('formatted')}>
+                      {copy.layoutFormatted}
+                    </button>
+                    <button type="button" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>
+                      {copy.layoutSplit}
+                    </button>
+                    <button type="button" aria-pressed={layout === 'page'} onClick={() => setLayout('page')}>
+                      {copy.layoutFountain}
+                    </button>
+                    <button type="button" aria-pressed={layout === 'preview'} onClick={() => setLayout('preview')}>
+                      {copy.layoutPreview}
+                    </button>
+                    <button type="button" aria-pressed={false} onClick={() => setLayout('focus')}>
+                      {copy.layoutFocus}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {inspectorTab === 'notes' ? (
+              <div className="inspector-body">
+                <aside className="inline-notes-panel" aria-label={copy.inlineNotesHeading}>
+                  <h3>{`${copy.inlineNotesHeading} (${notes.length})`}</h3>
+                  <form
+                    className="inline-note-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!quickNote.trim()) return
+                      addNoteAtCursor(quickNote)
+                    }}
+                  >
+                    <label>
+                      {copy.insertInlineNote}
+                      <input
+                        type="text"
+                        disabled={locked}
+                        value={quickNote}
+                        placeholder="Fix transition timing..."
+                        onChange={(event) => setQuickNote(event.target.value)}
+                      />
+                    </label>
+                    <button type="submit" disabled={locked || quickNote.trim().length === 0}>
+                      {copy.insertInlineNote}
+                    </button>
+                  </form>
+
+                  {notes.length === 0 ? (
+                    <p className="help">{copy.notesEmpty}</p>
+                  ) : (
+                    <ul className="inline-notes-list">
+                      {notes.map((note) => (
+                        <li key={note.id}>
+                          <button
+                            type="button"
+                            className="inline-note-jump"
+                            onClick={() => {
+                              if (layout === 'preview') setLayout('split')
+                              focusEditorAt(note.charStart, note.charEnd, true)
+                            }}
+                          >
+                            <span className="inline-note-text">{note.text}</span>
+                            <span className="help">
+                              {note.sceneNumber ? `Sc ${note.sceneNumber} · ` : ''}
+                              {`Line ${note.line}`}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </aside>
+
+                <section className="inspector-find-panel" aria-label={copy.findInScript}>
+                  <h3>{copy.findInScript}</h3>
+                  <div className="inspector-stack">
+                    <label>
+                      {copy.findInScript}
+                      <input
+                        ref={findInputRef}
+                        type="text"
+                        value={findQuery}
+                        onChange={(event) => {
+                          setFindQuery(event.target.value)
+                          setMatchIndex(0)
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            jumpToMatch(event.shiftKey ? matchIndex - 1 : matchIndex + 1)
+                          }
+                        }}
+                      />
+                    </label>
+                    <label>
+                      {copy.replaceWith}
+                      <input
+                        type="text"
+                        value={replaceText}
+                        onChange={(event) => setReplaceText(event.target.value)}
+                      />
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={matchCase}
+                        onChange={(event) => setMatchCase(event.target.checked)}
+                      />
+                      {copy.matchCase}
+                    </label>
+                    <div className="inspector-row">
+                      <button type="button" disabled={matches.length === 0} onClick={() => jumpToMatch(matchIndex - 1)}>
+                        {copy.findPrevious}
+                      </button>
+                      <button type="button" disabled={matches.length === 0} onClick={() => jumpToMatch(matchIndex + 1)}>
+                        {copy.findNext}
+                      </button>
+                    </div>
+                    <div className="inspector-row">
+                      <button type="button" disabled={locked || matches.length === 0} onClick={replaceCurrent}>
+                        {copy.replaceOne}
+                      </button>
+                      <button type="button" disabled={locked || matches.length === 0} onClick={replaceAll}>
+                        {copy.replaceAll}
+                      </button>
+                    </div>
+                    {findQuery ? (
+                      <span className="help">
+                        {matches.length === 0
+                          ? '0 matches'
+                          : `${((matchIndex % matches.length) + matches.length) % matches.length + 1} / ${matches.length} matches`}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {findQuery && matches.length > 0 ? (
+                    <div className="find-match-list" role="group" aria-label={copy.findResults}>
+                      {matches.slice(0, 6).map((match, idx) => (
+                        <button
+                          key={`${match.start}-${idx}`}
+                          type="button"
+                          className="find-match-chip"
+                          onClick={() => jumpToMatch(idx)}
+                        >
+                          {formatMatchSnippet(draft, match.start, match.end)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
+
+                <details className="inspector-rename">
+                  <summary>{copy.renameCharacterHeading}</summary>
+                  <div className="inspector-stack">
+                    <label>
+                      {copy.characterFrom}
+                      <input type="text" value={charFrom} onChange={(event) => setCharFrom(event.target.value)} />
+                    </label>
+                    <label>
+                      {copy.characterTo}
+                      <input type="text" value={charTo} onChange={(event) => setCharTo(event.target.value)} />
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={renameBody}
+                        onChange={(event) => setRenameBody(event.target.checked)}
+                      />
+                      {copy.renameInBody}
+                    </label>
+                    <button
+                      type="button"
+                      disabled={locked || charFrom.trim().length === 0 || charTo.trim().length === 0}
+                      onClick={renameCharacter}
+                    >
+                      {copy.renameCharacterAction}
+                    </button>
+                  </div>
+                </details>
+              </div>
+            ) : null}
+
+            {inspectorTab === 'draft' ? (
+              <div className="inspector-body">
+                <div className="inspector-group">
+                  <span className="inspector-label">Draft summary</span>
+                  <p className="help">{formatStats(stats)}</p>
+                  {liveRevision.color || liveRevision.baselineSnapshot ? (
+                    <p className="help">{formatRevisionBadgeText(liveRevision)}</p>
+                  ) : (
+                    <p className="help">No active revision baseline yet.</p>
+                  )}
+                  <p className="help">{locked ? copy.scriptLocked : 'Script is unlocked for editing.'}</p>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function BeatCardsPane({
+  project,
+  fountain,
+  locked,
+  onOpenScene,
+  onCommand,
+}: {
+  project: Project
+  fountain: string
+  locked: boolean
+  onOpenScene: (charStart: number) => void
+  onCommand: (command: Command) => void
+}) {
+  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const outline = useMemo(
+    () => extractSceneOutline(fountain, project.settings.paper),
+    [fountain, project.settings.paper],
+  )
+
+  function applyFountainChange(nextFountain: string) {
+    if (locked || !project.script || nextFountain === project.script.fountain) return
+    const revised = reviseScript(project, nextFountain)
+    onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+  }
+
+  return (
+    <div id="panel-cards" role="tabpanel" aria-labelledby="tab-cards" className="beat-cards-pane">
+      {outline.length === 0 ? (
+        <p>{copy.cardsEmpty}</p>
+      ) : (
+        <ol className="beat-cards-grid">
+          {outline.map((scene) => (
+            <li
+              key={`${scene.index}-${scene.heading}`}
+              className="beat-card"
+              draggable={!locked}
+              onDragStart={() => setDragIdx(scene.index)}
+              onDragOver={(event) => {
+                if (!locked) event.preventDefault()
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                if (dragIdx !== null && dragIdx !== scene.index) {
+                  applyFountainChange(reorderScenesInFountain(fountain, dragIdx, scene.index))
+                }
+                setDragIdx(null)
+              }}
+              onDragEnd={() => setDragIdx(null)}
+            >
+              <div className="beat-card-header" data-paper={paperTone(scene.intExt, scene.timeOfDay)}>
+                <span className="beat-card-num">{`Scene ${scene.number}`}</span>
+                <span className="beat-card-len">{`p.${scene.pageStart} · ${formatEighths(scene.eighths)} pg`}</span>
+              </div>
+              <p className="beat-card-heading">{scene.heading}</p>
+              <label className="beat-card-synopsis">
+                {copy.beatSynopsisLabel}
+                <textarea
+                  key={`${scene.index}-${scene.synopsis}`}
+                  rows={3}
+                  readOnly={locked}
+                  defaultValue={scene.synopsis}
+                  placeholder="Write beat summary (saved as = synopsis in Fountain)..."
+                  onBlur={(event) => {
+                    const next = event.target.value
+                    if (next.trim() === scene.synopsis.trim()) return
+                    applyFountainChange(updateSceneSynopsisInFountain(fountain, scene.index, next))
+                  }}
+                />
+              </label>
+              <div className="beat-card-actions">
+                <button type="button" onClick={() => onOpenScene(scene.charStart)}>
+                  {copy.openSceneInEditor}
+                </button>
+                {!locked && outline.length > 1 ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={scene.index === 0}
+                      aria-label={`${copy.moveSceneEarlier}: ${scene.heading}`}
+                      onClick={() => applyFountainChange(reorderScenesInFountain(fountain, scene.index, scene.index - 1))}
+                    >
+                      {copy.moveSceneEarlier}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scene.index === outline.length - 1}
+                      aria-label={`${copy.moveSceneLater}: ${scene.heading}`}
+                      onClick={() => applyFountainChange(reorderScenesInFountain(fountain, scene.index, scene.index + 1))}
+                    >
+                      {copy.moveSceneLater}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+function TitlePagePane({
+  project,
+  fountain,
+  locked,
+  onCommand,
+}: {
+  project: Project
+  fountain: string
+  locked: boolean
+  onCommand: (command: Command) => void
+}) {
+  const parsed = useMemo(() => readTitlePage(fountain), [fountain])
+  const [fields, setFields] = useState<TitlePageFields>(parsed.fields)
+  const [seenFountain, setSeenFountain] = useState(fountain)
+  const [notesOpen, setNotesOpen] = useState(() => parsed.fields.notes.trim().length > 0)
+  if (fountain !== seenFountain) {
+    setSeenFountain(fountain)
+    setFields(parsed.fields)
+  }
+
+  function updateField(key: keyof TitlePageFields, value: string) {
+    setFields((current) => ({ ...current, [key]: value }))
+  }
+
+  function commitFields(nextFields: TitlePageFields) {
+    if (locked || !project.script) return
+    const nextFountain = writeTitlePage(project.script.fountain, nextFields)
+    if (nextFountain === project.script.fountain) return
+    const revised = reviseScript(project, nextFountain)
+    onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+  }
+
+  return (
+    <div id="panel-title-page" role="tabpanel" aria-labelledby="tab-title-page" className="title-page-workspace">
+      <div className="title-page-toolbar">
+        <button
+          type="button"
+          aria-pressed={notesOpen}
+          onClick={() => setNotesOpen((open) => !open)}
+        >
+          {copy.titlePageNotesToggle}
+        </button>
+      </div>
+
+      <div className="title-page-layout" data-notes={notesOpen ? 'on' : 'off'}>
+        <section className="title-page-sheet" aria-label={copy.titlePagePreview}>
+          <div className="title-page-center">
+            <input
+              type="text"
+              className="tp-inline-input tp-title-input"
+              aria-label={copy.titlePageTitle}
+              placeholder={project.title || 'UNTITLED SCREENPLAY'}
+              readOnly={locked}
+              value={fields.title}
+              onChange={(event) => updateField('title', event.target.value)}
+              onBlur={() => commitFields(fields)}
+            />
+            <input
+              type="text"
+              className="tp-inline-input tp-centered-input"
+              aria-label={copy.titlePageCredit}
+              placeholder="Written by"
+              readOnly={locked}
+              value={fields.credit}
+              onChange={(event) => updateField('credit', event.target.value)}
+              onBlur={() => commitFields(fields)}
+            />
+            <input
+              type="text"
+              className="tp-inline-input tp-centered-input"
+              aria-label={copy.titlePageAuthor}
+              placeholder="Author name"
+              readOnly={locked}
+              value={fields.author}
+              onChange={(event) => updateField('author', event.target.value)}
+              onBlur={() => commitFields(fields)}
+            />
+            <input
+              type="text"
+              className="tp-inline-input tp-centered-input tp-muted-input"
+              aria-label={copy.titlePageSource}
+              placeholder="Based on (optional)"
+              readOnly={locked}
+              value={fields.source}
+              onChange={(event) => updateField('source', event.target.value)}
+              onBlur={() => commitFields(fields)}
+            />
+          </div>
+          <div className="title-page-footer">
+            <textarea
+              className="tp-inline-input tp-contact-input"
+              aria-label={copy.titlePageContact}
+              placeholder="Contact details&#10;Production company&#10;Email / Phone"
+              rows={3}
+              readOnly={locked}
+              value={fields.contact}
+              onChange={(event) => updateField('contact', event.target.value)}
+              onBlur={() => commitFields(fields)}
+            />
+            <div className="title-page-meta">
+              <input
+                type="text"
+                className="tp-inline-input tp-date-input"
+                aria-label={copy.titlePageDraftDate}
+                placeholder="Draft date"
+                readOnly={locked}
+                value={fields.draftDate}
+                onChange={(event) => updateField('draftDate', event.target.value)}
+                onBlur={() => commitFields(fields)}
+              />
+            </div>
+          </div>
+        </section>
+
+        {notesOpen ? (
+          <aside className="title-page-notes-panel" aria-label={copy.titlePageNotes}>
+            <label>
+              {copy.titlePageNotes}
+              <textarea
+                rows={8}
+                readOnly={locked}
+                placeholder="Copyright, registration, or title page notes..."
+                value={fields.notes}
+                onChange={(event) => updateField('notes', event.target.value)}
+                onBlur={() => commitFields(fields)}
+              />
+            </label>
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function SnapshotsPane({
+  project,
+  fountain,
+  locked,
+  scriptInk,
+  onCommand,
+}: {
+  project: Project
+  fountain: string
+  locked: boolean
+  scriptInk: ScriptInkMode
+  onCommand: (command: Command) => void
+}) {
+  const [label, setLabel] = useState('')
+  const [snapshotColor, setSnapshotColor] = useState<RevisionColor | ''>(project.script?.revisionColor ?? '')
+  const [snapshotRound, setSnapshotRound] = useState<number>(project.script?.revisionRound ?? 1)
+  const [mode, setMode] = useState<'preview' | 'compare' | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+
+  const snapshots = useMemo(() => [...project.snapshots].reverse(), [project.snapshots])
+  const active = snapshots.find((item) => item.id === activeId) ?? null
+  const activeRevision = useMemo(() => resolveProjectRevision(project, fountain), [project, fountain])
+  const previewBlocks = useMemo(
+    () => (active && mode === 'preview' ? buildPreviewBlocks(active.fountain) : []),
+    [active, mode],
+  )
+  const diff = useMemo(
+    () => (active && mode === 'compare' ? diffScriptLines(active.fountain, fountain) : null),
+    [active, fountain, mode],
+  )
+
+  function saveSnapshot() {
+    const trimmed =
+      label.trim() ||
+      (snapshotColor
+        ? `${revisionColorLabel(snapshotColor, snapshotRound)} Draft`
+        : `Draft ${project.snapshots.length + 1}`)
+    const snapshot: Snapshot = {
+      id: newId(),
+      fountain,
+      sceneIds: project.scenes.map((scene) => scene.id),
+      label: trimmed,
+      createdAt: new Date().toISOString(),
+    }
+    if (snapshotColor) {
+      snapshot.revisionColor = snapshotColor
+      if (snapshotRound > 1) snapshot.revisionRound = snapshotRound
+    }
+    if (project.script?.revisionDate) snapshot.revisionDate = project.script.revisionDate
+    onCommand({ type: 'add-snapshot', snapshot })
+    setLabel('')
+    setNotice(fill(copy.snapshotSaved, { label: trimmed }))
+  }
+
+  function advanceRevision() {
+    const next = nextRevisionStep(project.script?.revisionColor, project.script?.revisionRound)
+    onCommand({
+      type: 'set-script-revision',
+      revisionColor: next.color,
+      revisionRound: next.round,
+    })
+    setSnapshotColor(next.color)
+    setSnapshotRound(next.round)
+  }
+
+  function restoreSnapshot(snapshot: Snapshot) {
+    if (locked || !project.script) return
+    const revised = reviseScript(project, snapshot.fountain)
+    onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+    setNotice(fill(copy.snapshotRestored, { label: snapshot.label ?? snapshot.id }))
+  }
+
+  const currentColor = project.script?.revisionColor ?? ''
+  const currentRound = project.script?.revisionRound ?? 1
+  const currentDate = project.script?.revisionDate ?? ''
+  const currentBaselineId = project.script?.revisionBaseSnapshotId ?? ''
+
+  return (
+    <div id="panel-snapshots" role="tabpanel" aria-labelledby="tab-snapshots" className="snapshots-pane">
+      <section className="revision-controls" aria-label={copy.revisionSettingsHeading}>
+        <h3>{copy.revisionSettingsHeading}</h3>
+        <div className="element-form">
+          <label>
+            {copy.revisionColorLabel}
+            <select
+              value={currentColor}
+              onChange={(event) => {
+                const value = event.target.value as RevisionColor | ''
+                onCommand({ type: 'set-script-revision', revisionColor: value || null })
+              }}
+            >
+              <option value="">{copy.revisionColorNone}</option>
+              {revisionColors.map((color) => (
+                <option key={color} value={color}>
+                  {revisionColorLabel(color)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {copy.revisionRoundLabel}
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={String(currentRound)}
+              onChange={(event) => {
+                const parsedNum = Number.parseInt(event.target.value, 10)
+                if (!Number.isFinite(parsedNum) || parsedNum < 1) return
+                onCommand({ type: 'set-script-revision', revisionRound: parsedNum })
+              }}
+            />
+          </label>
+          <button type="button" onClick={advanceRevision}>
+            {copy.nextRevisionAction}
+          </button>
+          <label>
+            {copy.revisionDateLabel}
+            <input
+              type="date"
+              value={currentDate}
+              onChange={(event) => {
+                const value = event.target.value
+                onCommand({ type: 'set-script-revision', revisionDate: value || null })
+              }}
+            />
+          </label>
+          <label>
+            {copy.revisionBaselineLabel}
+            <select
+              value={currentBaselineId}
+              onChange={(event) => {
+                const value = event.target.value
+                onCommand({ type: 'set-script-revision', revisionBaseSnapshotId: value || null })
+              }}
+            >
+              <option value="">{copy.revisionBaselineNone}</option>
+              {snapshots.map((snapshot, index) => (
+                <option key={snapshot.id} value={snapshot.id}>
+                  {snapshot.label ?? `Draft ${snapshots.length - index}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {activeRevision.comparison ? (
+          <p className="help" data-testid="revision-pages-summary">
+            {activeRevision.comparison.changedPages.length > 0
+              ? `${fill(copy.revisionChangedPagesSummary, {
+                  count: String(activeRevision.comparison.changedPages.length),
+                  pages: activeRevision.comparison.changedPages.length === 1 ? 'page' : 'pages',
+                })} (p. ${activeRevision.comparison.changedPages.join(', ')})`
+              : copy.revisionNoChangedPages}
+          </p>
+        ) : null}
+      </section>
+
+      <form
+        className="element-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          saveSnapshot()
+        }}
+      >
+        <label>
+          {copy.snapshotLabel}
+          <input type="text" value={label} onChange={(event) => setLabel(event.target.value)} />
+        </label>
+        <label>
+          {copy.snapshotRevisionColorLabel}
+          <select
+            value={snapshotColor}
+            onChange={(event) => setSnapshotColor(event.target.value as RevisionColor | '')}
+          >
+            <option value="">{copy.revisionColorNone}</option>
+            {revisionColors.map((color) => (
+              <option key={color} value={color}>
+                {revisionColorLabel(color)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {copy.revisionRoundLabel}
+          <input
+            type="number"
+            min={1}
+            step={1}
+            aria-label={`${copy.snapshotRevisionColorLabel} ${copy.revisionRoundLabel}`}
+            value={String(snapshotRound)}
+            onChange={(event) => {
+              const parsedNum = Number.parseInt(event.target.value, 10)
+              if (Number.isFinite(parsedNum) && parsedNum >= 1) setSnapshotRound(parsedNum)
+            }}
+          />
+        </label>
+        <button type="submit" className="primary">
+          {copy.saveSnapshot}
+        </button>
+      </form>
+
+      {notice ? (
+        <p className="scene-note" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      {snapshots.length === 0 ? (
+        <p>{copy.snapshotsEmpty}</p>
+      ) : (
+        <ul className="snapshot-list">
+          {snapshots.map((snapshot, index) => {
+            const title = snapshot.label ?? `Draft ${snapshots.length - index}`
+            const isBaseline = currentBaselineId === snapshot.id
+            return (
+              <li key={snapshot.id} className="snapshot-row">
+                <span className="snapshot-title">{title}</span>
+                {snapshot.revisionColor ? (
+                  <span className="revision-pill" data-rev-color={snapshot.revisionColor}>
+                    {revisionColorLabel(snapshot.revisionColor, snapshot.revisionRound)}
+                  </span>
+                ) : null}
+                {snapshot.createdAt ? (
+                  <time dateTime={snapshot.createdAt}>
+                    {formatSnapshotTime(snapshot.createdAt, project.settings.timeZone)}
+                  </time>
+                ) : null}
+                <button
+                  type="button"
+                  aria-pressed={isBaseline}
+                  onClick={() =>
+                    onCommand({
+                      type: 'set-script-revision',
+                      revisionBaseSnapshotId: isBaseline ? null : snapshot.id,
+                    })
+                  }
+                >
+                  {isBaseline ? copy.activeBaselineBadge : copy.useAsBaseline}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMode('preview')
+                  }}
+                >
+                  {copy.previewSnapshot}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMode('compare')
+                  }}
+                >
+                  {copy.compareSnapshot}
+                </button>
+                <button type="button" disabled={locked} onClick={() => restoreSnapshot(snapshot)}>
+                  {copy.restoreSnapshot}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeId === snapshot.id) setActiveId(null)
+                    onCommand({ type: 'remove-snapshot', snapshotId: snapshot.id })
+                  }}
+                >
+                  {copy.deleteSnapshot}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {active && mode === 'preview' ? (
+        <section className="editor-preview-panel" aria-label={copy.previewSnapshot}>
+          <h3>{active.label ?? copy.previewSnapshot}</h3>
+          <ScreenplayPreview blocks={previewBlocks} ink={scriptInk} />
+        </section>
+      ) : null}
+
+      {active && mode === 'compare' && diff ? (
+        <section className="snapshot-diff" aria-label={copy.compareSnapshot}>
+          <h3>{`${active.label ?? copy.snapshotsTab}: ${fill(copy.diffSummary, { added: String(diff.added), removed: String(diff.removed) })}`}</h3>
+          {diff.added === 0 && diff.removed === 0 ? (
+            <p>{copy.diffNoChanges}</p>
+          ) : (
+            <pre className="diff-view">
+              {diff.lines.map((line, index) => {
+                const prefix = line.kind === 'add' ? '+ ' : line.kind === 'remove' ? '- ' : '  '
+                return (
+                  <span key={index} className={`diff-line diff-${line.kind}`}>
+                    {`${prefix}${line.text}\n`}
+                  </span>
+                )
+              })}
+            </pre>
+          )}
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
+function ScreenplayPreview({
+  blocks,
+  ink,
+  changedLines,
+}: {
+  blocks: PreviewBlock[]
+  ink: ScriptInkMode
+  changedLines?: ReadonlySet<number>
+}) {
+  return (
+    <div className="screenplay-preview" data-ink={ink}>
+      {blocks.map((block, index) => {
+        const changed =
+          block.kind !== 'page_marker' && hasChangedLineInRange(changedLines, block.lineStart, block.lineEnd)
+        switch (block.kind) {
+          case 'scene_heading':
+            return (
+              <p
+                key={index}
+                id={`preview-scene-${block.sceneIndex}`}
+                className="sp-heading sp-line"
+                data-changed={changed ? 'true' : undefined}
+              >
+                {block.number ? <span className="sp-scene-num">{block.number} </span> : null}
+                {block.text}
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'action':
+            return (
+              <p key={index} className="sp-action sp-line" data-changed={changed ? 'true' : undefined}>
+                <EmphasisText text={block.text} />
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'dialogue':
+            return <DialogueView key={index} block={block.block} changedLines={changedLines} />
+          case 'dual_dialogue':
+            return (
+              <div key={index} className="sp-dual" data-changed={changed ? 'true' : undefined}>
+                <DialogueView block={block.left} changedLines={changedLines} />
+                <DialogueView block={block.right} changedLines={changedLines} />
+              </div>
+            )
+          case 'transition':
+            return (
+              <p key={index} className="sp-transition sp-line" data-changed={changed ? 'true' : undefined}>
+                {block.text}
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'centered':
+            return (
+              <p key={index} className="sp-centered sp-line" data-changed={changed ? 'true' : undefined}>
+                <EmphasisText text={block.text} />
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'section':
+            return (
+              <p
+                key={index}
+                className="sp-section sp-line"
+                data-depth={String(block.depth)}
+                data-changed={changed ? 'true' : undefined}
+              >
+                {block.text}
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'synopsis':
+            return (
+              <p key={index} className="sp-synopsis sp-line" data-changed={changed ? 'true' : undefined}>
+                {block.text}
+                {changed ? <ChangeBar /> : null}
+              </p>
+            )
+          case 'page_break':
+            return <hr key={index} className="sp-page-break" />
+          case 'page_marker':
+            return (
+              <div key={index} className="sp-page-marker" role="separator">
+                <span>{`Page ${block.page}`}</span>
+              </div>
+            )
+        }
+      })}
+    </div>
+  )
+}
+
+function ChangeBar() {
+  return (
+    <span className="sp-change-bar" aria-label="Revised">
+      *
+    </span>
+  )
+}
+
+function DialogueView({
+  block,
+  changedLines,
+}: {
+  block: DialogueBlock
+  changedLines?: ReadonlySet<number>
+}) {
+  const charChanged = hasChangedLineInRange(changedLines, block.characterLine)
+  return (
+    <div className="sp-dialogue-group">
+      <p className="sp-character sp-line" data-changed={charChanged ? 'true' : undefined}>
+        {block.character}
+        {charChanged ? <ChangeBar /> : null}
+      </p>
+      {block.items.map((item, index) => {
+        const lineChanged = hasChangedLineInRange(changedLines, item.line)
+        return (
+          <p
+            key={index}
+            className={
+              item.kind === 'parenthetical' ? 'sp-parenthetical sp-line' : 'sp-dialogue sp-line'
+            }
+            data-changed={lineChanged ? 'true' : undefined}
+          >
+            <EmphasisText text={item.text} />
+            {lineChanged ? <ChangeBar /> : null}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+function formatRevisionBadgeText(info: ActiveRevisionInfo): string {
+  const colorName = info.color ? revisionColorLabel(info.color, info.round) : ''
+  const count = info.comparison?.changedPages.length ?? 0
+  const detail = info.comparison
+    ? count > 0
+      ? fill(copy.revisionChangedPagesSummary, {
+          count: String(count),
+          pages: count === 1 ? 'page' : 'pages',
+        })
+      : copy.revisionNoChangedPages
+    : ''
+  if (colorName && detail) return fill(copy.revisionHeaderSummary, { color: colorName, detail })
+  if (colorName) return `${colorName} Revision`
+  return detail || 'Revision'
+}
+
+function EmphasisText({ text }: { text: string }) {
+  const runs = parseEmphasis(text)
+  return (
+    <>
+      {runs.map((run, index) => {
+        if (run.bold && run.italic) return <strong key={index}><em>{run.text}</em></strong>
+        if (run.bold) return <strong key={index}>{run.text}</strong>
+        if (run.italic) return <em key={index}>{run.text}</em>
+        if (run.underline) return <u key={index}>{run.text}</u>
+        return <span key={index}>{run.text}</span>
+      })}
+    </>
+  )
+}
+
+function elementKindLabel(kind: ReturnType<typeof classifyCursorLine>['kind']): string {
+  switch (kind) {
+    case 'scene-heading':
+      return 'Scene Heading'
+    case 'action':
+      return 'Action'
+    case 'character':
+      return 'Character'
+    case 'parenthetical':
+      return 'Parenthetical'
+    case 'dialogue':
+      return 'Dialogue'
+    case 'transition':
+      return 'Transition'
+    case 'note':
+      return 'Inline Note'
+    case 'title-page':
+      return 'Title Page'
+    case 'blank':
+      return 'Blank Line'
+  }
+}
+
+function formatStats(stats: ReturnType<typeof computeScriptStats>): string {
+  const pages = `${stats.pages} ${stats.pages === 1 ? 'page' : 'pages'}`
+  const mins = `~${stats.estimatedMinutes} min`
+  const words = `${stats.words} words`
+  const scenes = `${stats.scenes} ${stats.scenes === 1 ? 'scene' : 'scenes'}`
+  const chars = `${stats.characters} ${stats.characters === 1 ? 'character' : 'characters'}`
+  return `${pages} · ${mins} · ${words} · ${scenes} · ${chars}`
+}
+
+function formatMatchSnippet(text: string, start: number, end: number): string {
+  const from = Math.max(0, start - 14)
+  const to = Math.min(text.length, end + 14)
+  const raw = text.slice(from, to).replace(/\s+/g, ' ').trim()
+  return `${from > 0 ? '…' : ''}${raw}${to < text.length ? '…' : ''}`
+}
+
+function paperTone(intExt: 'INT' | 'EXT' | 'INT/EXT', timeOfDay: string): string {
+  const night = /NIGHT|EVENING|DUSK|MIDNIGHT/i.test(timeOfDay)
+  if (intExt === 'EXT') return night ? 'ext-night' : 'ext-day'
+  return night ? 'int-night' : 'int-day'
+}
+
+function formatSnapshotTime(iso: string, timeZone: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date)
+  } catch {
+    return new Intl.DateTimeFormat(undefined, options).format(date)
+  }
+}

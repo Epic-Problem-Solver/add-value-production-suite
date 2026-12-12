@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -60,7 +61,7 @@ test('locations keep manual details and look up an address or hospital', async (
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Locations' }).click()
+  await openSection(page, 'Locations')
   await expect(page.getByText(copy.locationsEmpty)).toBeVisible()
   await page.getByLabel(copy.locationName).fill('County barn')
   await page.getByRole('button', { name: copy.addLocation }).click()

@@ -1,6 +1,6 @@
 import { parseFountain, splitLines } from '../import/fountain'
 import { paginate } from '../paginate/paginate'
-import { letterProfile } from '../paginate/profiles'
+import { profileForPaper } from '../paginate/profiles'
 import { newId } from './ids'
 import type { Highlight, Id, Project, Scene, Script } from './types'
 
@@ -43,6 +43,49 @@ export interface TextSlice {
   elementId?: Id
 }
 
+export interface HighlightRange {
+  start: number
+  end: number
+  elementId: Id
+}
+
+/** Resolve all active highlight ranges once per scene body. Sorted by start, then end. */
+export function resolveHighlightRanges(sceneText: string, highlights: readonly Highlight[]): HighlightRange[] {
+  const ranges: HighlightRange[] = []
+  for (const highlight of highlights) {
+    if (highlight.lost) continue
+    const at = findOccurrence(sceneText, highlight.quote, highlight.occurrence)
+    if (at < 0) continue
+    ranges.push({ start: at, end: at + highlight.quote.length, elementId: highlight.elementId })
+  }
+  ranges.sort((a, b) => a.start - b.start || a.end - b.end)
+  return ranges
+}
+
+/** Slice one line using pre-resolved highlight ranges. Overlaps keep the earlier tag. */
+export function sliceLineWithRanges(
+  lineStart: number,
+  lineLength: number,
+  sceneText: string,
+  ranges: readonly HighlightRange[],
+): TextSlice[] {
+  const lineEnd = lineStart + lineLength
+  const slices: TextSlice[] = []
+  let cursor = lineStart
+  for (const range of ranges) {
+    if (range.start >= lineEnd) break
+    if (range.end <= cursor) continue
+    const start = Math.max(range.start, cursor)
+    const end = Math.min(range.end, lineEnd)
+    if (end <= start) continue
+    if (start > cursor) slices.push({ text: sceneText.slice(cursor, start) })
+    slices.push({ text: sceneText.slice(start, end), elementId: range.elementId })
+    cursor = end
+  }
+  if (cursor < lineEnd) slices.push({ text: sceneText.slice(cursor, lineEnd) })
+  return slices
+}
+
 /** One source line, with tag ranges that fall on it. Overlaps keep the earlier tag. */
 export function lineSlices(
   lineStart: number,
@@ -50,28 +93,7 @@ export function lineSlices(
   sceneText: string,
   highlights: readonly Highlight[],
 ): TextSlice[] {
-  const ranges: { start: number; end: number; elementId: Id }[] = []
-  const lineEnd = lineStart + line.length
-  for (const highlight of highlights) {
-    if (highlight.lost) continue
-    const at = findOccurrence(sceneText, highlight.quote, highlight.occurrence)
-    if (at < 0) continue
-    const start = Math.max(at, lineStart)
-    const end = Math.min(at + highlight.quote.length, lineEnd)
-    if (end > start) ranges.push({ start, end, elementId: highlight.elementId })
-  }
-  ranges.sort((a, b) => a.start - b.start || a.end - b.end)
-  const slices: TextSlice[] = []
-  let cursor = lineStart
-  for (const range of ranges) {
-    if (range.end <= cursor) continue
-    const start = Math.max(range.start, cursor)
-    if (start > cursor) slices.push({ text: sceneText.slice(cursor, start) })
-    slices.push({ text: sceneText.slice(start, range.end), elementId: range.elementId })
-    cursor = range.end
-  }
-  if (cursor < lineEnd) slices.push({ text: sceneText.slice(cursor, lineEnd) })
-  return slices
+  return sliceLineWithRanges(lineStart, line.length, sceneText, resolveHighlightRanges(sceneText, highlights))
 }
 
 export function retargetHighlights(highlights: readonly Highlight[], text: string): Highlight[] {
@@ -185,7 +207,7 @@ function keepScene(previous: Scene, fresh: Scene, locked: boolean, text: string)
 export function reviseScript(project: Project, fountain: string, ids: () => Id = newId): { script: Script; scenes: Scene[] } {
   if (!project.script) throw new Error('There is no script to edit.')
   const parsed = parseFountain(fountain, ids)
-  const map = paginate(fountain, letterProfile)
+  const map = paginate(fountain, profileForPaper(project.settings.paper))
   const pdf = project.script.source === 'pdf'
   const measured =
     map.scenes.length === parsed.scenes.length

@@ -1,5 +1,5 @@
 import type { FountainParse } from './fountain'
-import { importScriptBytes, withMeasuredPages, type ImportRejected, type ImportedScript } from './script'
+import { importScriptBytes, type ImportRejected, type ImportedScript } from './script'
 
 /** Parse Fountain off the main thread. The worker posts the same value as parseFountain. */
 export function parseFountainInWorker(text: string): Promise<FountainParse> {
@@ -18,15 +18,13 @@ export function parseFountainInWorker(text: string): Promise<FountainParse> {
 }
 
 /**
- * Parse a Fountain, Final Draft, or text file off the main thread.
+ * Parse and paginate a Fountain, Final Draft, or text file off the main thread.
  * PDF stays on the main thread: pdf.js starts its own worker, and a second worker inside this one fails the import.
  */
 export async function importScriptFile(name: string, bytes: Uint8Array): Promise<ImportedScript | ImportRejected> {
   const base = name.split(/[/\\]/).pop() ?? name
   if (base.toLowerCase().endsWith('.pdf')) return importScriptBytes(name, bytes)
-  const parsed = await importScriptInWorker(name, bytes)
-  if (!parsed.ok) return parsed
-  return withMeasuredPages(parsed)
+  return importScriptInWorker(name, bytes)
 }
 
 /** Parse a text script file off the main thread. */

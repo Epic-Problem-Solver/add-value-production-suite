@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, fill } from '../../src/ui/copy'
@@ -19,7 +20,7 @@ test('keyboard and drag schedule a scene, and a day break stays out of the boney
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.getByRole('heading', { name: 'Boneyard (2)' })).toBeVisible()
 
   const sceneOne = page.getByRole('button', { name: 'Move strip, scene 1', exact: true })

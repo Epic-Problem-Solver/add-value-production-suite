@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Project } from '../model'
 import { paginate } from '../paginate/paginate'
 import { saveSidesFile } from '../pdf/save-sides'
@@ -21,13 +21,28 @@ export function Sides({ project }: { project: Project | undefined }) {
   const [holding, setHolding] = useState(false)
   const [status, setStatus] = useState('')
   const [held, setHeld] = useState<{ id: string; pick: SidesPick | null }>({ id: '', pick: null })
+  const [highlighted, setHighlighted] = useState<Record<string, boolean>>({})
   const projectId = project?.id ?? ''
   const pick = held.id === projectId ? held.pick : null
-  const days = project ? shootDays(project) : []
-  const sets = project ? sideSets(project) : []
-  const characters = project ? sideCharacters(project) : []
-  const listed = project ? project.scenes.filter((scene) => !scene.omitted) : []
-  const ready = project !== undefined && pick !== null && canPrint(project) && chosenScenes(project, pick).length > 0
+  const days = useMemo(() => (project ? shootDays(project) : []), [project])
+  const sets = useMemo(() => (project ? sideSets(project) : []), [project])
+  const characters = useMemo(() => (project ? sideCharacters(project) : []), [project])
+  const listed = useMemo(() => (project ? project.scenes.filter((scene) => !scene.omitted) : []), [project])
+  const script = project?.script ?? null
+  const paper = project?.settings.paper ?? 'letter'
+  const printable = useMemo(() => canPrint(script, paper), [paper, script])
+  const selectedScenes = useMemo(
+    () => (project && pick ? chosenScenes(project, pick) : []),
+    [pick, project],
+  )
+  const scriptLines = useMemo(
+    () => (script?.fountain ? script.fountain.split(/\r\n|\r|\n/) : []),
+    [script],
+  )
+  const ready = useMemo(
+    () => project !== undefined && pick !== null && printable && selectedScenes.length > 0,
+    [pick, printable, project, selectedScenes.length],
+  )
 
   function setPick(next: SidesPick | null) {
     setHeld({ id: projectId, pick: next })
@@ -132,6 +147,46 @@ export function Sides({ project }: { project: Project | undefined }) {
           <button type="button" disabled={!ready || holding} onClick={() => void onExport()}>
             {copy.exportSidesPdf}
           </button>
+          {selectedScenes.length > 0 && scriptLines.length > 0 ? (
+            <section className="sides-reader" aria-label={copy.sidesModeReader}>
+              <div className="sides-reader-head">
+                <h2>{`${copy.sidesModeReader} (${selectedScenes.length})`}</h2>
+                {Object.values(highlighted).some(Boolean) ? (
+                  <button type="button" onClick={() => setHighlighted({})}>
+                    {copy.sidesClearHighlights}
+                  </button>
+                ) : null}
+              </div>
+              {selectedScenes.map((scene) => {
+                const slice = scriptLines.slice(Math.max(0, scene.lineStart - 1), scene.lineEnd)
+                return (
+                  <article key={scene.id} className="sides-scene-sheet">
+                    <h3>{`${scene.number} · ${scene.heading}`}</h3>
+                    <div className="sides-lines">
+                      {slice.map((line, idx) => {
+                        const key = `${scene.id}:${idx}`
+                        const isMarked = Boolean(highlighted[key])
+                        if (!line.trim()) return <div key={key} className="sides-blank" aria-hidden="true" />
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            className={isMarked ? 'sides-line marked' : 'sides-line'}
+                            aria-pressed={isMarked}
+                            onClick={() =>
+                              setHighlighted((current) => ({ ...current, [key]: !current[key] }))
+                            }
+                          >
+                            {line}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </article>
+                )
+              })}
+            </section>
+          ) : null}
         </>
       ) : null}
       <p role="status">{status}</p>
@@ -139,11 +194,10 @@ export function Sides({ project }: { project: Project | undefined }) {
   )
 }
 
-function canPrint(project: Project): boolean {
-  const script = project.script
+function canPrint(script: Project['script'], paper: Project['settings']['paper']): boolean {
   if (!script) return false
   if (script.source === 'pdf') return true
-  return paginate(script.fountain, paperProfile(project.settings.paper)).pageCount > 0
+  return paginate(script.fountain, paperProfile(paper)).pageCount > 0
 }
 
 async function loadOriginal(project: Project): Promise<Uint8Array | undefined> {

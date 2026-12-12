@@ -1,7 +1,34 @@
-import { useState } from 'react'
-import { newId, unusedColor, unusedLetter, type Command, type Element, type Project } from '../model'
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
+import {
+  newId,
+  prepStatuses,
+  unusedColor,
+  unusedLetter,
+  type AtomicCommand,
+  type Command,
+  type Contact,
+  type Element,
+  type PrepStatus,
+  type Project,
+} from '../model'
+import { effectivePrepStatus } from '../model/continuity'
+import { listContacts } from '../store/db'
+import { ContinuityMatrix } from './ContinuityMatrix'
 import { copy, fill } from './copy'
 import { ExportElements } from './ExportElements'
+import { MediaThumb } from './media'
+import { storeImageFile } from './media-store'
+import { PrepChecklist } from './PrepChecklist'
+import { TagAllPanel } from './TagAllPanel'
+
+type ElementsTab = 'manage' | 'prep' | 'continuity'
+
+const prepStatusCopy: Record<PrepStatus, string> = {
+  needed: copy.prepStatusNeeded,
+  sourced: copy.prepStatusSourced,
+  rented: copy.prepStatusRented,
+  ready: copy.prepStatusReady,
+}
 
 function elementLabel(element: Element): string {
   return element.castId ? `${element.castId} ${element.name}` : element.name
@@ -19,6 +46,7 @@ export function Categories({
   onProfile,
   onSelectScene,
   onUndo,
+  showPrepTabs = false,
 }: {
   project: Project
   onCommand: (command: Command) => void
@@ -26,7 +54,9 @@ export function Categories({
   onProfile: (elementId: string | null) => void
   onSelectScene: (sceneId: string) => void
   onUndo: () => void
+  showPrepTabs?: boolean
 }) {
+  const [activeTab, setActiveTab] = useState<ElementsTab>('manage')
   const [categoryName, setCategoryName] = useState('')
   const [elementName, setElementName] = useState('')
   const [picked, setPicked] = useState<string[]>([])
@@ -34,6 +64,25 @@ export function Categories({
   const [askCategory, setAskCategory] = useState(false)
   const [newName, setNewName] = useState('')
   const [notice, setNotice] = useState('')
+  const [blackoutDraft, setBlackoutDraft] = useState('')
+  const [tagAllOpenForId, setTagAllOpenForId] = useState<string | null>(null)
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const profilePhotoInputRef = useRef<HTMLInputElement>(null)
+  const profileVendorListId = useId()
+
+  useEffect(() => {
+    let cancel = false
+    listContacts()
+      .then((rows) => {
+        if (!cancel) setContacts(rows)
+      })
+      .catch(() => {
+        if (!cancel) setContacts([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
   const elementReady = elementName.trim().length > 0 && picked.length > 0
   const selected = project.elements.filter((element) => selectedIds.includes(element.id))
   const confirmedElements = project.elements.filter((element) => element.status !== 'suggested')
@@ -94,21 +143,23 @@ export function Categories({
   function mergeInto(categoryId: string | null) {
     const keeper = selected[0]
     if (!keeper || selected.length < 2) return
+    const commands: AtomicCommand[] = []
     if (categoryId) {
       for (const element of selected) {
         if (element.categoryIds.length === 1 && element.categoryIds[0] === categoryId) continue
-        onCommand({
+        commands.push({
           type: 'update-element',
           elementId: element.id,
           patch: { categoryIds: [categoryId] },
         })
       }
     }
-    onCommand({
+    commands.push({
       type: 'merge-elements',
       keepId: keeper.id,
       dropIds: selected.slice(1).map((element) => element.id),
     })
+    onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
     setNotice(fill(copy.merged, { count: String(selected.length), name: keeper.name }))
     setSelectedIds([])
     setAskCategory(false)
@@ -126,15 +177,89 @@ export function Categories({
   function renameSelected() {
     const name = newName.trim()
     if (!name || selected.length < 2) return
+    const commands: AtomicCommand[] = []
     for (const element of selected) {
       if (element.name === name) continue
-      onCommand({ type: 'update-element', elementId: element.id, patch: { name } })
+      commands.push({ type: 'update-element', elementId: element.id, patch: { name } })
+    }
+    if (commands.length > 0) {
+      onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
     }
     setNewName('')
   }
 
+  async function onProfilePhotoSelected(element: Element, event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const stored = await storeImageFile(file)
+    onCommand({
+      type: 'batch',
+      commands: [
+        { type: 'add-media', hash: stored.hash, media: stored.media },
+        { type: 'update-element', elementId: element.id, patch: { photo: stored.hash } },
+      ],
+    })
+    setNotice(copy.prepPhotoSaved)
+  }
+
+  function updateProfileVendor(element: Element, raw: string) {
+    const trimmed = raw.trim()
+    const current = element.vendor ?? ''
+    if (trimmed === current) return
+    const matched = contacts.find(
+      (contact) => contact.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    )
+    onCommand({
+      type: 'update-element',
+      elementId: element.id,
+      patch: {
+        vendor: trimmed.length > 0 ? trimmed : null,
+        vendorContactId: matched ? matched.id : null,
+      },
+    })
+  }
+
+  const currentTab: ElementsTab = showPrepTabs ? activeTab : 'manage'
+
   return (
     <section className="categories">
+      {showPrepTabs ? (
+        <div className="elements-tabs" role="tablist" aria-label={copy.elementsTabManage}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'manage'}
+            onClick={() => setActiveTab('manage')}
+          >
+            {copy.elementsTabManage}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'prep'}
+            onClick={() => setActiveTab('prep')}
+          >
+            {copy.elementsTabPrep}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={currentTab === 'continuity'}
+            onClick={() => setActiveTab('continuity')}
+          >
+            {copy.elementsTabContinuity}
+          </button>
+        </div>
+      ) : null}
+      {currentTab === 'prep' ? (
+        <PrepChecklist project={project} onCommand={onCommand} />
+      ) : null}
+      {currentTab === 'continuity' ? (
+        <ContinuityMatrix project={project} onCommand={onCommand} />
+      ) : null}
+      {currentTab === 'manage' ? (
+      <>
       <h2>{copy.categoriesHeading}</h2>
       {project.script ? (
         <button type="button" onClick={() => onCommand({ type: 'renumber-cast' })}>
@@ -396,6 +521,109 @@ export function Categories({
               }}
             />
           </label>
+          <div className="element-prep-grid">
+            <label>
+              {copy.prepStatusLabel}
+              <select
+                value={effectivePrepStatus(profile)}
+                onChange={(event) =>
+                  onCommand({
+                    type: 'update-element',
+                    elementId: profile.id,
+                    patch: { prepStatus: event.target.value as PrepStatus },
+                  })
+                }
+              >
+                {prepStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {prepStatusCopy[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {copy.prepVendorLabel}
+              <input
+                type="text"
+                list={profileVendorListId}
+                placeholder={copy.prepVendorPlaceholder}
+                key={`${profile.id}:vendor:${profile.vendor ?? ''}`}
+                defaultValue={profile.vendor ?? ''}
+                onBlur={(event) => updateProfileVendor(profile, event.target.value)}
+              />
+            </label>
+          </div>
+          <datalist id={profileVendorListId}>
+            {contacts.map((contact) => (
+              <option key={contact.id} value={contact.name} />
+            ))}
+          </datalist>
+          <div className="element-photo-box">
+            <span>{copy.prepPhotoLabel}</span>
+            <div className="prep-card-photo">
+              <MediaThumb
+                hash={profile.photo}
+                alt={`${copy.prepPhotoLabel} — ${profile.name}`}
+                className="element-photo-preview"
+              />
+              <input
+                ref={profilePhotoInputRef}
+                type="file"
+                accept="image/*"
+                className="file-input"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => void onProfilePhotoSelected(profile, event)}
+              />
+              <button type="button" onClick={() => profilePhotoInputRef.current?.click()}>
+                {profile.photo ? copy.prepReplacePhoto : copy.prepUploadPhoto}
+              </button>
+              {profile.photo ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onCommand({
+                      type: 'update-element',
+                      elementId: profile.id,
+                      patch: { photo: null },
+                    })
+                  }
+                >
+                  {copy.prepRemovePhoto}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {project.script ? (
+            <div>
+              <button
+                type="button"
+                aria-expanded={tagAllOpenForId === profile.id}
+                onClick={() =>
+                  setTagAllOpenForId((current) => (current === profile.id ? null : profile.id))
+                }
+              >
+                {copy.tagAllOccurrences}
+              </button>
+              {tagAllOpenForId === profile.id ? (
+                <TagAllPanel
+                  key={profile.id}
+                  project={project}
+                  element={profile}
+                  onCommand={onCommand}
+                  onDone={(count) =>
+                    setNotice(
+                      fill(copy.tagAllDone, {
+                        count: String(count),
+                        name: profile.name,
+                      }),
+                    )
+                  }
+                  onClose={() => setTagAllOpenForId(null)}
+                />
+              ) : null}
+            </div>
+          ) : null}
           <fieldset>
             <legend>{copy.elementCategories}</legend>
             {project.categories.map((category) => (
@@ -416,6 +644,56 @@ export function Categories({
                 {category.name}
               </label>
             ))}
+          </fieldset>
+          <fieldset>
+            <legend>{copy.blackoutDates}</legend>
+            <div className="availability-row">
+              <label>
+                {copy.blackoutDateInput}
+                <input
+                  type="date"
+                  value={blackoutDraft}
+                  onChange={(event) => setBlackoutDraft(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
+                onClick={() => {
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
+                  const next = [...new Set([...(profile.blackoutDates ?? []), blackoutDraft])].sort()
+                  onCommand({ type: 'update-element', elementId: profile.id, patch: { blackoutDates: next } })
+                  setBlackoutDraft('')
+                }}
+              >
+                {copy.addBlackoutDate}
+              </button>
+            </div>
+            {(profile.blackoutDates?.length ?? 0) === 0 ? (
+              <p className="help">{copy.noBlackoutDates}</p>
+            ) : (
+              <ul className="date-pill-list">
+                {(profile.blackoutDates ?? []).map((date) => (
+                  <li key={date} className="date-pill">
+                    <span>{date}</span>
+                    <button
+                      type="button"
+                      aria-label={fill(copy.removeBlackoutDate, { date })}
+                      onClick={() => {
+                        const remaining = (profile.blackoutDates ?? []).filter((item) => item !== date)
+                        onCommand({
+                          type: 'update-element',
+                          elementId: profile.id,
+                          patch: { blackoutDates: remaining.length > 0 ? remaining : null },
+                        })
+                      }}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </fieldset>
           {appearances.length > 0 ? (
             <ul className="element-list">
@@ -438,6 +716,8 @@ export function Categories({
             {copy.removeEverywhere}
           </button>
         </section>
+      ) : null}
+      </>
       ) : null}
     </section>
   )

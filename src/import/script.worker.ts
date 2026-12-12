@@ -1,6 +1,7 @@
-// Worker entry for text script import. The main thread posts { name, bytes }.
+// Worker entry for text script import and pagination. The main thread posts { name, bytes }.
 // PDF stays on the main thread so this bundle does not load pdf.js.
 
+import { withMeasuredPages } from './script'
 import { importTextScript } from './text'
 
 const ctx = self as unknown as {
@@ -13,5 +14,6 @@ ctx.onmessage = (event) => {
   const bytes = event.data?.bytes
   if (typeof name !== 'string' || !(bytes instanceof ArrayBuffer)) return
   const text = new TextDecoder().decode(bytes)
-  ctx.postMessage(importTextScript(name, text))
+  const parsed = importTextScript(name, text)
+  ctx.postMessage(parsed.ok ? withMeasuredPages(parsed) : parsed)
 }

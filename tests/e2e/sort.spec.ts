@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -19,7 +20,7 @@ test('sorting strips can be undone', async ({ page }) => {
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await page.getByRole('combobox', { name: copy.sortStrips }).selectOption({ label: copy.sortIntExt })
   await page.getByRole('button', { name: copy.sortStrips }).click()
   await expect(page.getByText(copy.stripsSortedUndo)).toBeVisible()

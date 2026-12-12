@@ -11,6 +11,7 @@ const topMargin = 1 * point
 const rightMargin = 1 * point
 const pageNumberTop = 0.5 * point
 const sceneNumberX = 0.5 * point
+const changeBarOffset = 0.2 * point
 
 const pageSize = {
   letter: { width: 8.5 * point, height: 11 * point },
@@ -34,6 +35,9 @@ export interface ScriptPdfInput {
   author?: string
   sceneNumbers?: readonly string[]
   fontBytes: Uint8Array
+  changedLines?: ReadonlySet<number>
+  revisedPagesOnly?: boolean
+  revisionHeader?: string
 }
 
 /** One PDF page per pagination page. Line count and page breaks come from the same map as eighths. */
@@ -42,14 +46,28 @@ export function scriptSpec(input: ScriptPdfInput): PdfSpec {
   const lines = layoutLines(input.fountain, profile)
   const size = pageSize[profile.id]
   const pages: PdfPageSpec[] = []
+  const changedLines = input.changedLines
+  const revisionHeader = input.revisionHeader?.trim()
   for (let start = 0; start < lines.length; start += profile.linesPerPage) {
     const slice = lines.slice(start, start + profile.linesPerPage)
-    const pageNumber = pages.length + 1
+    const pageNumber = Math.floor(start / profile.linesPerPage) + 1
+    const pageHasChange = changedLines
+      ? slice.some((line) => changedLines.has(line.sourceLine))
+      : false
+    if (input.revisedPagesOnly && !pageHasChange) continue
     const runs: PdfRun[] = []
+    if (revisionHeader) {
+      runs.push(revisionHeaderRun(revisionHeader, size.height))
+    }
     if (pageNumber > 1) runs.push(pageNumberRun(pageNumber, size.width, size.height))
     slice.forEach((line, index) => {
       const y = baseline(index, size.height)
-      if (line.text) runs.push({ text: line.text, x: xFor(line, size.width), y, size: printTokens.bodyPt })
+      if (line.text) {
+        runs.push({ text: line.text, x: xFor(line, size.width), y, size: printTokens.bodyPt })
+        if (changedLines?.has(line.sourceLine)) {
+          runs.push({ text: '*', x: changeBarX(size.width), y, size: printTokens.bodyPt })
+        }
+      }
       const number = input.sceneNumbers?.[line.sceneIndex]
       if (number && isHeadingStart(lines, start + index)) {
         runs.push({ text: number, x: sceneNumberX, y, size: printTokens.bodyPt })
@@ -72,10 +90,22 @@ export async function scriptPdf(input: ScriptPdfInput, backend: PdfBackend = 'pd
   return renderPdf(scriptSpec(input), backend)
 }
 
-export async function loadScriptFont(): Promise<Uint8Array> {
-  const response = await fetch(fontUrl)
-  if (!response.ok) throw new Error('Script font is missing.')
-  return new Uint8Array(await response.arrayBuffer())
+let cachedFont: Promise<Uint8Array> | null = null
+
+export function loadScriptFont(): Promise<Uint8Array> {
+  if (!cachedFont) {
+    cachedFont = fetch(fontUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error('Script font is missing.')
+        return response.arrayBuffer()
+      })
+      .then((buffer) => new Uint8Array(buffer))
+      .catch((error: unknown) => {
+        cachedFont = null
+        throw error
+      })
+  }
+  return cachedFont
 }
 
 export function paperProfile(paper: 'letter' | 'a4'): PrintProfile {
@@ -106,4 +136,17 @@ function pageNumberRun(pageNumber: number, pageWidth: number, pageHeight: number
     y: pageHeight - pageNumberTop - printTokens.linePt,
     size: printTokens.bodyPt,
   }
+}
+
+function revisionHeaderRun(text: string, pageHeight: number): PdfRun {
+  return {
+    text,
+    x: feed.scene_heading,
+    y: pageHeight - pageNumberTop - printTokens.linePt,
+    size: printTokens.smallPt,
+  }
+}
+
+function changeBarX(pageWidth: number): number {
+  return pageWidth - rightMargin + changeBarOffset
 }

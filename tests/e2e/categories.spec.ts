@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -13,7 +14,7 @@ test('categories show their letters and an element can use two', async ({ page }
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Breakdown' }).click()
+  await openSection(page, 'Breakdown')
   await expect(page.getByRole('heading', { name: 'Breakdown' })).toBeVisible()
   await expect(page.getByText(copy.breakdownEmpty)).toBeVisible()
   await expect(page.locator('.chip[data-color="color-cat-cast"]')).toHaveText('C')

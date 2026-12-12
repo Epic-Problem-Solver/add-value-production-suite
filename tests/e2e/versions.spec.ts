@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -19,7 +20,7 @@ test('a schedule can be renamed, duplicated, and switched', async ({ page }) => 
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
 
   const schedule = page.getByRole('combobox', { name: copy.switchSchedule })
   const name = page.getByRole('textbox', { name: copy.scheduleName })

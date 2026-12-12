@@ -46,6 +46,10 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --nav-collapse: 720px;
+  --desktop-min: 1080px;
+  --rail-width: 76px;
+  --nav-panel-width: 168px;
+  --inspector-width: 272px;
 
   /* Roomy is the safe default (phone, unknown devices, first paint). */
   --density-row: 44px;
@@ -62,6 +66,35 @@
   --border-width: 1px;
   --color-print-ink: #000000;
   --color-print-paper: #ffffff;
+  --geo-hub-fill: #1d5bbf;
+  --geo-hub-stroke: #14428f;
+  --geo-hub-ink: #ffffff;
+  --geo-bubble-amber: #f6cc52;
+  --geo-bubble-sage: #b8dda3;
+  --geo-bubble-sky: #b9d3ff;
+  --geo-bubble-rose: #f6c1c1;
+  --geo-bubble-lavender: #d9c7f5;
+  --geo-bubble-paper: #ffffff;
+  --geo-border-default: #8f8f88;
+  --geo-border-amber: #e0a800;
+  --geo-border-red: #d32f2f;
+  --geo-border-ink: #000000;
+  --geo-border-blue: #1d5bbf;
+  --geo-line: #5c636a;
+  --geo-ink: #111111;
+  --color-rev-white: #ffffff;
+  --color-rev-blue: #b9d3ff;
+  --color-rev-pink: #f8c6df;
+  --color-rev-yellow: #fff3a6;
+  --color-rev-green: #b8e6c1;
+  --color-rev-goldenrod: #f7cf86;
+  --color-rev-buff: #f2e2be;
+  --color-rev-salmon: #f9c4b0;
+  --color-rev-cherry: #f6b5bc;
+  --color-rev-tan: #e5cfa8;
+  --color-rev-ivory: #f8f5e6;
+  --color-rev-gray: #d8dadc;
+  --color-rev-lavender: #dfd0f7;
 }
 
 /* Compact: wide window and a fine pointer with hover (mouse or trackpad). */

@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -22,7 +23,7 @@ test('export elements CSV writes the element row', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Breakdown' }).click()
+  await openSection(page, 'Breakdown')
   await page.getByRole('checkbox', { name: 'Props', exact: true }).check()
   await page.getByRole('textbox', { name: copy.elementName, exact: true }).fill('Red umbrella')
   await page.getByRole('button', { name: copy.addElement }).click()

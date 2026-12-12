@@ -54,10 +54,15 @@ export function ScenePanel({
     if (!name) return
     const id = newId()
     patch({
-      type: 'add-location',
-      location: { id, name, address: '', parking: '', scoutingNotes: '' },
+      type: 'batch',
+      commands: [
+        {
+          type: 'add-location',
+          location: { id, name, address: '', parking: '', scoutingNotes: '' },
+        },
+        { type: 'update-scene', sceneId: scene.id, patch: { locationId: id } },
+      ],
     })
-    patch({ type: 'update-scene', sceneId: scene.id, patch: { locationId: id } })
     setLocationName('')
   }
 

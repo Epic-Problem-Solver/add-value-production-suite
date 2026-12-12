@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { newId, type Contact, type Department, type Project } from '../model'
+import { newId, type CastingCandidate, type Contact, type Department, type Project } from '../model'
+import { deepEqual } from '../model/equal'
 import { expiredBackupIds } from './backups'
 
 export interface StoredProject {
@@ -25,13 +26,14 @@ interface AvpsDb extends DBSchema {
   projects: { key: string; value: StoredProject }
   contacts: { key: string; value: Contact }
   companyDepartments: { key: string; value: Department }
+  talent: { key: string; value: CastingCandidate }
   media: { key: string; value: StoredMedia }
   backups: { key: string; value: StoredBackup; indexes: { 'by-project': string } }
   handles: { key: string; value: FileSystemFileHandle }
 }
 
 const DATABASE = 'avps'
-const DATABASE_VERSION = 3
+const DATABASE_VERSION = 4
 const ORIGINAL_PREFIX = 'original:'
 
 let opening: Promise<IDBPDatabase<AvpsDb>> | null = null
@@ -49,29 +51,31 @@ function open(): Promise<IDBPDatabase<AvpsDb>> {
         }
         if (oldVersion < 2) database.createObjectStore('handles')
         if (oldVersion < 3) database.createObjectStore('companyDepartments', { keyPath: 'id' })
+        if (oldVersion < 4) database.createObjectStore('talent', { keyPath: 'id' })
       },
     })
   }
   return opening
 }
 
-function sameProject(a: Project, b: Project): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
+export function sortStoredProjects(rows: readonly StoredProject[]): StoredProject[] {
+  return [...rows].sort((a, b) => b.savedAt.localeCompare(a.savedAt) || a.project.id.localeCompare(b.project.id))
 }
 
 export async function listStoredProjects(): Promise<StoredProject[]> {
   const database = await open()
   const rows = await database.getAll('projects')
-  return rows.sort((a, b) => b.savedAt.localeCompare(a.savedAt) || a.project.id.localeCompare(b.project.id))
+  return sortStoredProjects(rows)
 }
 
-export async function saveStoredProject(project: Project): Promise<void> {
+export async function putStoredProject(project: Project): Promise<StoredProject> {
   const database = await open()
   const tx = database.transaction(['projects', 'backups'], 'readwrite')
   const projects = tx.objectStore('projects')
   const backups = tx.objectStore('backups')
   const existing = await projects.get(project.id)
-  if (!existing || !sameProject(existing.project, project)) {
+  let saved: StoredProject
+  if (!existing || !deepEqual(existing.project, project)) {
     if (existing) {
       const backup: StoredBackup = {
         id: newId(),
@@ -83,9 +87,17 @@ export async function saveStoredProject(project: Project): Promise<void> {
       const all = await backups.index('by-project').getAll(project.id)
       for (const id of expiredBackupIds(all)) await backups.delete(id)
     }
-    await projects.put({ project, savedAt: new Date().toISOString() })
+    saved = { project, savedAt: new Date().toISOString() }
+    await projects.put(saved)
+  } else {
+    saved = existing
   }
   await tx.done
+  return saved
+}
+
+export async function saveStoredProject(project: Project): Promise<void> {
+  await putStoredProject(project)
 }
 
 export async function deleteStoredProject(id: string): Promise<void> {
@@ -186,6 +198,22 @@ export async function saveCompanyDepartment(department: Department): Promise<voi
 export async function deleteCompanyDepartment(id: string): Promise<void> {
   const database = await open()
   await database.delete('companyDepartments', id)
+}
+
+export async function listTalent(): Promise<CastingCandidate[]> {
+  const database = await open()
+  const rows = await database.getAll('talent')
+  return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
+export async function saveTalent(candidate: CastingCandidate): Promise<void> {
+  const database = await open()
+  await database.put('talent', candidate)
+}
+
+export async function deleteTalent(id: string): Promise<void> {
+  const database = await open()
+  await database.delete('talent', id)
 }
 
 export async function saveMedia(hash: string, media: StoredMedia): Promise<void> {

@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -15,7 +16,7 @@ test('a schedule with no script can add a strip by hand', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.getByText(copy.stripsEmpty)).toBeVisible()
   await page.getByRole('textbox', { name: copy.stripTitle }).fill('Pickup')
   await page.getByRole('spinbutton', { name: copy.eighths }).fill('4')
@@ -37,7 +38,7 @@ test('each scene gets a labelled strip', async ({ page }) => {
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.locator('[data-paper="int-day"]')).toContainText('INT. BARN - DAY')
   await expect(page.locator('[data-paper="ext-night"]')).toContainText('EXT. ROAD - NIGHT')
   await expect(page.getByRole('heading', { name: 'Boneyard (2)' })).toBeVisible()

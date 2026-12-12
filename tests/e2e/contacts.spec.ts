@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -50,7 +51,7 @@ test('contacts save on this device and can join a project', async ({ page }) => 
   await page.goto('/')
   await page.getByRole('button', { name: copy.newProject }).click()
   await page.getByRole('link', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: 'Contacts' }).click()
+  await openSection(page, 'Contacts')
   const projectDeps = page.getByRole('region', { name: copy.projectDepartments })
   await projectDeps.getByLabel(copy.departmentName).fill('Camera')
   await projectDeps.getByRole('button', { name: copy.addDepartment }).click()

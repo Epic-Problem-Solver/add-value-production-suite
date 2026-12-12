@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import { expect, test } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
 
@@ -15,10 +16,11 @@ test('a locked insert after 12 is 12A and an omitted scene can be restored', asy
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'INT. BARN - DAY' })).toBeVisible()
-  await page.getByRole('link', { name: 'Script' }).click()
+  await openSection(page, 'Script')
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
   await page.getByRole('button', { name: copy.lockScript }).click()
   await expect(page.getByRole('button', { name: copy.unlockScript })).toBeVisible()
-  await page.getByRole('link', { name: 'Breakdown' }).click()
+  await openSection(page, 'Breakdown')
   await expect(page.getByText(copy.scriptLocked)).toBeVisible()
   await page.getByRole('button', { name: copy.insertScene }).click()
   await expect(page.getByRole('textbox', { name: copy.sceneNumber }).nth(1)).toHaveValue('12A')

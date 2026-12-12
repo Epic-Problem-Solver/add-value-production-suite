@@ -1,4 +1,4 @@
-import { zipSync, type Zippable } from 'fflate'
+import { zip, type Zippable } from 'fflate'
 import { callSheetView, type CallSheetView } from '../callsheet/document'
 import { callSheetFileName, personInitials } from '../files/name'
 import type { CallSheet, Contact, Project } from '../model/types'
@@ -42,17 +42,27 @@ export async function callSheetZip(
   fontBytes: Uint8Array,
 ): Promise<Uint8Array> {
   const shared = callSheetView(project, sheet, people)
+  const personById = new Map(people.map((person) => [person.id, person]))
   const files: Zippable = {}
   const used = new Set<string>()
   for (const call of sheet.calls) {
-    const person = people.find((item) => item.id === call.contactId)
+    const person = personById.get(call.contactId)
     const name = uniqueName(
       callSheetFileName(shared?.date, shared?.dayNumber ?? 1, personInitials(person?.name ?? '')),
       used,
     )
     files[name] = await callSheetPdf(project, sheet, people, fontBytes, call.contactId)
   }
-  return zipSync(files)
+  return zipAsync(files)
+}
+
+function zipAsync(files: Zippable): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    zip(files, (error, data) => {
+      if (error) reject(error)
+      else resolve(data)
+    })
+  })
 }
 
 function uniqueName(name: string, used: Set<string>): string {

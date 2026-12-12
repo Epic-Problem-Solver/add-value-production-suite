@@ -1,3 +1,4 @@
+import { openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -33,7 +34,7 @@ test('reports stay empty until there is a scene, then a breakdown sheet saves', 
     buffer: Buffer.from(script),
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
-  await page.getByRole('link', { name: 'Reports' }).click()
+  await openSection(page, 'Reports')
   const button = page.getByRole('button', { name: copy.exportBreakdownSheets })
   await expect(button).toBeEnabled()
   await axe(page)
@@ -52,6 +53,6 @@ test('reports stay empty until there is a scene, then a breakdown sheet saves', 
   }).toBe(true)
   await page.getByRole('button', { name: copy.exportOneLinerPdf }).click()
   await expect(page.locator('.report-form').getByRole('status')).toHaveText(copy.oneLinerSaved)
-  await page.getByRole('link', { name: 'Stripboard' }).click()
+  await openSection(page, 'Stripboard')
   await expect(page.locator('[data-paper="int-day"]')).toContainText('INT. BARN - DAY')
 })

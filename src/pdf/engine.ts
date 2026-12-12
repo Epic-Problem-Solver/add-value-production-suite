@@ -34,6 +34,9 @@ interface PlacedText {
 
 const fontFile = 'script-font.ttf'
 const fixedDate = new Date(Date.UTC(2026, 0, 1))
+let pdfMakeUrlPolicySet = false
+let lastVfsFontBytes: Uint8Array | null = null
+let lastVfsFontName: string | null = null
 
 /** Render a positioned document. `pdf-lib` is the script default. `pdfmake` draws the same runs. */
 export async function renderPdf(spec: PdfSpec, backend: PdfBackend = 'pdf-lib'): Promise<Uint8Array> {
@@ -71,11 +74,21 @@ async function renderPdfMake(spec: PdfSpec): Promise<Uint8Array> {
   const { default: pdfMake } = await import('pdfmake/build/pdfmake.js')
   const first = spec.pages[0]
   if (!first) throw new Error('Nothing to print.')
-  pdfMake.setUrlAccessPolicy(() => false)
-  pdfMake.addVirtualFileSystem({ [fontFile]: toBase64(spec.fontBytes) })
-  pdfMake.setFonts({
-    [spec.fontName]: { normal: fontFile, bold: fontFile, italics: fontFile, bolditalics: fontFile },
-  })
+  if (!pdfMakeUrlPolicySet) {
+    pdfMake.setUrlAccessPolicy(() => false)
+    pdfMakeUrlPolicySet = true
+  }
+  if (lastVfsFontBytes !== spec.fontBytes) {
+    pdfMake.addVirtualFileSystem({ [fontFile]: toBase64(spec.fontBytes) })
+    lastVfsFontBytes = spec.fontBytes
+    lastVfsFontName = null
+  }
+  if (lastVfsFontName !== spec.fontName) {
+    pdfMake.setFonts({
+      [spec.fontName]: { normal: fontFile, bold: fontFile, italics: fontFile, bolditalics: fontFile },
+    })
+    lastVfsFontName = spec.fontName
+  }
   const content: PlacedText[] = []
   spec.pages.forEach((page, index) => {
     if (index > 0) content.push({ text: '', pageBreak: 'before' as const })

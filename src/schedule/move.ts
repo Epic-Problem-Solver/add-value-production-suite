@@ -9,6 +9,7 @@ export type MoveResult = {
 type Zone = 'board' | 'boneyard'
 
 export const boneyardDropId = 'boneyard-zone'
+export const boardDropId = 'board-zone'
 
 /** Pointer and keyboard drops both call this. Dropping onto a day break puts the strip in that day. */
 export function moveStrip(strips: readonly Strip[], activeId: string, overId: string): MoveResult {
@@ -16,7 +17,12 @@ export function moveStrip(strips: readonly Strip[], activeId: string, overId: st
   const zones = split(strips)
   const active = locate(zones, activeId)
   if (!active) return { strips: [...strips], rejected: false, changed: false }
-  const overZone: Zone | null = overId === boneyardDropId ? 'boneyard' : (locate(zones, overId)?.zone ?? null)
+  const overZone: Zone | null =
+    overId === boneyardDropId
+      ? 'boneyard'
+      : overId === boardDropId
+        ? 'board'
+        : (locate(zones, overId)?.zone ?? null)
   if (!overZone) return { strips: [...strips], rejected: false, changed: false }
   if (active.strip.kind === 'day' && overZone === 'boneyard') {
     return { strips: [...strips], rejected: true, changed: false }
@@ -119,6 +125,93 @@ export function sceneMove(
     if (item.id === stripId) return { scene: scene.number, day: String(dayNumber), position: String(position) }
   }
   return null
+}
+
+export type CrossScheduleTransferResult = {
+  sourceStrips: Strip[]
+  targetStrips: Strip[]
+  transferredId: string | null
+  changed: boolean
+}
+
+/**
+ * Transfer a scene or manual strip from one schedule (e.g. Main Unit / Version A)
+ * to another schedule (e.g. 2nd Unit / Version B) in a single atomic operation.
+ */
+export function transferStripBetweenSchedules(
+  sourceStrips: readonly Strip[],
+  targetStrips: readonly Strip[],
+  stripId: string,
+  targetOverId: string | null,
+  makeId: () => string,
+): CrossScheduleTransferResult {
+  const sourceZones = split(sourceStrips)
+  const found = locate(sourceZones, stripId)
+  if (!found || (found.strip.kind !== 'scene' && found.strip.kind !== 'manual')) {
+    return {
+      sourceStrips: [...sourceStrips],
+      targetStrips: [...targetStrips],
+      transferredId: null,
+      changed: false,
+    }
+  }
+
+  const nextSource = join({
+    board: sourceZones.board.filter((strip) => strip.id !== stripId),
+    boneyard: sourceZones.boneyard.filter((strip) => strip.id !== stripId),
+  })
+
+  // Avoid duplicate scene strips if target schedule already contains a strip for the same sceneId.
+  const moving = found.strip
+  const filteredTarget =
+    moving.kind === 'scene'
+      ? targetStrips.filter((strip) => !(strip.kind === 'scene' && strip.sceneId === moving.sceneId))
+      : targetStrips
+
+  const existingIds = new Set(filteredTarget.map((strip) => strip.id))
+  const nextId = existingIds.has(moving.id) ? makeId() : moving.id
+  const fresh: Strip =
+    moving.kind === 'scene'
+      ? { kind: 'scene', id: nextId, sceneId: moving.sceneId, dayId: null }
+      : { kind: 'manual', id: nextId, title: moving.title, eighths: moving.eighths, dayId: null, castIds: moving.castIds.slice() }
+
+  const targetZones = split(filteredTarget)
+  const hasTargetDay = targetZones.board.some((strip) => strip.kind === 'day')
+
+  let targetZone: Zone
+  if (targetOverId === boneyardDropId) {
+    targetZone = 'boneyard'
+  } else if (targetOverId === boardDropId) {
+    targetZone = hasTargetDay ? 'board' : 'boneyard'
+  } else if (targetOverId) {
+    const located = locate(targetZones, targetOverId)
+    targetZone = located ? located.zone : hasTargetDay ? 'board' : 'boneyard'
+  } else {
+    targetZone = hasTargetDay ? 'board' : 'boneyard'
+  }
+
+  const board = targetZones.board.slice()
+  const boneyard = targetZones.boneyard.slice()
+  const dest = targetZone === 'board' ? board : boneyard
+
+  if (targetOverId && targetOverId !== boardDropId && targetOverId !== boneyardDropId) {
+    const overIndex = dest.findIndex((strip) => strip.id === targetOverId)
+    if (overIndex >= 0) {
+      const insertAt = dest[overIndex]?.kind === 'day' ? overIndex + 1 : overIndex
+      dest.splice(insertAt, 0, fresh)
+    } else {
+      dest.push(fresh)
+    }
+  } else {
+    dest.push(fresh)
+  }
+
+  return {
+    sourceStrips: nextSource,
+    targetStrips: join({ board, boneyard }),
+    transferredId: nextId,
+    changed: true,
+  }
 }
 
 function split(strips: readonly Strip[]): { board: Strip[]; boneyard: Strip[] } {

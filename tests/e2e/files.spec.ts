@@ -59,6 +59,7 @@ test('save writes in place and Ctrl+S uses the stored handle', async ({ page }) 
   expect(unpackArchive(first)?.projectJson).toContain('"title": "New project"')
 
   await page.getByRole('link', { name: copy.appName }).click()
+  await page.getByRole('button', { name: `Project actions for ${copy.newProject}` }).click()
   await page.getByRole('button', { name: copy.renameProject }).click()
   const field = page.getByLabel(copy.projectTitle)
   await field.fill('Second Title')

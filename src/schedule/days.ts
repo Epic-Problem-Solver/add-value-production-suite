@@ -1,4 +1,5 @@
 import type { BannerType, Project, Scene, Strip } from '../model/types'
+import { resolveScheduleDates } from './calendar'
 import { dayTotals } from './totals'
 
 export type DayItem =
@@ -18,11 +19,13 @@ export interface ShootDay {
 }
 
 /** Days in board order. Strips before the first day break are left out. A banner belongs to the day it follows. */
-export function shootDays(project: Project): ShootDay[] {
-  const schedule = project.schedules.find((item) => item.id === project.activeScheduleId)
+export function shootDays(project: Project, scheduleId?: string): ShootDay[] {
+  const targetId = scheduleId ?? project.activeScheduleId
+  const schedule = project.schedules.find((item) => item.id === targetId)
   if (!schedule) return []
   const totals = dayTotals(schedule.strips, project.scenes, project.settings)
   const byId = new Map(totals.map((total) => [total.dayId, total]))
+  const resolvedDates = resolveScheduleDates(schedule)
   const scenes = new Map(project.scenes.map((scene) => [scene.id, scene]))
   const days: ShootDay[] = []
   let current: ShootDay | null = null
@@ -30,7 +33,7 @@ export function shootDays(project: Project): ShootDay[] {
     if (strip.kind === 'day') {
       const total = byId.get(strip.id)
       const number = days.length + 1
-      const date = strip.date?.trim()
+      const date = resolvedDates.get(strip.id) ?? strip.date?.trim()
       const day: ShootDay = {
         dayId: strip.id,
         number,

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { previewScriptRevisionMerge } from '../import/merge-script'
 import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
-import type { Command, Element, Project, Scene } from '../model'
+import type { Command, Project, Scene } from '../model'
 import { copy, fill } from './copy'
 import { Estimator } from './Estimator'
 import { ScenePanel } from './ScenePanel'
@@ -9,17 +10,26 @@ import { ScriptTagger } from './ScriptTagger'
 
 export function ImportScreen({
   visible,
+  hasScript = false,
+  project,
   registerPick,
   onAccept,
+  onMerge,
+  onReplace,
 }: {
   visible: boolean
+  hasScript?: boolean
+  project?: Project
   registerPick: (pick: () => void) => void
   onAccept: (result: ImportedScript, title: string) => Promise<void>
+  onMerge?: (result: ImportedScript) => Promise<void>
+  onReplace?: (result: ImportedScript, title: string) => Promise<void>
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const reportRef = useRef<HTMLHeadingElement>(null)
   const phase = useRef<'idle' | 'reading' | 'done'>('idle')
   const [drag, setDrag] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [reading, setReading] = useState(false)
   const [showReading, setShowReading] = useState(false)
   const [showPercent, setShowPercent] = useState(false)
@@ -101,6 +111,13 @@ export function ImportScreen({
       ].sort((a, b) => a.line - b.line || a.text.localeCompare(b.text))
     : []
   const lines = result ? sourceLines(result.script.fountain) : []
+  const canMerge = Boolean(project?.script && onMerge)
+  const mergeSummary = useMemo(
+    () => (canMerge && project && result ? previewScriptRevisionMerge(project, result) : null),
+    [canMerge, project, result],
+  )
+
+  const showDropZone = !hasScript || expanded || reading || Boolean(error) || Boolean(result)
 
   return (
     <>
@@ -115,31 +132,46 @@ export function ImportScreen({
       />
       {visible ? (
     <div className="import">
-      <div
-        className="drop"
-        data-testid="drop-zone"
-        data-drag={drag ? 'over' : 'off'}
-        onDragEnter={(event) => {
-          event.preventDefault()
-          setDrag(true)
-        }}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setDrag(true)
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDrag(false)
-          const file = event.dataTransfer.files[0]
-          if (file) void read(file)
-        }}
-      >
-        <p>{copy.importDrop}</p>
-        <button type="button" onClick={() => inputRef.current?.click()}>
-          {copy.importScript}
-        </button>
-      </div>
+      {hasScript && !showDropZone ? (
+        <div className="import-collapsed">
+          <button type="button" onClick={() => setExpanded(true)}>
+            {copy.importReplaceScript}
+          </button>
+        </div>
+      ) : (
+        <div
+          className="drop"
+          data-testid="drop-zone"
+          data-drag={drag ? 'over' : 'off'}
+          onDragEnter={(event) => {
+            event.preventDefault()
+            setDrag(true)
+          }}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDrag(true)
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(event) => {
+            event.preventDefault()
+            setDrag(false)
+            const file = event.dataTransfer.files[0]
+            if (file) void read(file)
+          }}
+        >
+          <p>{copy.importDrop}</p>
+          <div className="import-drop-actions">
+            <button type="button" onClick={() => inputRef.current?.click()}>
+              {copy.importScript}
+            </button>
+            {hasScript && !reading && !result ? (
+              <button type="button" onClick={() => setExpanded(false)}>
+                {copy.hideImportZone}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
       {reading && showReading ? (
         <p className="loading">{showPercent ? fill(copy.importProgress, { n: '10' }) : copy.importReading}</p>
       ) : null}
@@ -200,18 +232,85 @@ export function ImportScreen({
               pages: String(result.script.importReport.pageCount),
             })}
           </p>
-          <button
-            type="button"
-            className="primary"
-            disabled={accepting}
-            onClick={() => {
-              if (accepting) return
-              setAccepting(true)
-              void onAccept(result, importTitle(fileName)).finally(() => setAccepting(false))
-            }}
-          >
-            {copy.openBreakdown}
-          </button>
+          {mergeSummary && canMerge ? (
+            <div className="merge-preview" role="region" aria-label={copy.mergePreviewHeading}>
+              <h3>{copy.mergePreviewHeading}</h3>
+              <p data-testid="merge-summary-scenes">
+                {fill(copy.mergeSummaryScenes, {
+                  matched: String(mergeSummary.matchedScenes),
+                  added: String(mergeSummary.addedScenes),
+                  omitted: String(mergeSummary.omittedScenes),
+                })}
+              </p>
+              <p data-testid="merge-summary-tags">
+                {fill(copy.mergeSummaryTags, {
+                  preserved: String(mergeSummary.preservedTags),
+                  lost: String(mergeSummary.lostTags),
+                })}
+              </p>
+              {mergeSummary.addedCategories > 0 || mergeSummary.addedElements > 0 ? (
+                <p data-testid="merge-summary-fdx">
+                  {fill(copy.mergeSummaryFdx, {
+                    categories: String(mergeSummary.addedCategories),
+                    elements: String(mergeSummary.addedElements),
+                  })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {mergeSummary && canMerge ? (
+            <div className="import-report-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={accepting}
+                onClick={() => {
+                  if (accepting || !onMerge) return
+                  setAccepting(true)
+                  void onMerge(result)
+                    .then(() => {
+                      setResult(null)
+                      setExpanded(false)
+                      setMark(0)
+                    })
+                    .finally(() => setAccepting(false))
+                }}
+              >
+                {copy.mergeScriptRevision}
+              </button>
+              <button
+                type="button"
+                disabled={accepting}
+                onClick={() => {
+                  if (accepting) return
+                  setAccepting(true)
+                  const action = onReplace ?? onAccept
+                  void action(result, importTitle(fileName))
+                    .then(() => {
+                      setResult(null)
+                      setExpanded(false)
+                      setMark(0)
+                    })
+                    .finally(() => setAccepting(false))
+                }}
+              >
+                {copy.replaceScriptAction}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={accepting}
+              onClick={() => {
+                if (accepting) return
+                setAccepting(true)
+                void onAccept(result, importTitle(fileName)).finally(() => setAccepting(false))
+              }}
+            >
+              {copy.openBreakdown}
+            </button>
+          )}
         </section>
       ) : null}
     </div>
@@ -235,25 +334,71 @@ export function ScriptSettings({
   onLock: (locked: boolean) => void
   children?: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
   return (
-    <section className="script-settings">
-      <h2>{copy.scriptSettings}</h2>
-      <button type="button" onClick={() => onLock(!locked)}>
-        {locked ? copy.unlockScript : copy.lockScript}
-      </button>
-      {children}
+    <section className="script-settings" aria-label={copy.scriptSettings}>
+      <div className="script-settings-menu" ref={menuRef}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="script-settings-trigger"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {copy.scriptSettings}
+        </button>
+        {locked ? <span className="project-group-badge">{copy.lockScript}</span> : null}
+        {open ? (
+          <div className="script-settings-popover" role="region" aria-label={copy.scriptSettings}>
+            <button type="button" onClick={() => onLock(!locked)}>
+              {locked ? copy.unlockScript : copy.lockScript}
+            </button>
+            {children ? <hr className="project-menu-divider" /> : null}
+            {children}
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }
 
-function sceneHaystack(scene: Scene, elements: readonly Element[]): string {
-  const names = elements
-    .filter(
-      (element) =>
-        scene.elementIds.includes(element.id) ||
-        scene.highlights.some((highlight) => highlight.elementId === element.id),
-    )
-    .map((element) => element.name)
+function sceneHaystack(scene: Scene, elementNames: Map<string, string>): string {
+  const seen = new Set<string>()
+  const names: string[] = []
+  const push = (id: string) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    const name = elementNames.get(id)
+    if (name) names.push(name)
+  }
+  for (const id of scene.elementIds) push(id)
+  for (const highlight of scene.highlights) push(highlight.elementId)
   return [scene.heading, scene.number, scene.set, scene.synopsis, scene.notes, ...names].join('\n').toLowerCase()
 }
 
@@ -264,6 +409,7 @@ export function Breakdown({
   onNumber,
   onCommand,
   sceneId,
+  selectedElementId = null,
   onSelectScene,
   onOpenElement,
   onFocusHeading,
@@ -274,12 +420,21 @@ export function Breakdown({
   onNumber: (sceneId: string, number: string) => void
   onCommand: (command: Command) => void
   sceneId: string | null
+  selectedElementId?: string | null
   onSelectScene: (sceneId: string) => void
   onOpenElement: (elementId: string) => void
   onFocusHeading: () => void
 }) {
   const scenes = useMemo(() => project?.scenes ?? [], [project])
   const elements = useMemo(() => project?.elements ?? [], [project])
+  const elementNames = useMemo(
+    () => new Map(elements.map((element) => [element.id, element.name])),
+    [elements],
+  )
+  const sceneHaystacks = useMemo(
+    () => scenes.map((scene) => ({ scene, text: sceneHaystack(scene, elementNames) })),
+    [elementNames, scenes],
+  )
   const [query, setQuery] = useState('')
   const queryRef = useRef('')
   const findRef = useRef<HTMLInputElement>(null)
@@ -290,8 +445,8 @@ export function Breakdown({
   const selected = scenes.find((scene) => scene.id === sceneId) ?? scenes[0]
   const needle = query.trim().toLowerCase()
   const matchedScenes = useMemo(
-    () => (needle ? scenes.filter((scene) => sceneHaystack(scene, elements).includes(needle)) : []),
-    [elements, needle, scenes],
+    () => (needle ? sceneHaystacks.filter((entry) => entry.text.includes(needle)).map((entry) => entry.scene) : []),
+    [needle, sceneHaystacks],
   )
   const matchedElements = useMemo(
     () =>
@@ -321,7 +476,9 @@ export function Breakdown({
         if (name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT' || target.isContentEditable) return
       }
       const needleNow = queryRef.current.trim().toLowerCase()
-      const pool = needleNow ? scenes.filter((scene) => sceneHaystack(scene, elements).includes(needleNow)) : scenes
+      const pool = needleNow
+        ? sceneHaystacks.filter((entry) => entry.text.includes(needleNow)).map((entry) => entry.scene)
+        : scenes
       if (pool.length === 0) return
       const index = pool.findIndex((scene) => scene.id === selected?.id)
       const delta = event.key.toLowerCase() === 'j' ? 1 : -1
@@ -332,7 +489,7 @@ export function Breakdown({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [elements, onFocusHeading, onSelectScene, scenes, selected?.id])
+  }, [onFocusHeading, onSelectScene, sceneHaystacks, scenes, selected?.id])
 
   const find = project ? (
     <form
@@ -420,7 +577,14 @@ export function Breakdown({
               </li>
             ))}
           </ol>
-          {selected ? <ScriptTagger project={project} scene={selected} onCommand={onCommand} /> : null}
+          {selected ? (
+            <ScriptTagger
+              project={project}
+              scene={selected}
+              selectedElementId={selectedElementId}
+              onCommand={onCommand}
+            />
+          ) : null}
         </div>
         {selected ? <ScenePanel project={project} scene={selected} onCommand={onCommand} /> : null}
       </div>

@@ -1,12 +1,39 @@
 import { z } from 'zod'
 import { FORMAT_VERSION } from './defaults'
 import {
+  animaticAudioKinds,
+  aspectRatios,
   bannerTypes,
+  budgetCategories,
+  budgetLinkKinds,
+  budgetUnits,
+  calendarEventKinds,
+  castingNoteAuthors,
+  castingRoleTypes,
+  castingStages,
+  castingUnionStatuses,
+  doodCodes,
   elementSources,
   elementStatuses,
+  fieldIdeaKinds,
+  floorPlanItemKinds,
+  gearOwnerships,
+  geoBorderColors,
+  geoBubbleColors,
+  geoNodeKinds,
+  geoNodeSizes,
   importIssueKinds,
   intExts,
   moduleKeys,
+  moodBoardScopes,
+  nonShootDayKinds,
+  prepStatuses,
+  previsClipKinds,
+  previsFramerates,
+  previsResolutions,
+  previsTrackKinds,
+  previsTransitionTypes,
+  revisionColors,
   scriptSources,
   shareModes,
   type Project,
@@ -16,6 +43,133 @@ import {
 const id = z.string().min(1)
 const text = z.string().refine((value) => value.trim().length > 0, 'Text is empty.')
 const tokenName = z.string().min(1).refine((value) => !/[#\s]/.test(value), 'Color must be a token name.')
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD.')
+
+const nonShootDaySchema = z.strictObject({
+  date: isoDate,
+  kind: z.enum(nonShootDayKinds),
+  label: z.string().optional(),
+})
+
+const doodOverrideSchema = z.strictObject({
+  elementId: id,
+  dayId: text,
+  code: z.union([z.enum(doodCodes), z.literal('')]),
+})
+
+const doodConfigSchema = z.strictObject({
+  autoDropThreshold: z.number().int().min(1).max(365).optional(),
+  overrides: z.array(doodOverrideSchema).optional(),
+})
+
+const geoNodeSchema = z.strictObject({
+  id,
+  kind: z.enum(geoNodeKinds),
+  label: text,
+  x: z.number().finite(),
+  y: z.number().finite(),
+  locationId: id.optional(),
+  sceneIds: z.array(id).optional(),
+  sceneLabel: z.string().optional(),
+  note: z.string().optional(),
+  color: z.enum(geoBubbleColors),
+  borderColor: z.enum(geoBorderColors).optional(),
+  size: z.enum(geoNodeSizes).optional(),
+})
+
+const geoLinkSchema = z.strictObject({
+  id,
+  fromId: id,
+  toId: id,
+  travelMinutes: z.number().finite().nonnegative().optional(),
+  label: z.string().optional(),
+})
+
+function checkGeoGraph(
+  nodes: readonly { id: string }[],
+  links: readonly { id: string; fromId: string; toId: string }[],
+  ctx: z.RefinementCtx,
+  prefix: (string | number)[],
+) {
+  const nodeIds = new Set<string>()
+  nodes.forEach((node, index) => {
+    if (nodeIds.has(node.id)) {
+      ctx.addIssue({ code: 'custom', message: `Duplicate geo node id ${node.id}.`, path: [...prefix, 'nodes', index, 'id'] })
+    }
+    nodeIds.add(node.id)
+  })
+  const linkIds = new Set<string>()
+  links.forEach((link, index) => {
+    if (linkIds.has(link.id)) {
+      ctx.addIssue({ code: 'custom', message: `Duplicate geo link id ${link.id}.`, path: [...prefix, 'links', index, 'id'] })
+    }
+    linkIds.add(link.id)
+    if (!nodeIds.has(link.fromId)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Geo link ${link.id} names a missing start node.`,
+        path: [...prefix, 'links', index, 'fromId'],
+      })
+    }
+    if (!nodeIds.has(link.toId)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Geo link ${link.id} names a missing end node.`,
+        path: [...prefix, 'links', index, 'toId'],
+      })
+    }
+    if (link.fromId === link.toId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Geo link ${link.id} connects a node to itself.`,
+        path: [...prefix, 'links', index, 'toId'],
+      })
+    }
+  })
+}
+
+const geoTeamSchema = z
+  .strictObject({
+    id,
+    name: text,
+    locationGroup: z.string().optional(),
+    width: z.number().finite().positive(),
+    height: z.number().finite().positive(),
+    nodes: z.array(geoNodeSchema),
+    links: z.array(geoLinkSchema),
+  })
+  .superRefine((team, ctx) => {
+    checkGeoGraph(team.nodes, team.links, ctx, [])
+  })
+
+const geoBoardSchema = z
+  .strictObject({
+    width: z.number().finite().positive(),
+    height: z.number().finite().positive(),
+    nodes: z.array(geoNodeSchema),
+    links: z.array(geoLinkSchema),
+    teams: z.array(geoTeamSchema).min(1).optional(),
+    activeTeamId: id.optional(),
+  })
+  .superRefine((board, ctx) => {
+    checkGeoGraph(board.nodes, board.links, ctx, [])
+    if (board.teams) {
+      const teamIds = new Set<string>()
+      board.teams.forEach((team, index) => {
+        if (teamIds.has(team.id)) {
+          ctx.addIssue({ code: 'custom', message: `Duplicate geo team id ${team.id}.`, path: ['teams', index, 'id'] })
+        }
+        teamIds.add(team.id)
+      })
+      if (board.activeTeamId && !teamIds.has(board.activeTeamId)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'activeTeamId does not match a geo team.',
+          path: ['activeTeamId'],
+        })
+      }
+    }
+  })
 
 const highlightSchema = z.strictObject({
   elementId: id,
@@ -61,8 +215,104 @@ const elementSchema = z.strictObject({
   castId: z.number().int().positive().optional(),
   notes: z.string(),
   photo: id.optional(),
+  prepStatus: z.enum(prepStatuses).optional(),
+  vendor: z.string().optional(),
+  vendorContactId: id.optional(),
+  blackoutDates: z.array(isoDate).optional(),
   source: z.enum(elementSources),
   status: z.enum(elementStatuses),
+})
+
+const continuityEntrySchema = z.strictObject({
+  id,
+  elementId: id,
+  storyDay: text,
+  lookLabel: z.string(),
+  wardrobe: z.string(),
+  hairMakeup: z.string(),
+  notes: z.string(),
+  photos: z.array(id),
+})
+
+const calendarEventSchema = z
+  .strictObject({
+    id,
+    date: isoDate,
+    endDate: isoDate.optional(),
+    kind: z.enum(calendarEventKinds),
+    title: text,
+    notes: z.string(),
+    locationId: id.optional(),
+  })
+  .refine((event) => !event.endDate || event.endDate >= event.date, 'End date is before start date.')
+
+const prepTaskSchema = z.strictObject({
+  id,
+  title: text,
+  department: z.string(),
+  dueDate: isoDate.optional(),
+  done: z.boolean(),
+  assigneeContactId: id.optional(),
+  notes: z.string(),
+})
+
+const budgetLineSchema = z.strictObject({
+  id,
+  category: z.enum(budgetCategories),
+  description: text,
+  rate: z.number().finite().nonnegative(),
+  quantity: z.number().finite().nonnegative(),
+  unit: z.enum(budgetUnits),
+  linkedKind: z.enum(budgetLinkKinds).optional(),
+  linkedId: id.optional(),
+  actual: z.number().finite().nonnegative().optional(),
+  notes: z.string(),
+})
+
+const dailyProductionReportSchema = z.strictObject({
+  id,
+  dayId: id,
+  scheduleId: id,
+  date: z.string().optional(),
+  crewCall: z.string().optional(),
+  firstShot: z.string().optional(),
+  mealIn: z.string().optional(),
+  mealOut: z.string().optional(),
+  secondMealIn: z.string().optional(),
+  secondMealOut: z.string().optional(),
+  cameraWrap: z.string().optional(),
+  completedSceneIds: z.array(id),
+  completedShotIds: z.array(id),
+  delays: z.string(),
+  notes: z.string(),
+})
+
+const takeLogSchema = z.strictObject({
+  id,
+  sceneId: id.optional(),
+  sceneNumber: z.string(),
+  shotNumber: z.string(),
+  takeNumber: z.string(),
+  circled: z.boolean(),
+  lens: z.string(),
+  cameraRoll: z.string(),
+  soundRoll: z.string(),
+  durationSec: z.number().finite().nonnegative().optional(),
+  continuityNotes: z.string(),
+  photo: id.optional(),
+})
+
+const gearItemSchema = z.strictObject({
+  id,
+  name: text,
+  department: z.string(),
+  ownership: z.enum(gearOwnerships),
+  vendor: z.string().optional(),
+  quantity: z.number().int().positive(),
+  dayIds: z.array(id),
+  packed: z.boolean(),
+  returned: z.boolean(),
+  notes: z.string(),
 })
 
 const stripSchema = z.discriminatedUnion('kind', [
@@ -95,6 +345,10 @@ const scheduleSchema = z.strictObject({
   name: text,
   strips: z.array(stripSchema),
   startDate: z.string().optional(),
+  unit: z.string().optional(),
+  nonShootDays: z.array(nonShootDaySchema).optional(),
+  geoBoard: geoBoardSchema.optional(),
+  dood: doodConfigSchema.optional(),
 })
 
 const contactRefSchema = z.strictObject({
@@ -126,8 +380,10 @@ const locationSchema = z.strictObject({
   parking: z.string(),
   contactId: id.optional(),
   scoutingNotes: z.string(),
+  photos: z.array(id).optional(),
   group: z.string().optional(),
   hospital: hospitalSchema.optional(),
+  blackoutDates: z.array(isoDate).optional(),
 })
 
 const weatherSchema = z.strictObject({
@@ -188,6 +444,10 @@ const scriptSchema = z.strictObject({
   locked: z.boolean(),
   pdfPages: id.optional(),
   importReport: importReportSchema,
+  revisionColor: z.enum(revisionColors).optional(),
+  revisionRound: z.number().int().min(1).optional(),
+  revisionDate: z.string().optional(),
+  revisionBaseSnapshotId: id.nullable().optional(),
 })
 
 const settingsSchema = z.strictObject({
@@ -198,13 +458,338 @@ const settingsSchema = z.strictObject({
   eighthsPerDay: z.number().int().positive(),
 })
 
-const shotListSchema = z.strictObject({ id })
-const storyboardSchema = z.strictObject({ id })
+const shotSchema = z.strictObject({
+  id,
+  number: z.string(),
+  sceneId: id.optional(),
+  description: z.string(),
+  size: z.string(),
+  angle: z.string(),
+  movement: z.string(),
+  lens: z.string(),
+  equipment: z.string(),
+  group: z.string().optional(),
+  color: tokenName.optional(),
+  notes: z.string(),
+  image: id.optional(),
+  quote: z.string().optional(),
+})
+
+const shotListSchema = z.strictObject({
+  id,
+  name: text,
+  group: z.string().optional(),
+  shots: z.array(shotSchema),
+})
+
+const animaticAudioTrackSchema = z.strictObject({
+  id,
+  name: text,
+  kind: z.enum(animaticAudioKinds),
+  mediaHash: id,
+  startSec: z.number().finite().nonnegative(),
+  volume: z.number().finite().min(0).max(2),
+  muted: z.boolean(),
+})
+
+const storyboardFrameSchema = z.strictObject({
+  id,
+  number: z.string(),
+  sceneId: id.optional(),
+  title: z.string(),
+  notes: z.string(),
+  shotSize: z.string().optional(),
+  image: id.optional(),
+  quote: z.string().optional(),
+  durationSec: z.number().finite().positive().optional(),
+})
+
+const storyboardSchema = z.strictObject({
+  id,
+  name: text,
+  frames: z.array(storyboardFrameSchema),
+  aspectRatio: z.enum(aspectRatios).optional(),
+  audioTracks: z.array(animaticAudioTrackSchema).optional(),
+})
+
+const paletteSwatchSchema = z.strictObject({
+  r: z.number().int().min(0).max(255),
+  g: z.number().int().min(0).max(255),
+  b: z.number().int().min(0).max(255),
+})
+
+const moodBoardItemSchema = z.strictObject({
+  id,
+  image: id,
+  caption: z.string(),
+  notes: z.string(),
+  palette: z.array(paletteSwatchSchema).optional(),
+})
+
+const moodBoardSchema = z.strictObject({
+  id,
+  name: text,
+  scope: z.enum(moodBoardScopes),
+  targetId: id.optional(),
+  notes: z.string(),
+  items: z.array(moodBoardItemSchema),
+})
+
+const floorPlanItemSchema = z.strictObject({
+  id,
+  kind: z.enum(floorPlanItemKinds),
+  label: z.string(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  rotation: z.number().finite(),
+  lens: z.string().optional(),
+  fovDeg: z.number().finite().positive().max(180).optional(),
+  length: z.number().finite().positive().optional(),
+})
+
+const floorPlanSchema = z.strictObject({
+  id,
+  name: text,
+  sceneId: id.optional(),
+  notes: z.string(),
+  width: z.number().finite().positive(),
+  height: z.number().finite().positive(),
+  items: z.array(floorPlanItemSchema),
+})
 const snapshotSchema = z.strictObject({
   id,
   fountain: z.string(),
   sceneIds: z.array(id),
+  label: text.optional(),
+  createdAt: z.string().optional(),
+  revisionColor: z.enum(revisionColors).optional(),
+  revisionRound: z.number().int().min(1).optional(),
+  revisionDate: z.string().optional(),
 })
+const fieldIdeaSchema = z.strictObject({
+  id,
+  kind: z.enum(fieldIdeaKinds),
+  title: text,
+  text: z.string(),
+  sceneId: id.optional(),
+  locationId: id.optional(),
+  mediaHash: id.optional(),
+  tags: z.array(z.string()),
+  createdAt: z.string(),
+  updatedAt: z.string().optional(),
+})
+
+const fieldIdeaPatchSchema = z
+  .strictObject({
+    kind: z.enum(fieldIdeaKinds).optional(),
+    title: text.optional(),
+    text: z.string().optional(),
+    sceneId: id.nullable().optional(),
+    locationId: id.nullable().optional(),
+    mediaHash: id.nullable().optional(),
+    tags: z.array(z.string()).optional(),
+    updatedAt: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const previsFramerateSchema = z
+  .number()
+  .refine((value): value is (typeof previsFramerates)[number] => (previsFramerates as readonly number[]).includes(value), {
+    message: 'Unsupported frame rate.',
+  })
+
+const previsTransitionSchema = z.strictObject({
+  type: z.enum(previsTransitionTypes),
+  durationSec: z.number().finite().nonnegative().max(30),
+})
+
+const previsTrackSchema = z.strictObject({
+  id,
+  name: text,
+  kind: z.enum(previsTrackKinds),
+  muted: z.boolean(),
+  solo: z.boolean(),
+  locked: z.boolean(),
+  volume: z.number().finite().min(0).max(2),
+  opacity: z.number().finite().min(0).max(1),
+})
+
+const previsClipSchema = z.strictObject({
+  id,
+  trackId: id,
+  name: text,
+  kind: z.enum(previsClipKinds),
+  mediaHash: id.optional(),
+  sourceDurationSec: z.number().finite().positive().optional(),
+  sourceInSec: z.number().finite().nonnegative(),
+  startSec: z.number().finite().nonnegative(),
+  durationSec: z.number().finite().positive(),
+  sceneId: id.optional(),
+  shotNumber: z.string().optional(),
+  shotSize: z.string().optional(),
+  notes: z.string(),
+  slateText: z.string().optional(),
+  transitionIn: previsTransitionSchema.optional(),
+  transitionOut: previsTransitionSchema.optional(),
+  volume: z.number().finite().min(0).max(2).optional(),
+  muted: z.boolean().optional(),
+  opacity: z.number().finite().min(0).max(1).optional(),
+  scale: z.number().finite().positive().max(4).optional(),
+  panX: z.number().finite().min(-1).max(1).optional(),
+  panY: z.number().finite().min(-1).max(1).optional(),
+  color: tokenName.optional(),
+  storyboardFrameId: id.optional(),
+  ideaId: id.optional(),
+})
+
+const previsMarkerSchema = z.strictObject({
+  id,
+  timeSec: z.number().finite().nonnegative(),
+  label: text,
+  notes: z.string(),
+  color: tokenName.optional(),
+})
+
+const previsSequenceSchema = z.strictObject({
+  id,
+  name: text,
+  fps: previsFramerateSchema,
+  resolution: z.enum(previsResolutions),
+  aspectRatio: z.enum(aspectRatios),
+  startTimecodeSec: z.number().finite().nonnegative(),
+  tracks: z.array(previsTrackSchema).min(1),
+  clips: z.array(previsClipSchema),
+  markers: z.array(previsMarkerSchema),
+  notes: z.string().optional(),
+})
+
+const previsSequencePatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    fps: previsFramerateSchema.optional(),
+    resolution: z.enum(previsResolutions).optional(),
+    aspectRatio: z.enum(aspectRatios).optional(),
+    startTimecodeSec: z.number().finite().nonnegative().optional(),
+    tracks: z.array(previsTrackSchema).min(1).optional(),
+    clips: z.array(previsClipSchema).optional(),
+    markers: z.array(previsMarkerSchema).optional(),
+    notes: z.string().nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const castingRankSchema = z.union([z.literal(1), z.literal(2), z.literal(3)])
+
+const castingTapeNoteSchema = z.strictObject({
+  id,
+  timecode: z.string(),
+  author: z.enum(castingNoteAuthors),
+  text: text,
+})
+
+const castingAuditionTapeSchema = z.strictObject({
+  id,
+  label: text,
+  round: z.string().optional(),
+  recordedAt: isoDate.optional(),
+  mediaHash: id.optional(),
+  url: z.string().optional(),
+  rating: z.number().int().min(1).max(5).optional(),
+  directorNotes: z.string(),
+  castingNotes: z.string(),
+  timecodeNotes: z.array(castingTapeNoteSchema).optional(),
+})
+
+export const castingCandidateSchema = z.strictObject({
+  id,
+  name: text,
+  headshot: id.optional(),
+  gallery: z.array(id).optional(),
+  bio: z.string(),
+  demoReelUrl: z.string().optional(),
+  demoReelMediaHash: id.optional(),
+  imdbUrl: z.string().optional(),
+  profileUrl: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  location: z.string().optional(),
+  localHire: z.boolean().optional(),
+  unionStatus: z.enum(castingUnionStatuses).optional(),
+  ageRange: z.string().optional(),
+  representation: z.string().optional(),
+  dayRate: z.number().finite().nonnegative().optional(),
+  skills: z.string().optional(),
+  sizes: z.string().optional(),
+  blackoutDates: z.array(isoDate).optional(),
+  directorNotes: z.string(),
+  castingNotes: z.string(),
+  contactId: id.optional(),
+  tags: z.array(z.string()).optional(),
+  createdAt: z.string().optional(),
+})
+
+const castingCandidatePatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    headshot: id.nullable().optional(),
+    gallery: z.array(id).nullable().optional(),
+    bio: z.string().optional(),
+    demoReelUrl: z.string().nullable().optional(),
+    demoReelMediaHash: id.nullable().optional(),
+    imdbUrl: z.string().nullable().optional(),
+    profileUrl: z.string().nullable().optional(),
+    email: z.string().nullable().optional(),
+    phone: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+    localHire: z.boolean().nullable().optional(),
+    unionStatus: z.enum(castingUnionStatuses).nullable().optional(),
+    ageRange: z.string().nullable().optional(),
+    representation: z.string().nullable().optional(),
+    dayRate: z.number().finite().nonnegative().nullable().optional(),
+    skills: z.string().nullable().optional(),
+    sizes: z.string().nullable().optional(),
+    blackoutDates: z.array(isoDate).nullable().optional(),
+    directorNotes: z.string().optional(),
+    castingNotes: z.string().optional(),
+    contactId: id.nullable().optional(),
+    tags: z.array(z.string()).nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const castingConsiderationSchema = z.strictObject({
+  id,
+  elementId: id,
+  candidateId: id,
+  stage: z.enum(castingStages),
+  rank: castingRankSchema.optional(),
+  auditionTapes: z.array(castingAuditionTapeSchema),
+  directorNotes: z.string(),
+  castingNotes: z.string(),
+  chemistryWithIds: z.array(id).optional(),
+  updatedAt: z.string().optional(),
+})
+
+const castingConsiderationPatchSchema = z
+  .strictObject({
+    stage: z.enum(castingStages).optional(),
+    rank: castingRankSchema.nullable().optional(),
+    auditionTapes: z.array(castingAuditionTapeSchema).optional(),
+    directorNotes: z.string().optional(),
+    castingNotes: z.string().optional(),
+    chemistryWithIds: z.array(id).nullable().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const castingRoleBriefSchema = z.strictObject({
+  elementId: id,
+  roleType: z.enum(castingRoleTypes).optional(),
+  ageRange: z.string().optional(),
+  description: z.string(),
+  auditionSceneIds: z.array(id).optional(),
+  targetDayRate: z.number().finite().nonnegative().optional(),
+  bookedCandidateId: id.optional(),
+})
+
 const mediaRefSchema = z.strictObject({
   mime: z.string(),
   bytes: z.number().int().nonnegative(),
@@ -279,6 +864,21 @@ export const projectSchema = z
     callSheets: z.array(callSheetSchema),
     shotLists: z.array(shotListSchema),
     storyboards: z.array(storyboardSchema),
+    moodBoards: z.array(moodBoardSchema).optional(),
+    floorPlans: z.array(floorPlanSchema).optional(),
+    continuity: z.array(continuityEntrySchema).optional(),
+    calendarEvents: z.array(calendarEventSchema).optional(),
+    prepTasks: z.array(prepTaskSchema).optional(),
+    budget: z.array(budgetLineSchema).optional(),
+    budgetCurrency: text.optional(),
+    productionReports: z.array(dailyProductionReportSchema).optional(),
+    takeLogs: z.array(takeLogSchema).optional(),
+    gearItems: z.array(gearItemSchema).optional(),
+    ideas: z.array(fieldIdeaSchema).optional(),
+    previsSequences: z.array(previsSequenceSchema).optional(),
+    castingRoles: z.array(castingRoleBriefSchema).optional(),
+    castingCandidates: z.array(castingCandidateSchema).optional(),
+    castingConsiderations: z.array(castingConsiderationSchema).optional(),
     snapshots: z.array(snapshotSchema),
     media: z.record(z.string().min(1), mediaRefSchema),
   })
@@ -320,6 +920,203 @@ export const projectSchema = z
       ctx,
       ['callSheets'],
     )
+    duplicate(
+      project.snapshots.map((snapshot) => snapshot.id),
+      'snapshot id',
+      ctx,
+      ['snapshots'],
+    )
+    duplicate(
+      project.shotLists.map((list) => list.id),
+      'shot list id',
+      ctx,
+      ['shotLists'],
+    )
+    project.shotLists.forEach((list, index) => {
+      duplicate(
+        list.shots.map((shot) => shot.id),
+        'shot id',
+        ctx,
+        ['shotLists', index, 'shots'],
+      )
+    })
+    duplicate(
+      project.storyboards.map((board) => board.id),
+      'storyboard id',
+      ctx,
+      ['storyboards'],
+    )
+    project.storyboards.forEach((board, index) => {
+      duplicate(
+        board.frames.map((frame) => frame.id),
+        'storyboard frame id',
+        ctx,
+        ['storyboards', index, 'frames'],
+      )
+      if (board.audioTracks) {
+        duplicate(
+          board.audioTracks.map((track) => track.id),
+          'animatic audio track id',
+          ctx,
+          ['storyboards', index, 'audioTracks'],
+        )
+      }
+    })
+    const moodBoards = project.moodBoards ?? []
+    duplicate(
+      moodBoards.map((board) => board.id),
+      'mood board id',
+      ctx,
+      ['moodBoards'],
+    )
+    moodBoards.forEach((board, index) => {
+      duplicate(
+        board.items.map((item) => item.id),
+        'mood board item id',
+        ctx,
+        ['moodBoards', index, 'items'],
+      )
+    })
+    const floorPlans = project.floorPlans ?? []
+    duplicate(
+      floorPlans.map((plan) => plan.id),
+      'floor plan id',
+      ctx,
+      ['floorPlans'],
+    )
+    floorPlans.forEach((plan, index) => {
+      duplicate(
+        plan.items.map((item) => item.id),
+        'floor plan item id',
+        ctx,
+        ['floorPlans', index, 'items'],
+      )
+    })
+    const continuity = project.continuity ?? []
+    duplicate(
+      continuity.map((entry) => entry.id),
+      'continuity entry id',
+      ctx,
+      ['continuity'],
+    )
+    const calendarEvents = project.calendarEvents ?? []
+    duplicate(
+      calendarEvents.map((event) => event.id),
+      'calendar event id',
+      ctx,
+      ['calendarEvents'],
+    )
+    const prepTasks = project.prepTasks ?? []
+    duplicate(
+      prepTasks.map((task) => task.id),
+      'prep task id',
+      ctx,
+      ['prepTasks'],
+    )
+    const budget = project.budget ?? []
+    duplicate(
+      budget.map((line) => line.id),
+      'budget line id',
+      ctx,
+      ['budget'],
+    )
+    const productionReports = project.productionReports ?? []
+    duplicate(
+      productionReports.map((report) => report.id),
+      'production report id',
+      ctx,
+      ['productionReports'],
+    )
+    const takeLogs = project.takeLogs ?? []
+    duplicate(
+      takeLogs.map((take) => take.id),
+      'take log id',
+      ctx,
+      ['takeLogs'],
+    )
+    const gearItems = project.gearItems ?? []
+    duplicate(
+      gearItems.map((item) => item.id),
+      'gear item id',
+      ctx,
+      ['gearItems'],
+    )
+    const previsSequences = project.previsSequences ?? []
+    duplicate(
+      previsSequences.map((seq) => seq.id),
+      'previs sequence id',
+      ctx,
+      ['previsSequences'],
+    )
+    previsSequences.forEach((seq, index) => {
+      duplicate(
+        seq.tracks.map((track) => track.id),
+        'previs track id',
+        ctx,
+        ['previsSequences', index, 'tracks'],
+      )
+      duplicate(
+        seq.clips.map((clip) => clip.id),
+        'previs clip id',
+        ctx,
+        ['previsSequences', index, 'clips'],
+      )
+      duplicate(
+        seq.markers.map((marker) => marker.id),
+        'previs marker id',
+        ctx,
+        ['previsSequences', index, 'markers'],
+      )
+      const trackIds = new Set(seq.tracks.map((track) => track.id))
+      seq.clips.forEach((clip, clipIndex) => {
+        if (!trackIds.has(clip.trackId)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Previs clip ${clip.id} names a missing track.`,
+            path: ['previsSequences', index, 'clips', clipIndex, 'trackId'],
+          })
+        }
+      })
+    })
+    const castingRoles = project.castingRoles ?? []
+    duplicate(
+      castingRoles.map((role) => role.elementId),
+      'casting role element id',
+      ctx,
+      ['castingRoles'],
+    )
+    const castingCandidates = project.castingCandidates ?? []
+    duplicate(
+      castingCandidates.map((candidate) => candidate.id),
+      'casting candidate id',
+      ctx,
+      ['castingCandidates'],
+    )
+    const castingConsiderations = project.castingConsiderations ?? []
+    duplicate(
+      castingConsiderations.map((item) => item.id),
+      'casting consideration id',
+      ctx,
+      ['castingConsiderations'],
+    )
+    const roleCandidatePairs = new Set<string>()
+    castingConsiderations.forEach((item, index) => {
+      const key = `${item.elementId}\0${item.candidateId}`
+      if (roleCandidatePairs.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Duplicate casting consideration for role and candidate.',
+          path: ['castingConsiderations', index],
+        })
+      }
+      roleCandidatePairs.add(key)
+      duplicate(
+        item.auditionTapes.map((tape) => tape.id),
+        'audition tape id',
+        ctx,
+        ['castingConsiderations', index, 'auditionTapes'],
+      )
+    })
     if (!project.schedules.some((schedule) => schedule.id === project.activeScheduleId)) {
       ctx.addIssue({
         code: 'custom',
@@ -433,8 +1230,109 @@ const elementPatchSchema = z
     castId: z.number().int().positive().nullable().optional(),
     notes: z.string().optional(),
     photo: id.nullable().optional(),
+    prepStatus: z.enum(prepStatuses).nullable().optional(),
+    vendor: z.string().nullable().optional(),
+    vendorContactId: id.nullable().optional(),
+    blackoutDates: z.array(isoDate).nullable().optional(),
     source: z.enum(elementSources).optional(),
     status: z.enum(elementStatuses).optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const continuityEntryPatchSchema = z
+  .strictObject({
+    elementId: id.optional(),
+    storyDay: text.optional(),
+    lookLabel: z.string().optional(),
+    wardrobe: z.string().optional(),
+    hairMakeup: z.string().optional(),
+    notes: z.string().optional(),
+    photos: z.array(id).optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const calendarEventPatchSchema = z
+  .strictObject({
+    date: isoDate.optional(),
+    endDate: isoDate.nullable().optional(),
+    kind: z.enum(calendarEventKinds).optional(),
+    title: text.optional(),
+    notes: z.string().optional(),
+    locationId: id.nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const prepTaskPatchSchema = z
+  .strictObject({
+    title: text.optional(),
+    department: z.string().optional(),
+    dueDate: isoDate.nullable().optional(),
+    done: z.boolean().optional(),
+    assigneeContactId: id.nullable().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const budgetLinePatchSchema = z
+  .strictObject({
+    category: z.enum(budgetCategories).optional(),
+    description: text.optional(),
+    rate: z.number().finite().nonnegative().optional(),
+    quantity: z.number().finite().nonnegative().optional(),
+    unit: z.enum(budgetUnits).optional(),
+    linkedKind: z.enum(budgetLinkKinds).nullable().optional(),
+    linkedId: id.nullable().optional(),
+    actual: z.number().finite().nonnegative().nullable().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const dailyProductionReportPatchSchema = z
+  .strictObject({
+    dayId: id.optional(),
+    scheduleId: id.optional(),
+    date: z.string().nullable().optional(),
+    crewCall: z.string().nullable().optional(),
+    firstShot: z.string().nullable().optional(),
+    mealIn: z.string().nullable().optional(),
+    mealOut: z.string().nullable().optional(),
+    secondMealIn: z.string().nullable().optional(),
+    secondMealOut: z.string().nullable().optional(),
+    cameraWrap: z.string().nullable().optional(),
+    completedSceneIds: z.array(id).optional(),
+    completedShotIds: z.array(id).optional(),
+    delays: z.string().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const takeLogPatchSchema = z
+  .strictObject({
+    sceneId: id.nullable().optional(),
+    sceneNumber: z.string().optional(),
+    shotNumber: z.string().optional(),
+    takeNumber: z.string().optional(),
+    circled: z.boolean().optional(),
+    lens: z.string().optional(),
+    cameraRoll: z.string().optional(),
+    soundRoll: z.string().optional(),
+    durationSec: z.number().finite().nonnegative().nullable().optional(),
+    continuityNotes: z.string().optional(),
+    photo: id.nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const gearItemPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    department: z.string().optional(),
+    ownership: z.enum(gearOwnerships).optional(),
+    vendor: z.string().nullable().optional(),
+    quantity: z.number().int().positive().optional(),
+    dayIds: z.array(id).optional(),
+    packed: z.boolean().optional(),
+    returned: z.boolean().optional(),
+    notes: z.string().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -442,6 +1340,10 @@ const schedulePatchSchema = z
   .strictObject({
     name: text.optional(),
     startDate: z.string().nullable().optional(),
+    unit: z.string().nullable().optional(),
+    nonShootDays: z.array(nonShootDaySchema).nullable().optional(),
+    geoBoard: geoBoardSchema.nullable().optional(),
+    dood: doodConfigSchema.nullable().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -470,8 +1372,10 @@ const locationPatchSchema = z
     parking: z.string().optional(),
     contactId: id.nullable().optional(),
     scoutingNotes: z.string().optional(),
+    photos: z.array(id).nullable().optional(),
     group: z.string().nullable().optional(),
     hospital: hospitalSchema.nullable().optional(),
+    blackoutDates: z.array(isoDate).nullable().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -486,6 +1390,44 @@ const callSheetPatchSchema = z
     notes: callSheetSchema.shape.notes.optional(),
     links: callSheetSchema.shape.links.optional(),
     forCast: z.boolean().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const shotListPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    group: z.string().nullable().optional(),
+    shots: z.array(shotSchema).optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const storyboardPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    frames: z.array(storyboardFrameSchema).optional(),
+    aspectRatio: z.enum(aspectRatios).nullable().optional(),
+    audioTracks: z.array(animaticAudioTrackSchema).nullable().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const moodBoardPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    scope: z.enum(moodBoardScopes).optional(),
+    targetId: id.nullable().optional(),
+    notes: z.string().optional(),
+    items: z.array(moodBoardItemSchema).optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const floorPlanPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    sceneId: id.nullable().optional(),
+    notes: z.string().optional(),
+    width: z.number().finite().positive().optional(),
+    height: z.number().finite().positive().optional(),
+    items: z.array(floorPlanItemSchema).optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -506,7 +1448,7 @@ const tagSchema = {
   occurrence: z.number().int().positive(),
 }
 
-export const commandSchema = z.discriminatedUnion('type', [
+const atomicCommandOptions = [
   z.strictObject({ type: z.literal('rename-project'), title: z.string().min(1) }),
   z
     .strictObject({
@@ -527,6 +1469,22 @@ export const commandSchema = z.discriminatedUnion('type', [
     scenes: z.array(sceneSchema).optional(),
   }),
   z.strictObject({ type: z.literal('set-script-locked'), locked: z.boolean() }),
+  z
+    .strictObject({
+      type: z.literal('set-script-revision'),
+      revisionColor: z.enum(revisionColors).nullable().optional(),
+      revisionRound: z.number().int().min(1).nullable().optional(),
+      revisionDate: z.string().nullable().optional(),
+      revisionBaseSnapshotId: id.nullable().optional(),
+    })
+    .refine(
+      (command) =>
+        command.revisionColor !== undefined ||
+        command.revisionRound !== undefined ||
+        command.revisionDate !== undefined ||
+        command.revisionBaseSnapshotId !== undefined,
+      'Patch is empty.',
+    ),
   z.strictObject({ type: z.literal('add-scene'), scene: sceneSchema, afterSceneId: id.optional() }),
   z.strictObject({ type: z.literal('update-scene'), sceneId: id, patch: scenePatchSchema }),
   z.strictObject({ type: z.literal('omit-scene'), sceneId: id, omitted: z.boolean() }),
@@ -577,6 +1535,84 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('add-call-sheet'), callSheet: callSheetSchema }),
   z.strictObject({ type: z.literal('update-call-sheet'), callSheetId: id, patch: callSheetPatchSchema }),
   z.strictObject({ type: z.literal('remove-call-sheet'), callSheetId: id }),
+  z.strictObject({ type: z.literal('add-snapshot'), snapshot: snapshotSchema }),
+  z.strictObject({ type: z.literal('remove-snapshot'), snapshotId: id }),
+  z.strictObject({ type: z.literal('add-media'), hash: id, media: mediaRefSchema }),
+  z.strictObject({ type: z.literal('add-shot-list'), shotList: shotListSchema }),
+  z.strictObject({ type: z.literal('update-shot-list'), shotListId: id, patch: shotListPatchSchema }),
+  z.strictObject({ type: z.literal('remove-shot-list'), shotListId: id }),
+  z.strictObject({ type: z.literal('add-storyboard'), storyboard: storyboardSchema }),
+  z.strictObject({ type: z.literal('update-storyboard'), storyboardId: id, patch: storyboardPatchSchema }),
+  z.strictObject({ type: z.literal('remove-storyboard'), storyboardId: id }),
+  z.strictObject({ type: z.literal('add-mood-board'), moodBoard: moodBoardSchema }),
+  z.strictObject({ type: z.literal('update-mood-board'), moodBoardId: id, patch: moodBoardPatchSchema }),
+  z.strictObject({ type: z.literal('remove-mood-board'), moodBoardId: id }),
+  z.strictObject({ type: z.literal('add-floor-plan'), floorPlan: floorPlanSchema }),
+  z.strictObject({ type: z.literal('update-floor-plan'), floorPlanId: id, patch: floorPlanPatchSchema }),
+  z.strictObject({ type: z.literal('remove-floor-plan'), floorPlanId: id }),
+  z.strictObject({ type: z.literal('add-continuity'), entry: continuityEntrySchema }),
+  z.strictObject({ type: z.literal('update-continuity'), entryId: id, patch: continuityEntryPatchSchema }),
+  z.strictObject({ type: z.literal('remove-continuity'), entryId: id }),
+  z.strictObject({ type: z.literal('add-calendar-event'), event: calendarEventSchema }),
+  z.strictObject({ type: z.literal('update-calendar-event'), eventId: id, patch: calendarEventPatchSchema }),
+  z.strictObject({ type: z.literal('remove-calendar-event'), eventId: id }),
+  z.strictObject({ type: z.literal('add-prep-task'), task: prepTaskSchema }),
+  z.strictObject({ type: z.literal('update-prep-task'), taskId: id, patch: prepTaskPatchSchema }),
+  z.strictObject({ type: z.literal('remove-prep-task'), taskId: id }),
+  z.strictObject({ type: z.literal('add-budget-line'), line: budgetLineSchema }),
+  z.strictObject({ type: z.literal('update-budget-line'), lineId: id, patch: budgetLinePatchSchema }),
+  z.strictObject({ type: z.literal('remove-budget-line'), lineId: id }),
+  z.strictObject({ type: z.literal('set-budget-currency'), currency: text }),
+  z.strictObject({ type: z.literal('add-dpr'), report: dailyProductionReportSchema }),
+  z.strictObject({ type: z.literal('update-dpr'), reportId: id, patch: dailyProductionReportPatchSchema }),
+  z.strictObject({ type: z.literal('remove-dpr'), reportId: id }),
+  z.strictObject({ type: z.literal('add-take-log'), take: takeLogSchema }),
+  z.strictObject({ type: z.literal('update-take-log'), takeId: id, patch: takeLogPatchSchema }),
+  z.strictObject({ type: z.literal('remove-take-log'), takeId: id }),
+  z.strictObject({ type: z.literal('add-gear-item'), item: gearItemSchema }),
+  z.strictObject({ type: z.literal('update-gear-item'), itemId: id, patch: gearItemPatchSchema }),
+  z.strictObject({ type: z.literal('remove-gear-item'), itemId: id }),
+  z.strictObject({ type: z.literal('add-idea'), idea: fieldIdeaSchema }),
+  z.strictObject({ type: z.literal('update-idea'), ideaId: id, patch: fieldIdeaPatchSchema }),
+  z.strictObject({ type: z.literal('remove-idea'), ideaId: id }),
+  z.strictObject({ type: z.literal('add-previs-sequence'), sequence: previsSequenceSchema }),
+  z.strictObject({
+    type: z.literal('update-previs-sequence'),
+    sequenceId: id,
+    patch: previsSequencePatchSchema,
+  }),
+  z.strictObject({ type: z.literal('remove-previs-sequence'), sequenceId: id }),
+  z.strictObject({ type: z.literal('upsert-casting-role'), role: castingRoleBriefSchema }),
+  z.strictObject({ type: z.literal('add-casting-candidate'), candidate: castingCandidateSchema }),
+  z.strictObject({
+    type: z.literal('update-casting-candidate'),
+    candidateId: id,
+    patch: castingCandidatePatchSchema,
+  }),
+  z.strictObject({ type: z.literal('remove-casting-candidate'), candidateId: id }),
+  z.strictObject({
+    type: z.literal('add-casting-consideration'),
+    consideration: castingConsiderationSchema,
+  }),
+  z.strictObject({
+    type: z.literal('update-casting-consideration'),
+    considerationId: id,
+    patch: castingConsiderationPatchSchema,
+  }),
+  z.strictObject({ type: z.literal('remove-casting-consideration'), considerationId: id }),
+  z.strictObject({
+    type: z.literal('set-casting-rank'),
+    elementId: id,
+    candidateId: id,
+    rank: castingRankSchema.nullable(),
+  }),
+] as const
+
+const atomicCommandSchema = z.discriminatedUnion('type', atomicCommandOptions)
+
+export const commandSchema = z.discriminatedUnion('type', [
+  ...atomicCommandOptions,
+  z.strictObject({ type: z.literal('batch'), commands: z.array(atomicCommandSchema).min(1) }),
 ])
 
 export function validate(input: unknown): Project {

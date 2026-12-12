@@ -1,0 +1,50 @@
+import type { Page } from '@playwright/test'
+
+const phaseForSection: Record<string, string> = {
+  Script: 'Write',
+  Ideas: 'Write',
+  'Mood boards': 'Visualize',
+  Storyboards: 'Visualize',
+  'Shot lists': 'Visualize',
+  'Floor plans': 'Visualize',
+  'Location scout': 'Visualize',
+  'Pre-vis': 'Visualize',
+  Breakdown: 'Breakdown',
+  Elements: 'Breakdown',
+  Casting: 'Plan',
+  Stripboard: 'Plan',
+  'Day Out of Days': 'Plan',
+  Calendar: 'Plan',
+  Budget: 'Plan',
+  Contacts: 'Plan',
+  Locations: 'Plan',
+  'Call sheets': 'Shoot',
+  'Set log & DPR': 'Shoot',
+  Sides: 'Shoot',
+  Reports: 'Shoot',
+  Settings: 'Project',
+}
+
+export async function selectPhase(page: Page, sectionName: string) {
+  const phase = phaseForSection[sectionName]
+  if (!phase) return
+  const railBtn = page.locator('.nav-rail-btn', { hasText: phase })
+  if ((await railBtn.count()) > 0 && (await railBtn.first().isVisible())) {
+    const pressed = await railBtn.first().getAttribute('aria-pressed')
+    if (pressed !== 'true') await railBtn.first().click()
+  }
+}
+
+export async function openSection(page: Page, sectionName: string) {
+  const bottomBar = page.locator('.phone-bottom-bar')
+  if ((await bottomBar.count()) > 0 && (await bottomBar.first().isVisible())) {
+    const sectionsBtn = bottomBar.getByRole('button', { name: 'Sections' })
+    if ((await sectionsBtn.getAttribute('aria-expanded')) !== 'true') {
+      await sectionsBtn.click()
+    }
+    await page.locator('.phone-drawer-left.open').getByRole('link', { name: sectionName }).click()
+    return
+  }
+  await selectPhase(page, sectionName)
+  await page.getByRole('link', { name: sectionName }).click()
+}

@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { estimate, estimateSentence, shootSummary } from '../estimate/estimate'
-import { newId, type Command, type Element, type Project, type Scene } from '../model'
+import { newId, type AtomicCommand, type Command, type Element, type Project, type Scene } from '../model'
 import { copy, fill } from './copy'
 
 export function Estimator({
@@ -11,48 +12,61 @@ export function Estimator({
   scene: Scene
   onCommand: (command: Command) => void
 }) {
-  const sentence = estimateSentence(shootSummary(project))
+  const sentence = useMemo(() => estimateSentence(shootSummary(project)), [project])
   const pages = project.settings.eighthsPerDay / 8
-  const suggested = project.elements.filter(
-    (element) =>
-      element.status === 'suggested' &&
-      (scene.elementIds.includes(element.id) ||
-        scene.highlights.some((highlight) => highlight.elementId === element.id)),
-  )
+  const suggested = useMemo(() => {
+    const onScene = new Set<string>(scene.elementIds)
+    for (const highlight of scene.highlights) onScene.add(highlight.elementId)
+    return project.elements.filter((element) => element.status === 'suggested' && onScene.has(element.id))
+  }, [project.elements, scene.elementIds, scene.highlights])
 
   function readScript() {
     const suggestions = estimate(project)
-    const ids = new Map<string, string>()
+    if (suggestions.length === 0) return
+    const existingByKey = new Map<string, string>()
+    for (const element of project.elements) {
+      const nameKey = element.name.toLowerCase()
+      for (const categoryId of element.categoryIds) {
+        const key = `${categoryId}\0${nameKey}`
+        if (!existingByKey.has(key)) existingByKey.set(key, element.id)
+      }
+    }
+    const commands: AtomicCommand[] = []
     for (const suggestion of suggestions) {
       const key = `${suggestion.categoryId}\0${suggestion.name.toLowerCase()}`
-      let elementId = ids.get(key)
+      let elementId = existingByKey.get(key)
       if (!elementId) {
-        const existing = project.elements.find(
-          (element) =>
-            element.categoryIds.includes(suggestion.categoryId) &&
-            element.name.toLowerCase() === suggestion.name.toLowerCase(),
-        )
-        elementId = existing?.id ?? newId()
-        if (!existing) {
-          const created: Element = {
-            id: elementId,
-            name: suggestion.name,
-            categoryIds: [suggestion.categoryId],
-            notes: '',
-            source: 'estimator',
-            status: 'suggested',
-          }
-          onCommand({ type: 'add-element', element: created })
+        elementId = newId()
+        const created: Element = {
+          id: elementId,
+          name: suggestion.name,
+          categoryIds: [suggestion.categoryId],
+          notes: '',
+          source: 'estimator',
+          status: 'suggested',
         }
-        ids.set(key, elementId)
+        commands.push({ type: 'add-element', element: created })
+        existingByKey.set(key, elementId)
       }
-      onCommand({
+      commands.push({
         type: 'tag',
         sceneId: suggestion.sceneId,
         elementId,
         quote: suggestion.quote,
         occurrence: suggestion.occurrence,
       })
+    }
+    if (commands.length > 0) {
+      onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
+    }
+  }
+
+  function acceptAll() {
+    const commands: AtomicCommand[] = suggested
+      .filter((element) => element.status !== 'accepted')
+      .map((element) => ({ type: 'update-element', elementId: element.id, patch: { status: 'accepted' } }))
+    if (commands.length > 0) {
+      onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
     }
   }
 
@@ -124,7 +138,7 @@ export function Estimator({
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => suggested.forEach(accept)}>
+          <button type="button" onClick={acceptAll}>
             {copy.acceptAllInScene}
           </button>
         </div>

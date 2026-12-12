@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { newId, type Command, type Contact, type Location, type LocationPatch, type Project } from '../model'
 import { nominatim } from '../net/nominatim'
 import { listContacts } from '../store/db'
-import { copy } from './copy'
+import { copy, fill } from './copy'
+import { MediaThumb } from './media'
 
 const OFFLINE_ID = 'location-lookup-offline'
 
@@ -112,6 +113,7 @@ function LocationCard({
   const busyRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
+  const [blackoutDraft, setBlackoutDraft] = useState('')
   const [addressBlank, setAddressBlank] = useState(() => location.address.trim().length === 0)
   const [coordsReady, setCoordsReady] = useState(
     () => location.lat !== undefined && location.lon !== undefined,
@@ -418,6 +420,59 @@ function LocationCard({
           onBlur={commitHospital}
         />
       </label>
+      <fieldset className="availability-box">
+        <legend>{copy.blackoutDates}</legend>
+        <div className="availability-row">
+          <label>
+            {copy.blackoutDateInput}
+            <input
+              type="date"
+              value={blackoutDraft}
+              onChange={(event) => setBlackoutDraft(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
+            onClick={() => {
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
+              const next = [...new Set([...(location.blackoutDates ?? []), blackoutDraft])].sort()
+              send({ blackoutDates: next })
+              setBlackoutDraft('')
+            }}
+          >
+            {copy.addBlackoutDate}
+          </button>
+        </div>
+        {(location.blackoutDates?.length ?? 0) === 0 ? (
+          <p className="help">{copy.noBlackoutDates}</p>
+        ) : (
+          <ul className="date-pill-list">
+            {(location.blackoutDates ?? []).map((date) => (
+              <li key={date} className="date-pill">
+                <span>{date}</span>
+                <button
+                  type="button"
+                  aria-label={fill(copy.removeBlackoutDate, { date })}
+                  onClick={() => {
+                    const remaining = (location.blackoutDates ?? []).filter((item) => item !== date)
+                    send({ blackoutDates: remaining.length > 0 ? remaining : null })
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+      {(location.photos?.length ?? 0) > 0 ? (
+        <div className="location-scout-photos" aria-label="Scout photos">
+          {(location.photos ?? []).map((hash, idx) => (
+            <MediaThumb key={hash} hash={hash} alt={`${location.name} scout ${idx + 1}`} className="capture-thumb" />
+          ))}
+        </div>
+      ) : null}
       <p role="status">{status}</p>
       <div className="location-actions">
         <button
