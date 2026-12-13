@@ -445,7 +445,8 @@ export function Shell() {
       <div className={view === 'home' ? 'shell home-shell' : 'shell'}>
         <header className="topbar">
           <a className="brand" href="#/home">
-            {copy.appName}
+            <img className="brand-mark" src="/icon.svg" alt="" aria-hidden="true" />
+            <span>{copy.appName}</span>
           </a>
           {view !== 'home' && openProject ? <p className="project-title">{openProject.title}</p> : null}
           {view !== 'home' ? (

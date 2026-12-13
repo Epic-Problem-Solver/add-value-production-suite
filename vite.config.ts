@@ -11,7 +11,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['fonts/*.woff2', 'fonts/OFL.txt', 'icon.svg', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['fonts/*.woff2', 'fonts/OFL.txt', 'favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'Add Value Production Suite',
         short_name: 'Production Suite',

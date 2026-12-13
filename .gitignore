@@ -13,4 +13,5 @@ Thumbs.db
 projects/
 launcher/site/*
 !launcher/site/.gitkeep
+launcher/*.syso
 release-dist/

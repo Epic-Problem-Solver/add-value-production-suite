@@ -1,3 +1,7 @@
+<p>
+  <img src="assets/icon.svg" alt="Add Value Production Suite (+VPS)" width="64" height="64" />
+</p>
+
 # Add Value Production Suite
 
 Open source, local-first pre-production for indie shoots. Import a script, break it down, schedule it on a stripboard, and export call sheets and sides. No account and no server.

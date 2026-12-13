@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#c026d3"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">AV</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-label="Add Value Production Suite">
+  <rect width="1000" height="1000" rx="160" fill="#000000" />
+  <g fill="#ffffff" transform="translate(100.01 404.19) scale(0.9302)">
+    <path d="M96 -42h53v274H96zM0 67h245v53H0z" />
+    <path d="M264 0h48l50 161L412 0h48l-74 220h-48z" />
+    <path fill-rule="evenodd" d="M474 0h106c51 0 80 25 80 69s-29 69-80 69h-58v82h-48zM522 38v62h50c27 0 40-11 40-31s-13-31-40-31z" />
+    <path d="M803 65h46c-2-45-33-69-83-69c-50 0-81 23-81 62c0 35 24 54 71 64l22 5c27 6 35 15 35 30c0 19-16 30-42 30c-28 0-44-14-45-41h-46c1 50 34 77 91 77c57 0 89-27 89-69c0-40-24-58-71-68l-23-5c-25-6-35-14-35-27c0-15 14-24 35-24c24 0 36 13 37 35z" />
+  </g>
 </svg>

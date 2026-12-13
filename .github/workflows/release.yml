@@ -65,7 +65,10 @@ jobs:
           LDFLAGS="-s -w -X main.version=${TAG}"
           (
             cd launcher
+            # Embed the +VPS multi-resolution Windows icon into Production Suite.exe
+            go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico ../assets/icon.ico -o rsrc_windows_amd64.syso
             CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/windows-x64/Production Suite.exe" .
+            rm -f rsrc_windows_amd64.syso
             CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/linux-x64/production-suite" .
             CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/linux-arm64/production-suite" .
             CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/macos-arm64/production-suite" .
@@ -112,6 +115,11 @@ jobs:
           SW_HEADERS=$(curl -sSI -H "Host: localhost:8742" http://127.0.0.1:8742/sw.js | tr -d '\r')
           echo "$SW_HEADERS" | grep -iq "^content-type: text/javascript"
           echo "$SW_HEADERS" | grep -iq "^cache-control: no-cache"
+
+          # 4b. App icons and favicon are served cleanly from the embedded bundle
+          curl -fsSI -H "Host: localhost:8742" http://127.0.0.1:8742/icon.svg | tr -d '\r' | grep -iq "^content-type: image/svg+xml"
+          curl -fsSI -H "Host: localhost:8742" http://127.0.0.1:8742/favicon.ico | tr -d '\r' | grep -iq "^content-type: image/x-icon"
+          curl -fsSI -H "Host: localhost:8742" http://127.0.0.1:8742/apple-touch-icon.png | tr -d '\r' | grep -iq "^content-type: image/png"
 
           # 5. Second launcher detects existing instance and exits 0
           "$BIN" --no-open
