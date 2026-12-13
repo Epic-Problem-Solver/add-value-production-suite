@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.0 (2026-12-13)
+
+- First downloadable desktop launcher release (`Production Suite.exe` for Windows x64, `production-suite` for Linux x64/arm64 and macOS arm64/amd64) embedding the offline-first PWA on `http://localhost:8742` with 192×192 and 512×512 PNG icons for Desktop/Taskbar PWA installation.
+- Includes all v2 workflow modules (script editor, breakdown, stripboard, shot lists, storyboards, mood boards, casting, budget, calendar, set log / DPR, releases, StudioBinder CSV import, and local `avps-mcp` MCP server).
+
 ### step 6.6
 
 - A call sheet can be saved as one HTML file the cast and crew open on a phone. The file is self-contained, under 300 KB, and makes no requests when opened. Shared phone numbers are tap-to-call, and a location with coordinates is tap-to-map. For cast still hides crew phone numbers.

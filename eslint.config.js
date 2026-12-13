@@ -14,6 +14,8 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       'scripts/**',
+      'launcher/**',
+      'release-dist/**',
     ],
   },
   eslint.configs.recommended,

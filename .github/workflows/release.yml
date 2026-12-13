@@ -1,0 +1,219 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.24'
+          cache: false
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies and build web app
+        env:
+          AVPS_BUILD_ID: ${{ steps.meta.outputs.tag }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Embed built app and run Go launcher unit tests
+        run: |
+          rm -rf launcher/site
+          cp -r dist launcher/site
+          (cd launcher && go test -v ./...)
+
+      - name: Cross-compile launcher binaries
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          mkdir -p release-dist/bin/windows-x64 \
+                   release-dist/bin/linux-x64 \
+                   release-dist/bin/linux-arm64 \
+                   release-dist/bin/macos-arm64 \
+                   release-dist/bin/macos-amd64
+          LDFLAGS="-s -w -X main.version=${TAG}"
+          (
+            cd launcher
+            CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/windows-x64/Production Suite.exe" .
+            CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/linux-x64/production-suite" .
+            CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/linux-arm64/production-suite" .
+            CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/macos-arm64/production-suite" .
+            CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o "../release-dist/bin/macos-amd64/production-suite" .
+          )
+          chmod +x release-dist/bin/linux-x64/production-suite \
+                   release-dist/bin/linux-arm64/production-suite \
+                   release-dist/bin/macos-arm64/production-suite \
+                   release-dist/bin/macos-amd64/production-suite
+          ls -lh release-dist/bin/*/*
+
+      - name: Run G6 smoke checks on Linux x64 launcher
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          BIN="./release-dist/bin/linux-x64/production-suite"
+          "$BIN" --version | grep -F "$TAG"
+
+          "$BIN" --no-open > /tmp/avps-launcher.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS -H "Host: localhost:8742" http://127.0.0.1:8742/__avps/ping | grep -F "avps-launcher $TAG"; then
+              break
+            fi
+            sleep 0.2
+          done
+
+          # 1. localhost:8742 returns the app
+          curl -fsS -H "Host: localhost:8742" http://127.0.0.1:8742/ | grep -F "Add Value Production Suite"
+
+          # 2. 127.0.0.1:8742 redirects to localhost:8742
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -H "Host: 127.0.0.1:8742" http://127.0.0.1:8742/)
+          test "$STATUS" = "302"
+          LOC=$(curl -sSI -H "Host: 127.0.0.1:8742" http://127.0.0.1:8742/ | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')
+          test "$LOC" = "http://localhost:8742/"
+
+          # 3. Any other Host returns 421
+          BAD=$(curl -sS -o /dev/null -w "%{http_code}" -H "Host: evil.example:8742" http://127.0.0.1:8742/)
+          test "$BAD" = "421"
+
+          # 4. sw.js is served as text/javascript with no-cache
+          SW_HEADERS=$(curl -sSI -H "Host: localhost:8742" http://127.0.0.1:8742/sw.js | tr -d '\r')
+          echo "$SW_HEADERS" | grep -iq "^content-type: text/javascript"
+          echo "$SW_HEADERS" | grep -iq "^cache-control: no-cache"
+
+          # 5. Second launcher detects existing instance and exits 0
+          "$BIN" --no-open
+
+          # Stop first instance
+          kill "$PID"
+          wait "$PID" || true
+          trap - EXIT
+
+          # 6. Another program holding port 8742 exits 1 with exact message
+          node -e "const http=require('http'); const s=http.createServer((q,r)=>r.end('other')); s.listen(8742,'127.0.0.1',()=>setTimeout(()=>s.close(),15000));" &
+          OTHER_PID=$!
+          trap 'kill "$OTHER_PID" 2>/dev/null || true' EXIT
+          sleep 0.5
+          set +e
+          OUT=$("$BIN" --no-open 2>&1)
+          CODE=$?
+          set -e
+          kill "$OTHER_PID" 2>/dev/null || true
+          wait "$OTHER_PID" 2>/dev/null || true
+          trap - EXIT
+          test "$CODE" = "1"
+          echo "$OUT" | grep -F "Port 8742 is in use by another program."
+
+      - name: Package platform zips, source zip, and SHA256SUMS.txt
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          mkdir -p release-dist/assets
+
+          package_platform() {
+            local platform="$1"
+            local bin_name="$2"
+            local readme_src="$3"
+            local stage="release-dist/stage/${platform}"
+            rm -rf "$stage"
+            mkdir -p "$stage/docs"
+            cp "release-dist/bin/${platform}/${bin_name}" "$stage/${bin_name}"
+            sed "s/vX\.Y\.Z/${TAG}/g" "$readme_src" > "$stage/README.txt"
+            cp -r dist "$stage/static-site"
+            cp docs/self-host.md "$stage/docs/self-host.md"
+            cp LICENSE "$stage/LICENSE"
+            cp THIRD_PARTY.md "$stage/THIRD_PARTY.md"
+            (
+              cd "$stage"
+              find . -type f ! -name 'SHA256SUMS.txt' | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' sha256sum > SHA256SUMS.txt
+              sha256sum -c SHA256SUMS.txt > /dev/null
+              zip -qr "../../assets/production-suite-${TAG}-${platform}.zip" .
+            )
+          }
+
+          package_platform "windows-x64" "Production Suite.exe" "install-copy/README-windows.txt"
+          package_platform "linux-x64"   "production-suite"     "install-copy/README-linux.txt"
+          package_platform "linux-arm64" "production-suite"     "install-copy/README-linux.txt"
+          package_platform "macos-arm64" "production-suite"     "install-copy/README-macos.txt"
+          package_platform "macos-amd64" "production-suite"     "install-copy/README-macos.txt"
+
+          git archive --format=zip --prefix="add-value-production-suite-${TAG}/" HEAD -o "release-dist/assets/source-${TAG}.zip"
+
+          (
+            cd release-dist/assets
+            sha256sum \
+              "production-suite-${TAG}-windows-x64.zip" \
+              "production-suite-${TAG}-linux-x64.zip" \
+              "production-suite-${TAG}-linux-arm64.zip" \
+              "production-suite-${TAG}-macos-arm64.zip" \
+              "production-suite-${TAG}-macos-amd64.zip" \
+              "source-${TAG}.zip" > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          ls -lh release-dist/assets/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          cat > /tmp/release-notes.md <<EOF
+          ## Add Value Production Suite ${TAG}
+
+          Local-first, offline-capable film & video pre-production suite. No account and no cloud server required.
+
+          ### Quick Start (Windows)
+          1. Download \`production-suite-${TAG}-windows-x64.zip\` below and unzip it.
+          2. Double-click **\`Production Suite.exe\`**.
+             - Because this preview build is unsigned, Windows SmartScreen may say *"Windows protected your PC"* — click **More info** -> **Run anyway**.
+          3. Your browser opens at \`http://localhost:8742\`.
+          4. **Pin to Desktop / Taskbar (recommended):** In Microsoft Edge or Google Chrome, click the **Install app** icon in the address bar (or Menu -> Apps -> Install this site as an app) to create a standalone desktop/taskbar app that works offline.
+
+          ### Linux & macOS
+          - **Linux (x64 / arm64):** Download \`production-suite-${TAG}-linux-x64.zip\` (or \`linux-arm64\`), unzip, and run \`chmod +x production-suite && ./production-suite\`.
+          - **macOS (Apple Silicon / Intel — untested & unsupported):** Download \`macos-arm64\` or \`macos-amd64\` and follow \`README.txt\` for Gatekeeper steps.
+
+          ### Checksums
+          Verify downloads against \`SHA256SUMS.txt\` before unzipping. Full details and optional \`static-site/\` self-hosting instructions are included inside each zip.
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-dist/assets/* --clobber
+            gh release edit "${TAG}" --notes-file /tmp/release-notes.md
+          else
+            gh release create "${TAG}" release-dist/assets/* \
+              --title "Add Value Production Suite ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi

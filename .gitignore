@@ -11,3 +11,6 @@ blob-report/
 .DS_Store
 Thumbs.db
 projects/
+launcher/site/*
+!launcher/site/.gitkeep
+release-dist/

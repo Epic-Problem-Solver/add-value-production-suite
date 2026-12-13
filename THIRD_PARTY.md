@@ -2,7 +2,7 @@
 
 Add Value Production Suite is AGPL-3.0-or-later. Direct dependencies are listed below. `npm run check:licenses` scans every installed package and fails the build when a licence is outside the allowlist: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, OFL-1.1, GPL-3.0, AGPL-3.0.
 
-The Go launcher is not built yet. Copied and adapted source is listed here with its URL, commit, licence, and copyright line.
+The desktop launcher (`launcher/`) is written in Go and links only the Go standard library (BSD-3-Clause, Copyright (c) 2009 The Go Authors; see the Go licence notice below). Copied and adapted source is listed here with its URL, commit, licence, and copyright line.
 
 | File in this repo | Source | Commit | Licence | Copyright |
 |---|---|---|---|---|
@@ -57,3 +57,17 @@ pdf.js (Apache-2.0) is bundled for later PDF import. Its worker is precached wit
 `@axe-core/playwright` is MPL-2.0. The spec requires it for the accessibility checks. MPL-2.0 section 3.3 allows the rest of this project to stay under AGPL-3.0, so `check:licenses` allows that one licence in addition to the list in the build prompt. It does not allow other licences.
 
 The checker reads the direct `dependencies` and `devDependencies`. A GPL-2.0-only test dependency fails it.
+
+## Go Standard Library (BSD-3-Clause)
+
+The `launcher/` binary links only the Go standard library:
+
+> Copyright (c) 2009 The Go Authors. All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+>
+> - Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+> - Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+> - Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
