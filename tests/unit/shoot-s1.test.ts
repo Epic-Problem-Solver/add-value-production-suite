@@ -131,7 +131,7 @@ function sampleProject(): Project {
 }
 
 async function readPdfText(bytes: Uint8Array): Promise<{ text: string; width: number }> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await pdfjs.getDocument({ data: bytes.slice(), disableWorkerRendering: true }).promise
   const words: string[] = []
   for (let num = 1; num <= doc.numPages; num += 1) {

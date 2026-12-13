@@ -15,7 +15,7 @@ const html = `<!doctype html>
     const binary = atob(base64)
     const bytes = new Uint8Array(binary.length)
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-    const doc = await pdfjs.getDocument({ data: bytes }).promise
+    const doc = await pdfjs.getDocument({ data: bytes, disableFontFace: true }).promise
     const page = await doc.getPage(pageNumber)
     const viewport = page.getViewport({ scale: 1 })
     const canvas = document.getElementById('page')

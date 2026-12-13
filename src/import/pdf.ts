@@ -97,8 +97,16 @@ function runsInNode(): boolean {
   return typeof process !== 'undefined' && process.release?.name === 'node'
 }
 
+async function loadPdfJs(): Promise<typeof import('pdfjs-dist')> {
+  if (runsInNode()) {
+    const legacy = 'pdfjs-dist/legacy/build/pdf.mjs'
+    return (await import(/* @vite-ignore */ legacy)) as typeof import('pdfjs-dist')
+  }
+  return await import('pdfjs-dist')
+}
+
 async function readLines(data: Uint8Array): Promise<{ lines: Line[]; pages: number } | null> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await loadPdfJs()
   if (!runsInNode()) pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
   const task = pdfjs.getDocument({ data, disableWorkerRendering: true })
   let doc: Awaited<typeof task.promise>

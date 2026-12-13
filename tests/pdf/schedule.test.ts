@@ -101,7 +101,7 @@ function element(id: string, name: string, castId?: number): Element {
 }
 
 async function readPdf(bytes: Uint8Array) {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await pdfjs.getDocument({ data: bytes.slice(), disableWorkerRendering: true }).promise
   const meta = await doc.getMetadata()
   const info = meta.info as { Title?: string; Author?: string }

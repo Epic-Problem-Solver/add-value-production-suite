@@ -21,7 +21,7 @@
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:copy": "node scripts/check-copy.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "test": "vitest run --exclude tests/pdf/**",
+    "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
     "test:pdf": "vitest run tests/pdf",
     "screenshots": "playwright test tests/e2e/screenshots.spec.ts"
