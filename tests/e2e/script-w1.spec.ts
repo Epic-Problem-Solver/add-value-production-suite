@@ -201,9 +201,11 @@ test('central formatted editor default, centered character/dialogue, inline Titl
   }
   await axe(page, 'central formatted editor default')
 
-  // 2. Script Settings buttons are tucked cleanly inside a submenu until clicked.
+  // 2. Script Settings sits in the editor nav bar right next to Revisions, with buttons tucked inside its submenu.
   await expect(page.getByRole('button', { name: copy.lockScript })).toHaveCount(0)
-  await page.getByRole('button', { name: copy.scriptSettings }).click()
+  const settingsBtn = page.locator('.editor-tabs-bar').getByRole('button', { name: copy.scriptSettings })
+  await expect(settingsBtn).toBeVisible()
+  await settingsBtn.click()
   await expect(page.getByRole('button', { name: copy.lockScript })).toBeVisible()
   await expect(page.getByRole('button', { name: copy.exportScriptPdf })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -234,4 +236,85 @@ test('central formatted editor default, centered character/dialogue, inline Titl
   await expect(page.getByLabel(copy.revisionRoundLabel, { exact: true })).toHaveValue('2')
   await expect(page.getByTestId('editor-revision-pill')).toContainText('White 2 Revision')
   await axe(page, '13-color infinite cycle revisions')
+})
+
+test('formatted editor Backspace, line merges, mid-line edits, Delete, and Ctrl+Z keep cursor exact', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: copy.newProject }).click()
+  await page.getByRole('link', { name: copy.newProject }).click()
+  await page.getByRole('button', { name: copy.startWriting }).click()
+
+  const sheet = page.locator('.formatted-page-sheet')
+  await expect(sheet).toBeVisible()
+
+  // 1. Type on a new line after Enter, then press Backspace repeatedly — cursor must NOT jump back!
+  const lastLine = sheet.locator('textarea.fe-input').last()
+  await lastLine.click()
+  await page.keyboard.type('CLARA')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Hello worldd')
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world')
+
+  // Move cursor into the middle of the line and press Backspace twice -> deletes characters to the LEFT only.
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello wld')
+  await page.keyboard.type('or')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world')
+
+  // 2. Press Enter to create a second line, type text, go to col 0, and press Backspace to merge lines.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Next')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Backspace')
+
+  // Merged line should be 'Hello worldNext' with cursor right between 'world' and 'Next'.
+  const mergedLine = sheet.locator('textarea.fe-input').last()
+  await expect(mergedLine).toHaveValue('Hello worldNext')
+  // Pressing Backspace again must delete 'd' (before the join point), NOT 'N'!
+  await page.keyboard.press('Backspace')
+  await expect(mergedLine).toHaveValue('Hello worlNext')
+  // Typing inserts right at the join point!
+  await page.keyboard.type('d ')
+  await expect(mergedLine).toHaveValue('Hello world Next')
+
+  // 3. Backspace across an empty line merges cleanly and subsequent Backspace edits the previous line.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  const countBefore = await sheet.locator('textarea.fe-input').count()
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input')).toHaveCount(countBefore - 1)
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input')).toHaveCount(countBefore - 2)
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world Nex')
+
+  // 4. Selecting text inside a line and pressing Backspace removes only the selection and keeps cursor there.
+  await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world ')
+  await page.keyboard.type('now.')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world now.')
+
+  // 5. Delete at end of a line pulls the next line up cleanly.
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Stay.')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Delete')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Hello world now.Stay.')
+
+  // 6. Ctrl+Z undoes the Delete merge cleanly!
+  await page.keyboard.press('Control+z')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Stay.')
 })

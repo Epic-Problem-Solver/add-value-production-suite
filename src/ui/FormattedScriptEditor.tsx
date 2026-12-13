@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -50,7 +49,10 @@ export function FormattedScriptEditor({
   onBlurCommit: () => void
 }) {
   const lines = useMemo(() => buildFormattedLines(draft, paper), [draft, paper])
+  const sheetRef = useRef<HTMLDivElement>(null)
   const inputRefs = useRef<Map<number, HTMLTextAreaElement>>(new Map())
+  const lastAppliedSeqRef = useRef(focusRequest?.seq ?? 0)
+  const applyingFocusRef = useRef(false)
 
   const activeLineIndex = useMemo(() => {
     for (const line of lines) {
@@ -59,20 +61,26 @@ export function FormattedScriptEditor({
     return Math.max(0, lines.length - 1)
   }, [cursorPos, lines])
 
-  useEffect(() => {
-    if (!focusRequest) return
+  useLayoutEffect(() => {
+    if (!focusRequest || focusRequest.seq === lastAppliedSeqRef.current) return
     const target =
       lines.find((line) => focusRequest.start >= line.charStart && focusRequest.start <= line.charEnd) ??
       lines[lines.length - 1]
     if (!target) return
     const el = inputRefs.current.get(target.index)
     if (!el) return
+    lastAppliedSeqRef.current = focusRequest.seq
     const localStart = Math.max(0, Math.min(target.text.length, focusRequest.start - target.charStart))
     const localEnd = Math.max(localStart, Math.min(target.text.length, focusRequest.end - target.charStart))
-    if (document.activeElement !== el) el.focus({ preventScroll: !focusRequest.scroll })
-    el.setSelectionRange(localStart, localEnd)
-    if (focusRequest.scroll) {
-      el.scrollIntoView({ block: 'center' })
+    applyingFocusRef.current = true
+    try {
+      if (document.activeElement !== el) el.focus({ preventScroll: !focusRequest.scroll })
+      el.setSelectionRange(localStart, localEnd)
+      if (focusRequest.scroll) {
+        el.scrollIntoView({ block: 'center' })
+      }
+    } finally {
+      applyingFocusRef.current = false
     }
   }, [focusRequest, lines])
 
@@ -82,13 +90,19 @@ export function FormattedScriptEditor({
     const el = inputRefs.current.get(target.index)
     if (!el) return
     const safeCol = Math.max(0, Math.min(target.text.length, column))
-    el.focus({ preventScroll: true })
-    el.setSelectionRange(safeCol, safeCol)
+    applyingFocusRef.current = true
+    try {
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(safeCol, safeCol)
+    } finally {
+      applyingFocusRef.current = false
+    }
     onCursorChange(target.charStart + safeCol, target.charStart + safeCol)
   }
 
   return (
     <div
+      ref={sheetRef}
       className="formatted-page-sheet"
       data-ink={scriptInk}
       aria-label={copy.fountainScript}
@@ -96,6 +110,11 @@ export function FormattedScriptEditor({
         if (event.target === event.currentTarget) {
           const last = lines[lines.length - 1]
           if (last) focusLineAt(last.index, last.text.length)
+        }
+      }}
+      onBlur={(event) => {
+        if (!sheetRef.current?.contains(event.relatedTarget as Node | null)) {
+          onBlurCommit()
         }
       }}
     >
@@ -122,6 +141,7 @@ export function FormattedScriptEditor({
             >
               <AutoSizeLine
                 line={line}
+                displayKind={displayKind}
                 locked={locked}
                 placeholder={
                   lines.length === 1 && line.text.length === 0
@@ -133,11 +153,13 @@ export function FormattedScriptEditor({
                   else inputRefs.current.delete(line.index)
                 }}
                 onSelect={(localStart, localEnd) => {
+                  if (applyingFocusRef.current) return
                   onCursorChange(line.charStart + localStart, line.charStart + localEnd)
                 }}
                 onChange={(nextValue, localCursor) => {
                   const nextDraft = `${draft.slice(0, line.charStart)}${nextValue}${draft.slice(line.charEnd)}`
-                  onDraftChange(nextDraft, line.charStart + localCursor, true)
+                  const multilinePaste = nextValue.includes('\n')
+                  onDraftChange(nextDraft, line.charStart + localCursor, !multilinePaste)
                 }}
                 onKeyDown={(event) => {
                   const el = event.currentTarget
@@ -196,7 +218,6 @@ export function FormattedScriptEditor({
                     onDraftChange(nextDraft, globalStart + 1, false)
                   }
                 }}
-                onBlur={onBlurCommit}
               />
               {changed ? (
                 <span className="sp-change-bar" aria-label="Revised">
@@ -232,22 +253,22 @@ export function FormattedScriptEditor({
 
 function AutoSizeLine({
   line,
+  displayKind,
   locked,
   placeholder,
   registerRef,
   onSelect,
   onChange,
   onKeyDown,
-  onBlur,
 }: {
   line: FormattedLine
+  displayKind: FormattedLine['kind']
   locked: boolean
   placeholder?: string
   registerRef: (el: HTMLTextAreaElement | null) => void
   onSelect: (start: number, end: number) => void
   onChange: (value: string, cursor: number) => void
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
-  onBlur: () => void
 }) {
   const localRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -256,7 +277,7 @@ function AutoSizeLine({
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
-  }, [line.text, line.kind])
+  }, [line.text, displayKind])
 
   return (
     <textarea
@@ -278,14 +299,20 @@ function AutoSizeLine({
       }}
       onClick={(event) => onSelect(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)}
       onKeyUp={(event) => {
-        if (event.key === 'Enter' || event.key === 'Tab') return
+        if (
+          event.key === 'Enter' ||
+          event.key === 'Tab' ||
+          event.key === 'Backspace' ||
+          event.key === 'Delete'
+        ) {
+          return
+        }
         if (document.activeElement === event.currentTarget) {
           onSelect(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
         }
       }}
       onChange={(event) => onChange(event.target.value, event.target.selectionStart)}
       onKeyDown={onKeyDown}
-      onBlur={onBlur}
     />
   )
 }

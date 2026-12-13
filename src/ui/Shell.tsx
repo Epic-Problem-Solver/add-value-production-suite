@@ -663,6 +663,20 @@ export function Shell() {
                 onCommand={(command) => {
                   void changeOpenProject(openProject.id, command)
                 }}
+                settingsMenu={
+                  openProject.script ? (
+                    <ScriptSettings
+                      locked={openProject.script.locked}
+                      onLock={(locked) => {
+                        void changeOpenProject(openProject.id, { type: 'set-script-locked', locked })
+                      }}
+                    >
+                      <Suspense fallback={null}>
+                        <ExportScript project={openProject} />
+                      </Suspense>
+                    </ScriptSettings>
+                  ) : null
+                }
               />
             </Suspense>
           ) : null}
@@ -689,19 +703,6 @@ export function Shell() {
                 }}
               />
             </Suspense>
-          ) : null}
-          {view === 'script' && openProject?.script ? (
-            <ScriptSettings
-              locked={openProject.script.locked}
-              onLock={(locked) => {
-                if (!openProject) return
-                void changeOpenProject(openProject.id, { type: 'set-script-locked', locked })
-              }}
-            >
-              <Suspense fallback={null}>
-                <ExportScript project={openProject} />
-              </Suspense>
-            </ScriptSettings>
           ) : null}
           {view === 'breakdown' ? (
             <Breakdown

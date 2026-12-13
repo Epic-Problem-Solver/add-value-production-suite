@@ -7548,7 +7548,7 @@ html[data-nav='bottom'] .title-page-layout[data-notes='on'] {
 }
 
 .script-settings {
-  margin-top: var(--space-4);
+  margin-top: 0;
 }
 
 .script-settings-menu {
@@ -7562,7 +7562,7 @@ html[data-nav='bottom'] .title-page-layout[data-notes='on'] {
 .script-settings-popover {
   position: absolute;
   left: 0;
-  bottom: calc(100% + var(--space-1));
+  top: calc(100% + var(--space-1));
   z-index: 25;
   min-width: 16rem;
   max-width: calc(100vw - 2rem);

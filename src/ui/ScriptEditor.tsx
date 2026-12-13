@@ -1,10 +1,12 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react'
 import { newId, revisionColors, type Command, type Project, type RevisionColor, type Snapshot } from '../model'
 import { reviseScript } from '../model/tag'
@@ -69,10 +71,12 @@ export function ScriptEditor({
   project,
   scriptInk,
   onCommand,
+  settingsMenu,
 }: {
   project: Project
   scriptInk: ScriptInkMode
   onCommand: (command: Command) => void
+  settingsMenu?: ReactNode
 }) {
   const [tab, setTab] = useState<EditorTab>('write')
   const [layout, setLayout] = useState<LayoutMode>('formatted')
@@ -150,6 +154,7 @@ export function ScriptEditor({
             {`${copy.snapshotsTab} (${project.snapshots.length})`}
           </button>
         </div>
+        {settingsMenu}
         {activeRevision.color || activeRevision.baselineSnapshot ? (
           <button
             type="button"
@@ -339,31 +344,40 @@ function WritePane({
     [commitText],
   )
 
+  const lastAppliedRawSeqRef = useRef(0)
+
   const focusEditorAt = useCallback((start: number, end = start, scrollToOffset = false) => {
-    window.requestAnimationFrame(() => {
-      setCursorPos(start)
-      setCursorEnd(end)
-      focusSeqRef.current += 1
-      setFocusRequest({ start, end, seq: focusSeqRef.current, scroll: scrollToOffset })
-      const el = textareaRef.current
-      if (!el) return
-      const savedScroll = el.scrollTop
-      if (document.activeElement !== el) el.focus({ preventScroll: !scrollToOffset })
-      el.setSelectionRange(start, end)
-      if (scrollToOffset) {
-        const total = Math.max(1, el.value.length)
-        const ratio = start / total
-        el.scrollTop = Math.max(0, ratio * el.scrollHeight - el.clientHeight * 0.25)
-      } else {
-        el.scrollTop = savedScroll
-      }
-    })
+    setCursorPos(start)
+    setCursorEnd(end)
+    focusSeqRef.current += 1
+    setFocusRequest({ start, end, seq: focusSeqRef.current, scroll: scrollToOffset })
   }, [setCursorPos, setCursorEnd])
+
+  useLayoutEffect(() => {
+    if (!focusRequest || focusRequest.seq === lastAppliedRawSeqRef.current) return
+    const el = textareaRef.current
+    if (!el) return
+    lastAppliedRawSeqRef.current = focusRequest.seq
+    const savedScroll = el.scrollTop
+    if (document.activeElement !== el) el.focus({ preventScroll: !focusRequest.scroll })
+    el.setSelectionRange(focusRequest.start, focusRequest.end)
+    if (focusRequest.scroll) {
+      const total = Math.max(1, el.value.length)
+      const ratio = focusRequest.start / total
+      el.scrollTop = Math.max(0, ratio * el.scrollHeight - el.clientHeight * 0.25)
+    } else {
+      el.scrollTop = savedScroll
+    }
+  }, [focusRequest, layout])
 
   useEffect(() => {
     if (pendingJumpOffset === null) return
-    focusEditorAt(pendingJumpOffset, pendingJumpOffset, true)
+    const offset = pendingJumpOffset
+    const id = window.requestAnimationFrame(() => {
+      focusEditorAt(offset, offset, true)
+    })
     onJumpHandled()
+    return () => window.cancelAnimationFrame(id)
   }, [focusEditorAt, onJumpHandled, pendingJumpOffset])
 
   useEffect(() => {
@@ -939,7 +953,7 @@ function WritePane({
                   setAcDismissedAt(null)
                   setAcIndex(0)
                   updateDraft(nextDraft, false)
-                  if (!isTyping || delta > 1) {
+                  if (!isTyping) {
                     focusEditorAt(nextCursor, nextCursor, false)
                   } else {
                     setCursorPos(nextCursor)
