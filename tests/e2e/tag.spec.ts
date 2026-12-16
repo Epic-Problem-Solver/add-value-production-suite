@@ -67,6 +67,7 @@ test('selected text tags from a key or the menu, and an edit keeps or loses it',
   await page.keyboard.press('7')
   await expect(page.locator('.tag-letter')).toHaveText('P W')
 
+  await page.getByRole('button', { name: copy.breakdownEditTextToggle }).click()
   const sceneText = page.getByRole('textbox', { name: copy.sceneText })
   const current = await sceneText.inputValue()
   await sceneText.fill(current.replace('the red umbrella.', 'the red umbrella again.'))
@@ -80,8 +81,10 @@ test('selected text tags from a key or the menu, and an edit keeps or loses it',
   await expect(page.getByText(copy.tagNotFound)).toBeVisible()
   await expect(page.locator('.tag-mark')).toHaveCount(0)
 
+  await page.getByRole('button', { name: copy.breakdownAddToSceneToggle }).click()
   await page.getByRole('textbox', { name: `${copy.elementName}, this scene`, exact: true }).fill('Stunt mat')
   await page.getByRole('combobox', { name: copy.sceneCategory }).selectOption({ label: 'Stunts' })
   await page.getByRole('button', { name: copy.addToScene }).click()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.breakdownTabElements}`) }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Stunt mat' })).toBeVisible()
 })

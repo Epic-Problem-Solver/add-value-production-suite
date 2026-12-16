@@ -131,40 +131,44 @@ export function Home({
 
   return (
     <div className="home">
-      <div className="home-actions">
-        <button
-          type="button"
-          onClick={(event) => {
-            newProjectTrigger.current = event.currentTarget
-            setNewProjectTitle('')
-            setNewProjectOpen(true)
-          }}
-        >
-          {copy.newProject}
-        </button>
-        <button type="button" className="primary" onClick={onImport}>
-          {copy.importScript}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            void library.ensureSample().then(() => onOpen(library.sampleId))
-          }}
-        >
-          {copy.openSample}
-        </button>
-        <button type="button" onClick={() => void chooseProjectFile()}>
-          {copy.openProjectFile}
-        </button>
-        {archived.length > 0 ? (
+      <div className="home-hero ui-card">
+        <p className="home-lead">{copy.homeLead}</p>
+        <div className="home-actions">
+          <button type="button" className="primary" onClick={onImport}>
+            {copy.importScript}
+          </button>
           <button
             type="button"
-            aria-pressed={archivedOpen}
-            onClick={() => setArchivedOpen((open) => !open)}
+            onClick={(event) => {
+              newProjectTrigger.current = event.currentTarget
+              setNewProjectTitle('')
+              setNewProjectOpen(true)
+            }}
           >
-            {fill(copy.showArchived, { n: String(archived.length) })}
+            {copy.newProject}
           </button>
-        ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              void library.ensureSample().then(() => onOpen(library.sampleId))
+            }}
+          >
+            {copy.openSample}
+          </button>
+          <button type="button" onClick={() => void chooseProjectFile()}>
+            {copy.openProjectFile}
+          </button>
+          {archived.length > 0 ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-pressed={archivedOpen}
+              onClick={() => setArchivedOpen((open) => !open)}
+            >
+              {fill(copy.showArchived, { n: String(archived.length) })}
+            </button>
+          ) : null}
+        </div>
       </div>
       <input
         ref={openRef}

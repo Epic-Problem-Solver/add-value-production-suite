@@ -34,6 +34,8 @@ export function ScriptTagger({
   const [notice, setNotice] = useState('')
   const [manualName, setManualName] = useState('')
   const [manualCategory, setManualCategory] = useState(project.categories[0]?.id ?? '')
+  const [manualOpen, setManualOpen] = useState(false)
+  const [editTextOpen, setEditTextOpen] = useState(false)
   const [taggerElementId, setTaggerElementId] = useState<string | null>(null)
   const [tagAllOpen, setTagAllOpen] = useState(false)
   const fountain = project.script?.fountain ?? null
@@ -196,12 +198,13 @@ export function ScriptTagger({
   }
 
   return (
-    <div className="tagger">
+    <div className="tagger ui-card">
       <div className="tagger-bar">
         <div className="tag-menu">
           <button
             type="button"
             ref={menuRef}
+            className={selection ? 'primary' : undefined}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
             disabled={!selection}
@@ -218,8 +221,11 @@ export function ScriptTagger({
                   role="menuitem"
                   onClick={() => tagAs(category.id)}
                 >
-                  {category.letter} {category.name}
-                  {index < 9 ? ` ${index + 1}` : ''}
+                  <span className="chip chip-sm" data-color={category.color}>
+                    {category.letter}
+                  </span>
+                  <span>{category.name}</span>
+                  {index < 9 ? <kbd className="menu-kbd">{index + 1}</kbd> : null}
                 </button>
               ))}
             </div>
@@ -235,7 +241,83 @@ export function ScriptTagger({
             {copy.tagAllOccurrences}
           </button>
         ) : null}
+        {!locked ? (
+          <div className="tagger-secondary-actions">
+            <button
+              type="button"
+              aria-expanded={manualOpen}
+              onClick={() => setManualOpen((open) => !open)}
+            >
+              {copy.breakdownAddToSceneToggle}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-expanded={editTextOpen}
+              onClick={() => setEditTextOpen((open) => !open)}
+            >
+              {copy.breakdownEditTextToggle}
+            </button>
+          </div>
+        ) : null}
       </div>
+      <p className="help tagger-hint">{copy.breakdownTagHint}</p>
+      {manualOpen && !locked ? (
+        <form
+          className="tagger-drawer-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            addManual()
+          }}
+        >
+          <div className="field-grid-2">
+            <label>
+              {copy.elementName}
+              <input
+                type="text"
+                aria-label={`${copy.elementName}, this scene`}
+                value={manualName}
+                onChange={(event) => setManualName(event.target.value)}
+              />
+            </label>
+            <label>
+              {copy.sceneCategory}
+              <select value={manualCategory} onChange={(event) => setManualCategory(event.target.value)}>
+                {project.categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="tagger-drawer-actions">
+            <button
+              type="submit"
+              className="primary"
+              disabled={manualName.trim().length === 0 || manualCategory.length === 0}
+            >
+              {copy.addToScene}
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {editTextOpen && !locked ? (
+        <div className="tagger-drawer-form">
+          <label>
+            {copy.sceneText}
+            <textarea
+              key={`${scene.id}:${body}`}
+              defaultValue={body}
+              onBlur={(event) => {
+                if (!project.script || event.target.value === body) return
+                const revised = reviseSceneText(project, scene.id, event.target.value)
+                onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+              }}
+            />
+          </label>
+        </div>
+      ) : null}
       {tagAllOpen && activeElement && project.script ? (
         <TagAllPanel
           key={activeElement.id}
@@ -254,7 +336,7 @@ export function ScriptTagger({
         />
       ) : null}
       {notice ? (
-        <p className="scene-note" role="status">
+        <p className="scene-note meta-pill meta-pill-accent" role="status">
           {notice}
         </p>
       ) : null}
@@ -265,103 +347,62 @@ export function ScriptTagger({
         onKeyUp={readSelection}
       >
         {lineEntries.map((entry, index) => (
-            <span key={`${scene.id}-${index}`}>
-              {index > 0 ? '\n' : null}
-              {entry.slices.map((slice, sliceAt) => {
-                if (!slice.elementId) return <span key={sliceAt}>{slice.text}</span>
-                const element = elementById.get(slice.elementId)
-                const letters = (element?.categoryIds ?? [])
-                  .map((id) => categoryById.get(id)?.letter)
-                  .filter((letter) => letter !== undefined)
-                const firstCategoryId = element?.categoryIds[0]
-                const color = firstCategoryId ? categoryById.get(firstCategoryId)?.color : undefined
-                return (
-                  <mark
-                    key={sliceAt}
-                    className="tag-mark"
-                    data-color={color}
-                    onClick={() => {
-                      if (slice.elementId) setTaggerElementId(slice.elementId)
-                    }}
-                  >
-                    {slice.text}
-                    <span className="tag-letter">{letters.join(' ')}</span>
-                  </mark>
-                )
-              })}
-            </span>
-          ))}
+          <span key={`${scene.id}-${index}`}>
+            {index > 0 ? '\n' : null}
+            {entry.slices.map((slice, sliceAt) => {
+              if (!slice.elementId) return <span key={sliceAt}>{slice.text}</span>
+              const element = elementById.get(slice.elementId)
+              const letters = (element?.categoryIds ?? [])
+                .map((id) => categoryById.get(id)?.letter)
+                .filter((letter) => letter !== undefined)
+              const firstCategoryId = element?.categoryIds[0]
+              const color = firstCategoryId ? categoryById.get(firstCategoryId)?.color : undefined
+              return (
+                <mark
+                  key={sliceAt}
+                  className="tag-mark"
+                  data-color={color}
+                  onClick={() => {
+                    if (slice.elementId) setTaggerElementId(slice.elementId)
+                  }}
+                >
+                  {slice.text}
+                  <span className="tag-letter">{letters.join(' ')}</span>
+                </mark>
+              )
+            })}
+          </span>
+        ))}
       </div>
-      <ul className="element-list">
-        {scene.highlights.map((highlight) => {
-          const element = elementById.get(highlight.elementId)
-          const name = element?.name ?? highlight.quote
-          return (
-            <li key={`${highlight.elementId}-${highlight.quote}-${highlight.occurrence}`} className="element-row">
-              {highlight.lost ? <span>{copy.tagNotFound}</span> : null}
-              <span>{name}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  onCommand({
-                    type: 'remove-tag',
-                    sceneId: scene.id,
-                    elementId: highlight.elementId,
-                    quote: highlight.quote,
-                    occurrence: highlight.occurrence,
-                  })
-                }
-              >
-                {copy.removeTag} {name}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      {locked ? null : (
-        <form
-          className="element-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            addManual()
-          }}
-        >
-          <label>
-            {copy.sceneText}
-            <textarea
-              key={`${scene.id}:${body}`}
-              defaultValue={body}
-              onBlur={(event) => {
-                if (!project.script || event.target.value === body) return
-                const revised = reviseSceneText(project, scene.id, event.target.value)
-                onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
-              }}
-            />
-          </label>
-          <label>
-            {copy.elementName}
-            <input
-              type="text"
-              aria-label={`${copy.elementName}, this scene`}
-              value={manualName}
-              onChange={(event) => setManualName(event.target.value)}
-            />
-          </label>
-          <label>
-            {copy.sceneCategory}
-            <select value={manualCategory} onChange={(event) => setManualCategory(event.target.value)}>
-              {project.categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" disabled={manualName.trim().length === 0 || manualCategory.length === 0}>
-            {copy.addToScene}
-          </button>
-        </form>
-      )}
+      {scene.highlights.length > 0 ? (
+        <ul className="element-list tag-pill-list">
+          {scene.highlights.map((highlight) => {
+            const element = elementById.get(highlight.elementId)
+            const name = element?.name ?? highlight.quote
+            return (
+              <li key={`${highlight.elementId}-${highlight.quote}-${highlight.occurrence}`} className="tag-pill-item">
+                {highlight.lost ? <span className="error">{copy.tagNotFound}</span> : null}
+                <span>{name}</span>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() =>
+                    onCommand({
+                      type: 'remove-tag',
+                      sceneId: scene.id,
+                      elementId: highlight.elementId,
+                      quote: highlight.quote,
+                      occurrence: highlight.occurrence,
+                    })
+                  }
+                >
+                  {copy.removeTag} {name}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
     </div>
   )
 }

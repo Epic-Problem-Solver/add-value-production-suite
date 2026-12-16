@@ -433,6 +433,7 @@ export function Breakdown({
   selectedElementId = null,
   onSelectScene,
   onOpenElement,
+  onImportScript,
   onFocusHeading,
 }: {
   project: Project | undefined
@@ -444,6 +445,7 @@ export function Breakdown({
   selectedElementId?: string | null
   onSelectScene: (sceneId: string) => void
   onOpenElement: (elementId: string) => void
+  onImportScript?: () => void
   onFocusHeading: () => void
 }) {
   const scenes = useMemo(() => project?.scenes ?? [], [project])
@@ -457,8 +459,10 @@ export function Breakdown({
     [elementNames, scenes],
   )
   const [query, setQuery] = useState('')
+  const [openMenuSceneId, setOpenMenuSceneId] = useState<string | null>(null)
   const queryRef = useRef('')
   const findRef = useRef<HTMLInputElement>(null)
+  const sceneMenuRef = useRef<HTMLDivElement>(null)
   function setFind(value: string) {
     queryRef.current = value
     setQuery(value)
@@ -474,6 +478,27 @@ export function Breakdown({
       needle ? elements.filter((element) => `${element.name}\n${element.notes}`.toLowerCase().includes(needle)) : [],
     [elements, needle],
   )
+
+  useEffect(() => {
+    if (!openMenuSceneId) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (sceneMenuRef.current && event.target instanceof Node && !sceneMenuRef.current.contains(event.target)) {
+        setOpenMenuSceneId(null)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpenMenuSceneId(null)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [openMenuSceneId])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -549,55 +574,118 @@ export function Breakdown({
     return (
       <>
         {find}
-        <p>{copy.breakdownEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.breakdownEmpty}</p>
+          {onImportScript ? (
+            <button type="button" className="primary" onClick={onImportScript}>
+              {copy.importScript}
+            </button>
+          ) : null}
+        </div>
       </>
     )
   }
   const locked = project.script.locked
   return (
-    <>
-      {find}
-      {selected ? <Estimator project={project} scene={selected} onCommand={onCommand} /> : null}
-      {locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
+    <div className="breakdown-studio">
+      <div className="breakdown-top-row">
+        {find}
+        {selected ? <Estimator project={project} scene={selected} onCommand={onCommand} /> : null}
+      </div>
+      {locked ? <p className="scene-note meta-pill">{copy.scriptLocked}</p> : null}
       <div className="breakdown-columns">
-        <div>
+        <aside className="breakdown-scene-rail ui-card" aria-label={copy.scenes}>
+          <div className="ui-card-head">
+            <h2>{copy.scenes}</h2>
+            <span className="meta-pill">{scenes.length}</span>
+          </div>
           <ol className="scene-list">
-            {scenes.map((scene) => (
-              <li key={scene.id}>
-                <div className="scene-row">
-                  <button
-                    type="button"
-                    aria-pressed={scene.id === selected?.id}
-                    onClick={() => onSelectScene(scene.id)}
-                  >
-                    {scene.omitted ? copy.omitted : scene.heading}
-                  </button>
-                  {scene.elementIds.length === 0 ? <span>{copy.notBrokenDown}</span> : null}
-                  <label>
-                    {copy.sceneNumber}
-                    <input
-                      key={scene.number}
-                      defaultValue={scene.number}
-                      onBlur={(event) => {
-                        const next = event.target.value.trim()
-                        if (!next || next === scene.number) {
-                          event.target.value = scene.number
-                          return
-                        }
-                        onNumber(scene.id, next)
-                      }}
-                    />
-                  </label>
-                  <button type="button" onClick={() => onInsert(scene.id)}>
-                    {copy.insertScene}
-                  </button>
-                  <button type="button" onClick={() => onOmit(scene.id, !scene.omitted)}>
-                    {scene.omitted ? copy.restoreScene : copy.omitScene}
-                  </button>
-                </div>
-              </li>
-            ))}
+            {scenes.map((scene) => {
+              const isSelected = scene.id === selected?.id
+              const menuOpen = openMenuSceneId === scene.id
+              return (
+                <li key={scene.id} className={isSelected ? 'scene-rail-item active' : 'scene-rail-item'}>
+                  <div className="scene-row">
+                    <button
+                      type="button"
+                      className="scene-pick-btn"
+                      aria-pressed={isSelected}
+                      onClick={() => onSelectScene(scene.id)}
+                    >
+                      <span className="scene-num-badge" aria-hidden="true">{scene.number}</span>
+                      <span className="scene-heading-text">
+                        {scene.omitted ? copy.omitted : scene.heading}
+                      </span>
+                    </button>
+                    {scene.elementIds.length === 0 ? (
+                      <span className="scene-untagged-badge">{copy.notBrokenDown}</span>
+                    ) : null}
+                    <div className="project-menu" ref={menuOpen ? sceneMenuRef : undefined}>
+                      <button
+                        type="button"
+                        className="project-menu-trigger btn-ghost"
+                        aria-label={`${copy.breakdownSceneActions}, ${scene.number}`}
+                        aria-haspopup="menu"
+                        aria-expanded={menuOpen}
+                        onClick={() => setOpenMenuSceneId((current) => (current === scene.id ? null : scene.id))}
+                      >
+                        <span aria-hidden="true">⋯</span>
+                      </button>
+                      {menuOpen ? (
+                        <div
+                          className="project-menu-popover scene-actions-popover"
+                          role="region"
+                          aria-label={`${copy.breakdownSceneActions}, ${scene.number}`}
+                        >
+                          <label className="project-menu-group">
+                            {copy.sceneNumber}
+                            <input
+                              key={scene.number}
+                              type="text"
+                              defaultValue={scene.number}
+                              onBlur={(event) => {
+                                const next = event.target.value.trim()
+                                if (!next || next === scene.number) {
+                                  event.target.value = scene.number
+                                  return
+                                }
+                                onNumber(scene.id, next)
+                              }}
+                            />
+                          </label>
+                          <hr className="project-menu-divider" />
+                          <div className="project-menu-actions">
+                            <button
+                              type="button"
+                              className="project-menu-item"
+                              onClick={() => {
+                                onInsert(scene.id)
+                                setOpenMenuSceneId(null)
+                              }}
+                            >
+                              {copy.insertScene}
+                            </button>
+                            <button
+                              type="button"
+                              className="project-menu-item"
+                              onClick={() => {
+                                onOmit(scene.id, !scene.omitted)
+                                setOpenMenuSceneId(null)
+                              }}
+                            >
+                              {scene.omitted ? copy.restoreScene : copy.omitScene}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
           </ol>
+        </aside>
+        <div className="breakdown-main-stage">
           {selected ? (
             <ScriptTagger
               project={project}
@@ -609,6 +697,6 @@ export function Breakdown({
         </div>
         {selected ? <ScenePanel project={project} scene={selected} onCommand={onCommand} /> : null}
       </div>
-    </>
+    </div>
   )
 }

@@ -29,7 +29,9 @@ test('a new day with no scenes says so', async ({ page }) => {
   await page.getByRole('button', { name: copy.addDayBreak }).click()
   await openSection(page, 'Call sheets')
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabDayDetails}`) }).click()
   await expect(page.locator('.call-sheet-editor').getByText(copy.noScenesDay)).toBeVisible()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabNotesLinks}`) }).click()
   await expect(page.getByRole('heading', { name: copy.productionNotes })).toBeVisible()
   await expect(page.getByRole('heading', { name: copy.bulletinBoard })).toBeVisible()
   await axe(page)
@@ -139,9 +141,12 @@ test('the builder fills the day and keeps call times, notes, and links', async (
 
   await openSection(page, 'Call sheets')
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabDayDetails}`) }).click()
   await expect(page.getByRole('heading', { name: 'INT. BARN - DAY' })).toBeVisible()
   await expect(page.locator('.call-sheet-editor').getByText('1 MAE')).toBeVisible()
   await expect(page.getByRole('article', { name: 'North road' })).toBeVisible()
+
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabCallTimes}`) }).click()
   const ada = page.getByRole('article', { name: 'Ada Lane' })
   await expect(ada.getByText('Camera 1st AC')).toBeVisible()
   await expect(ada.getByText(copy.noCallTime)).toBeVisible()
@@ -160,6 +165,7 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await time.blur()
   await expect(ada.getByText(copy.noCallTime)).toBeVisible()
 
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabNotesLinks}`) }).click()
   await page.getByRole('textbox', { name: copy.note, exact: true }).fill('Bring the barn key')
   await page.getByRole('button', { name: copy.addNote }).click()
   await expect(page.getByRole('region', { name: copy.productionNotes }).getByText('Bring the barn key')).toBeVisible()
@@ -181,6 +187,7 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await expect(page.getByRole('link', { name: 'Bad' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: copy.bulletinBoard }).getByText('Bad', { exact: true })).toBeVisible()
 
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabWeather}`) }).click()
   const forecast = page.getByRole('button', { name: copy.getForecast })
   await expect(forecast).toBeDisabled()
   expect(hits).toBe(0)
@@ -192,6 +199,7 @@ test('the builder fills the day and keeps call times, notes, and links', async (
   await place.getByLabel(copy.longitude, { exact: true }).blur()
   await openSection(page, 'Call sheets')
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabWeather}`) }).click()
   await expect(forecast).toBeEnabled()
   expect(hits).toBe(0)
   await forecast.click()

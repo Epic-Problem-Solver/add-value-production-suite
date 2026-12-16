@@ -83,76 +83,83 @@ export function Sides({ project }: { project: Project | undefined }) {
 
   return (
     <section className="sides-form">
-      {pick ? null : <p>{copy.sidesEmpty}</p>}
       {project && project.scenes.length > 0 ? (
-        <>
-          <label>
-            {copy.shootDay}
-            <select
-              value={pick?.kind === 'day' ? pick.dayId : ''}
-              onChange={(event) => setPick(event.target.value ? { kind: 'day', dayId: event.target.value } : null)}
-            >
-              <option value="">{copy.shootDay}</option>
-              {days.map((day) => (
-                <option key={day.dayId} value={day.dayId}>
-                  {day.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {listed.length > 0 ? (
-            <div className="sides-scenes">
-              {listed.map((scene) => (
-                <label key={scene.id}>
-                  <input
-                    type="checkbox"
-                    checked={pick?.kind === 'scenes' && pick.sceneIds.includes(scene.id)}
-                    onChange={(event) => onScene(scene.id, event.target.checked)}
-                  />
-                  {`${scene.number} ${scene.heading}`}
-                </label>
-              ))}
+        <div className="sides-workspace">
+          <div className="ui-card sides-picker-card">
+            <div className="ui-card-head">
+              <h2>{copy.sidesSelectHeading}</h2>
+              <button type="button" className="primary" disabled={!ready || holding} onClick={() => void onExport()}>
+                {copy.exportSidesPdf}
+              </button>
             </div>
-          ) : null}
-          <label>
-            {copy.setName}
-            <select
-              value={pick?.kind === 'set' ? pick.set : ''}
-              onChange={(event) => setPick(event.target.value ? { kind: 'set', set: event.target.value } : null)}
-            >
-              <option value="">{copy.setName}</option>
-              {sets.map((set) => (
-                <option key={set} value={set}>
-                  {set}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {copy.characterLabel}
-            <select
-              value={pick?.kind === 'character' ? pick.elementId : ''}
-              onChange={(event) =>
-                setPick(event.target.value ? { kind: 'character', elementId: event.target.value } : null)
-              }
-            >
-              <option value="">{copy.characterLabel}</option>
-              {characters.map((element) => (
-                <option key={element.id} value={element.id}>
-                  {element.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" disabled={!ready || holding} onClick={() => void onExport()}>
-            {copy.exportSidesPdf}
-          </button>
+            {pick ? null : <p className="help">{copy.sidesEmpty}</p>}
+            <div className="field-grid-3">
+              <label>
+                {copy.shootDay}
+                <select
+                  value={pick?.kind === 'day' ? pick.dayId : ''}
+                  onChange={(event) => setPick(event.target.value ? { kind: 'day', dayId: event.target.value } : null)}
+                >
+                  <option value="">{copy.shootDay}</option>
+                  {days.map((day) => (
+                    <option key={day.dayId} value={day.dayId}>
+                      {day.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {copy.setName}
+                <select
+                  value={pick?.kind === 'set' ? pick.set : ''}
+                  onChange={(event) => setPick(event.target.value ? { kind: 'set', set: event.target.value } : null)}
+                >
+                  <option value="">{copy.setName}</option>
+                  {sets.map((set) => (
+                    <option key={set} value={set}>
+                      {set}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {copy.characterLabel}
+                <select
+                  value={pick?.kind === 'character' ? pick.elementId : ''}
+                  onChange={(event) =>
+                    setPick(event.target.value ? { kind: 'character', elementId: event.target.value } : null)
+                  }
+                >
+                  <option value="">{copy.characterLabel}</option>
+                  {characters.map((element) => (
+                    <option key={element.id} value={element.id}>
+                      {element.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {listed.length > 0 ? (
+              <div className="sides-scenes choice-pill-grid">
+                {listed.map((scene) => (
+                  <label key={scene.id} className="choice choice-pill">
+                    <input
+                      type="checkbox"
+                      checked={pick?.kind === 'scenes' && pick.sceneIds.includes(scene.id)}
+                      onChange={(event) => onScene(scene.id, event.target.checked)}
+                    />
+                    {`${scene.number} ${scene.heading}`}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
           {selectedScenes.length > 0 && scriptLines.length > 0 ? (
-            <section className="sides-reader" aria-label={copy.sidesModeReader}>
+            <section className="sides-reader ui-card" aria-label={copy.sidesModeReader}>
               <div className="sides-reader-head">
                 <h2>{`${copy.sidesModeReader} (${selectedScenes.length})`}</h2>
                 {Object.values(highlighted).some(Boolean) ? (
-                  <button type="button" onClick={() => setHighlighted({})}>
+                  <button type="button" className="btn-ghost" onClick={() => setHighlighted({})}>
                     {copy.sidesClearHighlights}
                   </button>
                 ) : null}
@@ -187,9 +194,13 @@ export function Sides({ project }: { project: Project | undefined }) {
               })}
             </section>
           ) : null}
-        </>
-      ) : null}
-      <p role="status">{status}</p>
+        </div>
+      ) : (
+        <div className="guided-empty-card">
+          <p>{copy.sidesEmpty}</p>
+        </div>
+      )}
+      <p role="status" className="help">{status}</p>
     </section>
   )
 }

@@ -20,7 +20,9 @@ test('the scene panel keeps notes, set, location, estimates, and story day', asy
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
   await expect(page.getByText(copy.notBrokenDown)).toBeVisible()
+  await page.getByRole('button', { name: `${copy.breakdownSceneActions}, 1` }).click()
   await expect(page.getByRole('button', { name: copy.omitScene })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByText(copy.locationsEmpty)).toBeVisible()
 
   const notes = page.getByRole('textbox', { name: copy.sceneNotes, exact: true })
@@ -32,6 +34,7 @@ test('the scene panel keeps notes, set, location, estimates, and story day', asy
 
   await notes.fill('Bring the ladder')
   await notes.blur()
+  await page.locator('summary', { hasText: copy.breakdownMoreSceneDetails }).click()
   const synopsis = page.getByRole('textbox', { name: copy.synopsis, exact: true })
   await synopsis.fill('She waits in the barn.')
   await synopsis.blur()
@@ -68,6 +71,7 @@ test('the scene panel keeps notes, set, location, estimates, and story day', asy
     copy.noShootLocation,
   )
 
+  await page.getByRole('button', { name: copy.breakdownAddToSceneToggle }).click()
   await page.getByRole('textbox', { name: `${copy.elementName}, this scene`, exact: true }).fill('Stunt mat')
   await page.getByRole('combobox', { name: copy.sceneCategory }).selectOption({ label: 'Stunts' })
   await page.getByRole('button', { name: copy.addToScene }).click()

@@ -47,6 +47,7 @@ export function Categories({
   onSelectScene,
   onUndo,
   showPrepTabs = false,
+  sectionMode = 'all',
 }: {
   project: Project
   onCommand: (command: Command) => void
@@ -55,11 +56,13 @@ export function Categories({
   onSelectScene: (sceneId: string) => void
   onUndo: () => void
   showPrepTabs?: boolean
+  sectionMode?: 'all' | 'elements' | 'categories'
 }) {
   const [activeTab, setActiveTab] = useState<ElementsTab>('manage')
   const [categoryName, setCategoryName] = useState('')
   const [elementName, setElementName] = useState('')
   const [picked, setPicked] = useState<string[]>([])
+  const [newElementOpen, setNewElementOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [askCategory, setAskCategory] = useState(false)
   const [newName, setNewName] = useState('')
@@ -222,10 +225,91 @@ export function Categories({
 
   const currentTab: ElementsTab = showPrepTabs ? activeTab : 'manage'
 
+  const categoryManager = (
+    <div className="ui-card categories-manager-card">
+      <div className="ui-card-head">
+        <h2>{copy.categoriesHeading}</h2>
+        <span className="meta-pill">{project.categories.length}</span>
+      </div>
+      <form
+        className="element-form categories-add-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          addCategory()
+        }}
+      >
+        <label>
+          {copy.categoryName}
+          <input
+            type="text"
+            value={categoryName}
+            onChange={(event) => setCategoryName(event.target.value)}
+          />
+        </label>
+        <button type="submit" className="primary" disabled={categoryName.trim().length === 0}>
+          {copy.addCategory}
+        </button>
+      </form>
+      <ul className="category-list">
+        {project.categories.map((category) => (
+          <li key={category.id} className="category-row">
+            <span className="chip" data-color={category.color}>
+              {category.letter}
+            </span>
+            <label className="category-name-field">
+              {copy.categoryName}
+              <input
+                type="text"
+                aria-label={`${copy.categoryName}, ${category.name}`}
+                key={`${category.id}-name-${category.name}`}
+                defaultValue={category.name}
+                onBlur={(event) => {
+                  const next = event.target.value.trim()
+                  if (!next || next === category.name) {
+                    event.target.value = category.name
+                    return
+                  }
+                  onCommand({ type: 'update-category', categoryId: category.id, patch: { name: next } })
+                }}
+              />
+            </label>
+            <label className="category-letter-field">
+              {copy.categoryLetter}
+              <input
+                type="text"
+                aria-label={`${copy.categoryLetter}, ${category.name}`}
+                key={`${category.id}-letter-${category.letter}`}
+                defaultValue={category.letter}
+                onBlur={(event) => {
+                  const next = event.target.value.trim()
+                  if (!next || next === category.letter) {
+                    event.target.value = category.letter
+                    return
+                  }
+                  onCommand({ type: 'update-category', categoryId: category.id, patch: { letter: next } })
+                }}
+              />
+            </label>
+            {category.builtin ? null : (
+              <button
+                type="button"
+                className="btn-ghost"
+                aria-label={`${copy.removeCategory} ${category.name}`}
+                onClick={() => onCommand({ type: 'remove-category', categoryId: category.id })}
+              >
+                {copy.removeCategory}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+
   return (
     <section className="categories">
       {showPrepTabs ? (
-        <div className="elements-tabs" role="tablist" aria-label={copy.elementsTabManage}>
+        <div className="subnav-tabs elements-tabs" role="tablist" aria-label={copy.elementsTabManage}>
           <button
             type="button"
             role="tab"
@@ -258,466 +342,483 @@ export function Categories({
       {currentTab === 'continuity' ? (
         <ContinuityMatrix project={project} onCommand={onCommand} />
       ) : null}
-      {currentTab === 'manage' ? (
-      <>
-      <h2>{copy.categoriesHeading}</h2>
-      {project.script ? (
-        <button type="button" onClick={() => onCommand({ type: 'renumber-cast' })}>
-          {copy.renumberCast}
-        </button>
-      ) : null}
-      <ul className="category-list">
-        {project.categories.map((category) => (
-          <li key={category.id} className="category-row">
-            <span className="chip" data-color={category.color}>
-              {category.letter}
-            </span>
-            <label>
-              {copy.categoryName}
-              <input
-                type="text"
-                aria-label={`${copy.categoryName}, ${category.name}`}
-                key={`${category.id}-name-${category.name}`}
-                defaultValue={category.name}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (!next || next === category.name) {
-                    event.target.value = category.name
-                    return
-                  }
-                  onCommand({ type: 'update-category', categoryId: category.id, patch: { name: next } })
-                }}
-              />
-            </label>
-            <label>
-              {copy.categoryLetter}
-              <input
-                type="text"
-                aria-label={`${copy.categoryLetter}, ${category.name}`}
-                key={`${category.id}-letter-${category.letter}`}
-                defaultValue={category.letter}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (!next || next === category.letter) {
-                    event.target.value = category.letter
-                    return
-                  }
-                  onCommand({ type: 'update-category', categoryId: category.id, patch: { letter: next } })
-                }}
-              />
-            </label>
-            {category.builtin ? null : (
-              <button
-                type="button"
-                aria-label={`${copy.removeCategory} ${category.name}`}
-                onClick={() => onCommand({ type: 'remove-category', categoryId: category.id })}
-              >
-                {copy.removeCategory}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form
-        className="element-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          addCategory()
-        }}
-      >
-        <label>
-          {copy.categoryName}
-          <input
-            type="text"
-            value={categoryName}
-            onChange={(event) => setCategoryName(event.target.value)}
-          />
-        </label>
-        <button type="submit">{copy.addCategory}</button>
-      </form>
-      <form
-        className="element-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          addElement()
-        }}
-      >
-        <label>
-          {copy.elementName}
-          <input
-            type="text"
-            value={elementName}
-            onChange={(event) => setElementName(event.target.value)}
-          />
-        </label>
-        <fieldset>
-          <legend>{copy.elementCategories}</legend>
-          {project.categories.map((category) => (
-            <label key={category.id} className="choice">
-              <input
-                type="checkbox"
-                checked={picked.includes(category.id)}
-                onChange={() => {
-                  setPicked((current) =>
-                    current.includes(category.id)
-                      ? current.filter((id) => id !== category.id)
-                      : [...current, category.id],
-                  )
-                }}
-              />
-              {category.name}
-            </label>
-          ))}
-        </fieldset>
-        <button type="submit" disabled={!elementReady}>
-          {copy.addElement}
-        </button>
-      </form>
-      <ExportElements project={project} />
-      {project.elements.length === 0 ? <p>{copy.elementsEmpty}</p> : null}
-      {notice ? (
-        <p className="scene-note" role="status">
-          {notice}{' '}
-          <button
-            type="button"
-            onClick={() => {
-              setNotice('')
-              onUndo()
-            }}
-          >
-            {copy.undo}
-          </button>
-        </p>
-      ) : null}
-      {project.elements.length > 0 ? (
+      {currentTab === 'manage' && sectionMode === 'categories' ? categoryManager : null}
+      {currentTab === 'manage' && sectionMode !== 'categories' ? (
         <>
-          {confirmedElements.length > 0 ? (
-          <ul className="element-list">
-            {confirmedElements.map((element) => (
-              <li key={element.id} className="element-row">
-                <label>
-                  <input
-                    type="checkbox"
-                    aria-label={`${copy.selectElement} ${elementLabel(element)}`}
-                    checked={selectedIds.includes(element.id)}
-                    onChange={() => toggleSelected(element.id)}
-                  />
-                  {copy.selectElement}
-                </label>
-                <button
-                  type="button"
-                  aria-pressed={profile?.id === element.id}
-                  aria-label={`${copy.elementProfile} ${elementLabel(element)}`}
-                  onClick={() => onProfile(element.id)}
-                >
-                  {elementLabel(element)}
-                </button>
-                {element.categoryIds.map((categoryId) => {
-                  const category = project.categories.find((item) => item.id === categoryId)
-                  if (!category) return null
-                  return (
-                    <span key={category.id} className="chip" data-color={category.color}>
-                      {category.letter}
-                    </span>
-                  )
-                })}
-              </li>
-            ))}
-          </ul>
-          ) : null}
-          {suggestedElements.length > 0 ? (
-            <>
-              <h3>{fill(copy.suggestedCount, { count: String(suggestedElements.length) })}</h3>
-              <ul className="element-list">
-                {suggestedElements.map((element) => (
-                  <li key={element.id} className="element-row">
-                    <label>
+          <div className="elements-toolbar">
+            <button
+              type="button"
+              className="primary"
+              aria-expanded={newElementOpen}
+              onClick={() => setNewElementOpen((open) => !open)}
+            >
+              {copy.elementsNewElementToggle}
+            </button>
+            {project.script ? (
+              <button type="button" onClick={() => onCommand({ type: 'renumber-cast' })}>
+                {copy.renumberCast}
+              </button>
+            ) : null}
+            <ExportElements project={project} />
+          </div>
+
+          {newElementOpen ? (
+            <form
+              className="ui-card new-element-card"
+              onSubmit={(event) => {
+                event.preventDefault()
+                addElement()
+              }}
+            >
+              <label>
+                {copy.elementName}
+                <input
+                  type="text"
+                  value={elementName}
+                  onChange={(event) => setElementName(event.target.value)}
+                />
+              </label>
+              <fieldset className="choice-pill-fieldset">
+                <legend>{copy.elementCategories}</legend>
+                <div className="choice-pill-grid">
+                  {project.categories.map((category) => (
+                    <label key={category.id} className="choice choice-pill">
                       <input
                         type="checkbox"
-                        aria-label={`${copy.selectElement} ${elementLabel(element)}`}
-                        checked={selectedIds.includes(element.id)}
-                        onChange={() => toggleSelected(element.id)}
+                        checked={picked.includes(category.id)}
+                        onChange={() => {
+                          setPicked((current) =>
+                            current.includes(category.id)
+                              ? current.filter((id) => id !== category.id)
+                              : [...current, category.id],
+                          )
+                        }}
                       />
-                      {copy.selectElement}
+                      <span className="chip chip-sm" data-color={category.color}>
+                        {category.letter}
+                      </span>
+                      {category.name}
                     </label>
-                    <button
-                      type="button"
-                      aria-pressed={profile?.id === element.id}
-                      aria-label={`${copy.elementProfile} ${elementLabel(element)}`}
-                      onClick={() => onProfile(element.id)}
-                    >
-                      {elementLabel(element)}
-                    </button>
-                    {element.categoryIds.map((categoryId) => {
-                      const category = project.categories.find((item) => item.id === categoryId)
-                      if (!category) return null
-                      return (
-                        <span key={category.id} className="chip" data-color={category.color}>
-                          {category.letter}
-                        </span>
-                      )
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          <button type="button" disabled={selected.length < 2} onClick={startMerge}>
-            {copy.mergeElements}
-          </button>
-          {askCategory && selected.length >= 2 && !sameCategories(selected) ? (
-            <div>
-              <p>{copy.mergeConflict}</p>
-              {conflictCategories.map((category) => (
-                <button key={category.id} type="button" onClick={() => mergeInto(category.id)}>
-                  {category.name}
+                  ))}
+                </div>
+              </fieldset>
+              <div className="new-element-actions">
+                <button type="submit" className="primary" disabled={!elementReady}>
+                  {copy.addElement}
                 </button>
-              ))}
-            </div>
-          ) : null}
-          <form
-            className="element-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              renameSelected()
-            }}
-          >
-            <label>
-              {copy.newName}
-              <input value={newName} onChange={(event) => setNewName(event.target.value)} />
-            </label>
-            <button type="submit" disabled={newName.trim().length === 0 || selected.length < 2}>
-              {copy.renameElements}
-            </button>
-          </form>
-        </>
-      ) : null}
-      {profile ? (
-        <section className="element-profile" aria-label={copy.elementProfile}>
-          <h3>{elementLabel(profile)}</h3>
-          <label>
-            {copy.profileName}
-            <input
-              key={`${profile.id}:name:${profile.name}`}
-              defaultValue={profile.name}
-              onBlur={(event) => {
-                const next = event.target.value.trim()
-                if (!next || next === profile.name) {
-                  event.target.value = profile.name
-                  return
-                }
-                onCommand({ type: 'update-element', elementId: profile.id, patch: { name: next } })
-              }}
-            />
-          </label>
-          <label>
-            {copy.elementNotes}
-            <textarea
-              key={`${profile.id}:notes:${profile.notes}`}
-              defaultValue={profile.notes}
-              onBlur={(event) => {
-                if (event.target.value === profile.notes) return
-                onCommand({ type: 'update-element', elementId: profile.id, patch: { notes: event.target.value } })
-              }}
-            />
-          </label>
-          <div className="element-prep-grid">
-            <label>
-              {copy.prepStatusLabel}
-              <select
-                value={effectivePrepStatus(profile)}
-                onChange={(event) =>
-                  onCommand({
-                    type: 'update-element',
-                    elementId: profile.id,
-                    patch: { prepStatus: event.target.value as PrepStatus },
-                  })
-                }
-              >
-                {prepStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {prepStatusCopy[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {copy.prepVendorLabel}
-              <input
-                type="text"
-                list={profileVendorListId}
-                placeholder={copy.prepVendorPlaceholder}
-                key={`${profile.id}:vendor:${profile.vendor ?? ''}`}
-                defaultValue={profile.vendor ?? ''}
-                onBlur={(event) => updateProfileVendor(profile, event.target.value)}
-              />
-            </label>
-          </div>
-          <datalist id={profileVendorListId}>
-            {contacts.map((contact) => (
-              <option key={contact.id} value={contact.name} />
-            ))}
-          </datalist>
-          <div className="element-photo-box">
-            <span>{copy.prepPhotoLabel}</span>
-            <div className="prep-card-photo">
-              <MediaThumb
-                hash={profile.photo}
-                alt={`${copy.prepPhotoLabel} — ${profile.name}`}
-                className="element-photo-preview"
-              />
-              <input
-                ref={profilePhotoInputRef}
-                type="file"
-                accept="image/*"
-                className="file-input"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={(event) => void onProfilePhotoSelected(profile, event)}
-              />
-              <button type="button" onClick={() => profilePhotoInputRef.current?.click()}>
-                {profile.photo ? copy.prepReplacePhoto : copy.prepUploadPhoto}
-              </button>
-              {profile.photo ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onCommand({
-                      type: 'update-element',
-                      elementId: profile.id,
-                      patch: { photo: null },
-                    })
-                  }
-                >
-                  {copy.prepRemovePhoto}
+                <button type="button" className="btn-ghost" onClick={() => setNewElementOpen(false)}>
+                  {copy.close}
                 </button>
-              ) : null}
-            </div>
-          </div>
-          {project.script ? (
-            <div>
+              </div>
+            </form>
+          ) : null}
+
+          {notice ? (
+            <p className="scene-note meta-pill meta-pill-accent" role="status">
+              {notice}{' '}
               <button
                 type="button"
-                aria-expanded={tagAllOpenForId === profile.id}
-                onClick={() =>
-                  setTagAllOpenForId((current) => (current === profile.id ? null : profile.id))
-                }
-              >
-                {copy.tagAllOccurrences}
-              </button>
-              {tagAllOpenForId === profile.id ? (
-                <TagAllPanel
-                  key={profile.id}
-                  project={project}
-                  element={profile}
-                  onCommand={onCommand}
-                  onDone={(count) =>
-                    setNotice(
-                      fill(copy.tagAllDone, {
-                        count: String(count),
-                        name: profile.name,
-                      }),
-                    )
-                  }
-                  onClose={() => setTagAllOpenForId(null)}
-                />
-              ) : null}
-            </div>
-          ) : null}
-          <fieldset>
-            <legend>{copy.elementCategories}</legend>
-            {project.categories.map((category) => (
-              <label key={category.id} className="choice">
-                <input
-                  type="checkbox"
-                  aria-label={`${category.name}, ${elementLabel(profile)}`}
-                  checked={profile.categoryIds.includes(category.id)}
-                  onChange={() => {
-                    const has = profile.categoryIds.includes(category.id)
-                    const next = has
-                      ? profile.categoryIds.filter((id) => id !== category.id)
-                      : [...profile.categoryIds, category.id]
-                    if (next.length === 0) return
-                    onCommand({ type: 'update-element', elementId: profile.id, patch: { categoryIds: next } })
-                  }}
-                />
-                {category.name}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>{copy.blackoutDates}</legend>
-            <div className="availability-row">
-              <label>
-                {copy.blackoutDateInput}
-                <input
-                  type="date"
-                  value={blackoutDraft}
-                  onChange={(event) => setBlackoutDraft(event.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
+                className="btn-ghost"
                 onClick={() => {
-                  if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
-                  const next = [...new Set([...(profile.blackoutDates ?? []), blackoutDraft])].sort()
-                  onCommand({ type: 'update-element', elementId: profile.id, patch: { blackoutDates: next } })
-                  setBlackoutDraft('')
+                  setNotice('')
+                  onUndo()
                 }}
               >
-                {copy.addBlackoutDate}
+                {copy.undo}
               </button>
+            </p>
+          ) : null}
+
+          {selected.length >= 2 ? (
+            <div className="ui-card elements-bulk-bar" role="region" aria-label={copy.mergeElements}>
+              <span className="meta-pill meta-pill-accent">
+                {fill(copy.elementsBulkActionsLabel, { count: String(selected.length) })}
+              </span>
+              <button type="button" className="primary" onClick={startMerge}>
+                {copy.mergeElements}
+              </button>
+              <form
+                className="elements-bulk-rename"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  renameSelected()
+                }}
+              >
+                <label>
+                  {copy.newName}
+                  <input value={newName} onChange={(event) => setNewName(event.target.value)} />
+                </label>
+                <button type="submit" disabled={newName.trim().length === 0}>
+                  {copy.renameElements}
+                </button>
+              </form>
+              {askCategory && !sameCategories(selected) ? (
+                <div className="merge-conflict-box">
+                  <p>{copy.mergeConflict}</p>
+                  <div className="merge-conflict-actions">
+                    {conflictCategories.map((category) => (
+                      <button key={category.id} type="button" onClick={() => mergeInto(category.id)}>
+                        {category.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
-            {(profile.blackoutDates?.length ?? 0) === 0 ? (
-              <p className="help">{copy.noBlackoutDates}</p>
-            ) : (
-              <ul className="date-pill-list">
-                {(profile.blackoutDates ?? []).map((date) => (
-                  <li key={date} className="date-pill">
-                    <span>{date}</span>
-                    <button
-                      type="button"
-                      aria-label={fill(copy.removeBlackoutDate, { date })}
-                      onClick={() => {
-                        const remaining = (profile.blackoutDates ?? []).filter((item) => item !== date)
+          ) : null}
+
+          {project.elements.length === 0 ? (
+            <div className="guided-empty-card">
+              <p>{copy.elementsEmpty}</p>
+            </div>
+          ) : (
+            <div className={profile ? 'elements-workspace has-profile' : 'elements-workspace'}>
+              <div className="elements-list-col ui-card">
+                {confirmedElements.length > 0 ? (
+                  <ul className="element-list">
+                    {confirmedElements.map((element) => (
+                      <li key={element.id} className="element-row">
+                        <label className="element-select-check">
+                          <input
+                            type="checkbox"
+                            aria-label={`${copy.selectElement} ${elementLabel(element)}`}
+                            checked={selectedIds.includes(element.id)}
+                            onChange={() => toggleSelected(element.id)}
+                          />
+                          <span className="sr-only">{copy.selectElement}</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="element-open-btn"
+                          aria-pressed={profile?.id === element.id}
+                          aria-label={`${copy.elementProfile} ${elementLabel(element)}`}
+                          onClick={() => onProfile(element.id)}
+                        >
+                          {elementLabel(element)}
+                        </button>
+                        <span className="element-chip-group">
+                          {element.categoryIds.map((categoryId) => {
+                            const category = project.categories.find((item) => item.id === categoryId)
+                            if (!category) return null
+                            return (
+                              <span key={category.id} className="chip chip-sm" data-color={category.color}>
+                                {category.letter}
+                              </span>
+                            )
+                          })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {suggestedElements.length > 0 ? (
+                  <div className="elements-suggested-group">
+                    <h3>{fill(copy.suggestedCount, { count: String(suggestedElements.length) })}</h3>
+                    <ul className="element-list">
+                      {suggestedElements.map((element) => (
+                        <li key={element.id} className="element-row">
+                          <label className="element-select-check">
+                            <input
+                              type="checkbox"
+                              aria-label={`${copy.selectElement} ${elementLabel(element)}`}
+                              checked={selectedIds.includes(element.id)}
+                              onChange={() => toggleSelected(element.id)}
+                            />
+                            <span className="sr-only">{copy.selectElement}</span>
+                          </label>
+                          <button
+                            type="button"
+                            className="element-open-btn"
+                            aria-pressed={profile?.id === element.id}
+                            aria-label={`${copy.elementProfile} ${elementLabel(element)}`}
+                            onClick={() => onProfile(element.id)}
+                          >
+                            {elementLabel(element)}
+                          </button>
+                          <span className="element-chip-group">
+                            {element.categoryIds.map((categoryId) => {
+                              const category = project.categories.find((item) => item.id === categoryId)
+                              if (!category) return null
+                              return (
+                                <span key={category.id} className="chip chip-sm" data-color={category.color}>
+                                  {category.letter}
+                                </span>
+                              )
+                            })}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+
+              {profile ? (
+                <section className="element-profile ui-card" aria-label={copy.elementProfile}>
+                  <div className="ui-card-head">
+                    <h3>{elementLabel(profile)}</h3>
+                    <button type="button" className="btn-ghost" onClick={() => onProfile(null)}>
+                      {copy.close}
+                    </button>
+                  </div>
+                  <label>
+                    {copy.profileName}
+                    <input
+                      key={`${profile.id}:name:${profile.name}`}
+                      defaultValue={profile.name}
+                      onBlur={(event) => {
+                        const next = event.target.value.trim()
+                        if (!next || next === profile.name) {
+                          event.target.value = profile.name
+                          return
+                        }
+                        onCommand({ type: 'update-element', elementId: profile.id, patch: { name: next } })
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {copy.elementNotes}
+                    <textarea
+                      key={`${profile.id}:notes:${profile.notes}`}
+                      defaultValue={profile.notes}
+                      onBlur={(event) => {
+                        if (event.target.value === profile.notes) return
                         onCommand({
                           type: 'update-element',
                           elementId: profile.id,
-                          patch: { blackoutDates: remaining.length > 0 ? remaining : null },
+                          patch: { notes: event.target.value },
                         })
                       }}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </fieldset>
-          {appearances.length > 0 ? (
-            <ul className="element-list">
-              {appearances.map((scene) => (
-                <li key={scene.id}>
-                  <button type="button" onClick={() => onSelectScene(scene.id)}>
-                    {scene.omitted ? copy.omitted : scene.heading}
+                    />
+                  </label>
+                  <div className="element-prep-grid">
+                    <label>
+                      {copy.prepStatusLabel}
+                      <select
+                        value={effectivePrepStatus(profile)}
+                        onChange={(event) =>
+                          onCommand({
+                            type: 'update-element',
+                            elementId: profile.id,
+                            patch: { prepStatus: event.target.value as PrepStatus },
+                          })
+                        }
+                      >
+                        {prepStatuses.map((status) => (
+                          <option key={status} value={status}>
+                            {prepStatusCopy[status]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {copy.prepVendorLabel}
+                      <input
+                        type="text"
+                        list={profileVendorListId}
+                        placeholder={copy.prepVendorPlaceholder}
+                        key={`${profile.id}:vendor:${profile.vendor ?? ''}`}
+                        defaultValue={profile.vendor ?? ''}
+                        onBlur={(event) => updateProfileVendor(profile, event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <datalist id={profileVendorListId}>
+                    {contacts.map((contact) => (
+                      <option key={contact.id} value={contact.name} />
+                    ))}
+                  </datalist>
+                  <div className="element-photo-box">
+                    <span>{copy.prepPhotoLabel}</span>
+                    <div className="prep-card-photo">
+                      <MediaThumb
+                        hash={profile.photo}
+                        alt={`${copy.prepPhotoLabel} — ${profile.name}`}
+                        className="element-photo-preview"
+                      />
+                      <input
+                        ref={profilePhotoInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="file-input"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        onChange={(event) => void onProfilePhotoSelected(profile, event)}
+                      />
+                      <button type="button" onClick={() => profilePhotoInputRef.current?.click()}>
+                        {profile.photo ? copy.prepReplacePhoto : copy.prepUploadPhoto}
+                      </button>
+                      {profile.photo ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          onClick={() =>
+                            onCommand({
+                              type: 'update-element',
+                              elementId: profile.id,
+                              patch: { photo: null },
+                            })
+                          }
+                        >
+                          {copy.prepRemovePhoto}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  {project.script ? (
+                    <div>
+                      <button
+                        type="button"
+                        aria-expanded={tagAllOpenForId === profile.id}
+                        onClick={() =>
+                          setTagAllOpenForId((current) => (current === profile.id ? null : profile.id))
+                        }
+                      >
+                        {copy.tagAllOccurrences}
+                      </button>
+                      {tagAllOpenForId === profile.id ? (
+                        <TagAllPanel
+                          key={profile.id}
+                          project={project}
+                          element={profile}
+                          onCommand={onCommand}
+                          onDone={(count) =>
+                            setNotice(
+                              fill(copy.tagAllDone, {
+                                count: String(count),
+                                name: profile.name,
+                              }),
+                            )
+                          }
+                          onClose={() => setTagAllOpenForId(null)}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <details className="ui-submenu-disclosure">
+                    <summary>{copy.elementCategories}</summary>
+                    <div className="ui-submenu-body choice-pill-grid">
+                      {project.categories.map((category) => (
+                        <label key={category.id} className="choice choice-pill">
+                          <input
+                            type="checkbox"
+                            aria-label={`${category.name}, ${elementLabel(profile)}`}
+                            checked={profile.categoryIds.includes(category.id)}
+                            onChange={() => {
+                              const has = profile.categoryIds.includes(category.id)
+                              const next = has
+                                ? profile.categoryIds.filter((id) => id !== category.id)
+                                : [...profile.categoryIds, category.id]
+                              if (next.length === 0) return
+                              onCommand({
+                                type: 'update-element',
+                                elementId: profile.id,
+                                patch: { categoryIds: next },
+                              })
+                            }}
+                          />
+                          <span className="chip chip-sm" data-color={category.color}>
+                            {category.letter}
+                          </span>
+                          {category.name}
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                  <details className="ui-submenu-disclosure">
+                    <summary>{copy.blackoutDates}</summary>
+                    <div className="ui-submenu-body">
+                      <div className="availability-row">
+                        <label>
+                          {copy.blackoutDateInput}
+                          <input
+                            type="date"
+                            value={blackoutDraft}
+                            onChange={(event) => setBlackoutDraft(event.target.value)}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
+                          onClick={() => {
+                            if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
+                            const next = [...new Set([...(profile.blackoutDates ?? []), blackoutDraft])].sort()
+                            onCommand({
+                              type: 'update-element',
+                              elementId: profile.id,
+                              patch: { blackoutDates: next },
+                            })
+                            setBlackoutDraft('')
+                          }}
+                        >
+                          {copy.addBlackoutDate}
+                        </button>
+                      </div>
+                      {(profile.blackoutDates?.length ?? 0) === 0 ? (
+                        <p className="help">{copy.noBlackoutDates}</p>
+                      ) : (
+                        <ul className="date-pill-list">
+                          {(profile.blackoutDates ?? []).map((date) => (
+                            <li key={date} className="date-pill">
+                              <span>{date}</span>
+                              <button
+                                type="button"
+                                aria-label={fill(copy.removeBlackoutDate, { date })}
+                                onClick={() => {
+                                  const remaining = (profile.blackoutDates ?? []).filter((item) => item !== date)
+                                  onCommand({
+                                    type: 'update-element',
+                                    elementId: profile.id,
+                                    patch: { blackoutDates: remaining.length > 0 ? remaining : null },
+                                  })
+                                }}
+                              >
+                                ×
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </details>
+                  {appearances.length > 0 ? (
+                    <div className="element-appearances">
+                      <h4>{copy.scenes}</h4>
+                      <ul className="element-list">
+                        {appearances.map((scene) => (
+                          <li key={scene.id}>
+                            <button type="button" className="btn-ghost" onClick={() => onSelectScene(scene.id)}>
+                              {scene.omitted ? copy.omitted : scene.heading}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={() => {
+                      onCommand({ type: 'remove-element', elementId: profile.id })
+                      onProfile(null)
+                    }}
+                  >
+                    {copy.removeEverywhere}
                   </button>
-                </li>
-              ))}
-            </ul>
+                </section>
+              ) : null}
+            </div>
+          )}
+
+          {sectionMode === 'all' ? (
+            <details className="ui-submenu-disclosure categories-disclosure">
+              <summary>
+                {copy.categoriesHeading} ({project.categories.length})
+              </summary>
+              <div className="ui-submenu-body">{categoryManager}</div>
+            </details>
           ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              onCommand({ type: 'remove-element', elementId: profile.id })
-              onProfile(null)
-            }}
-          >
-            {copy.removeEverywhere}
-          </button>
-        </section>
-      ) : null}
-      </>
+        </>
       ) : null}
     </section>
   )

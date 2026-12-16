@@ -81,7 +81,9 @@ test('Stage B1: Tag-All occurrences, Department Prep Checklist, and Story-Day Co
   await storyDayInput.fill('Day 2')
   await storyDayInput.blur()
   await page.getByRole('button', { name: 'INT. BARN - DAY' }).click()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.breakdownTabElements}`) }).click()
   await page.getByRole('button', { name: copy.renumberCast }).click()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.breakdownTabScenes}`) }).click()
 
   // B1.1 — Tag first occurrence of "brass lantern" in Scene 1, then Tag-All occurrences across scenes.
   await selectQuote(page, 'brass lantern')

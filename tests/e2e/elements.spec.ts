@@ -64,13 +64,15 @@ test('elements can be merged, renamed, removed, and found with the scenes', asyn
   await page.keyboard.press('5')
   await expect(page.getByText(fill(copy.tagged, { name: 'red umbrella', category: 'Props' }))).toBeVisible()
 
-  await page.getByRole('checkbox', { name: 'Wardrobe', exact: true }).check()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.breakdownTabElements}`) }).click()
+  await page.getByRole('button', { name: copy.elementsNewElementToggle }).click()
+  await page.getByRole('checkbox', { name: /Wardrobe/ }).check()
   await page.getByRole('textbox', { name: copy.elementName, exact: true }).fill('Coat')
   await page.getByRole('button', { name: copy.addElement }).click()
-  await page.getByRole('checkbox', { name: 'Props', exact: true }).check()
+  await page.getByRole('checkbox', { name: /Props/ }).check()
   await page.getByRole('textbox', { name: copy.elementName, exact: true }).fill('Rope')
   await page.getByRole('button', { name: copy.addElement }).click()
-  await page.getByRole('checkbox', { name: 'Props', exact: true }).check()
+  await page.getByRole('checkbox', { name: /Props/ }).check()
   await page.getByRole('textbox', { name: copy.elementName, exact: true }).fill('Pail')
   await page.getByRole('button', { name: copy.addElement }).click()
 

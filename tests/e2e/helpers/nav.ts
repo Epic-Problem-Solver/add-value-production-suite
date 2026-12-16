@@ -47,7 +47,7 @@ export async function openSection(page: Page, sectionName: string) {
     return
   }
   await selectPhase(page, sectionName)
-  await page.getByRole('link', { name: sectionName }).click()
+  await page.getByRole('navigation').getByRole('link', { name: sectionName, exact: true }).click()
 }
 
 export async function createNewProject(page: Page, title: string = copy.newProject) {

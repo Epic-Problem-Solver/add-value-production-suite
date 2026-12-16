@@ -91,6 +91,7 @@ test('Stage S1: Call Sheet shot link, Set Log & DPR, Take Log, Gear Pack Sheet, 
   // 5. Verify Call Sheets displays "Planned shots for this day" and jumps to #/set-log.
   await openSection(page, 'Call sheets')
   await page.getByRole('combobox', { name: copy.shootDay, exact: true }).selectOption({ label: 'Day 1' })
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabDayDetails}`) }).click()
   const plannedSection = page.getByRole('region', { name: copy.plannedShotsForDay })
   await expect(plannedSection).toBeVisible()
   await expect(plannedSection).toContainText('Wide establishing barn')

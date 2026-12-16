@@ -86,52 +86,82 @@ export function Reports({ project }: { project: Project | undefined }) {
   if (!project || project.scenes.length === 0) {
     return (
       <section className="report-form">
-        <p>{copy.reportsEmpty}</p>
-        <a href="#/stripboard">{copy.openStripboard}</a>
+        <div className="guided-empty-card">
+          <p>{copy.reportsEmpty}</p>
+          <a className="button-link primary" href="#/stripboard">
+            {copy.openStripboard}
+          </a>
+        </div>
       </section>
     )
   }
 
   return (
     <section className="report-form">
-      <label>
-        {copy.categoriesHeading}
-        <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-          <option value="">{copy.categoriesHeading}</option>
-          {project.categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {copy.sceneNumber}
-        <select value={sceneId} onChange={(event) => setSceneId(event.target.value)}>
-          <option value="">{copy.sceneNumber}</option>
-          {project.scenes.map((scene) => (
-            <option key={scene.id} value={scene.id}>
-              {scene.omitted ? `${scene.number} ${copy.omitted}` : scene.number}
-            </option>
-          ))}
-        </select>
-      </label>
-      {kinds.map(([kind, label]) => (
-        <button key={kind} type="button" disabled={holding} onClick={() => void onExport(kind)}>
-          {label}
-        </button>
-      ))}
-      {scheduleExports.map(([kind, format, label]) => (
-        <button
-          key={`${kind}-${format}`}
-          type="button"
-          disabled={holding}
-          onClick={() => void onSchedule(kind, format)}
-        >
-          {label}
-        </button>
-      ))}
-      <p role="status">{status}</p>
+      <div className="reports-grid">
+        <div className="ui-card">
+          <div className="ui-card-head">
+            <h2>{copy.reportsBreakdownHeading}</h2>
+          </div>
+          <div className="field-grid-2">
+            <label>
+              {copy.categoriesHeading}
+              <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                <option value="">{copy.categoriesHeading}</option>
+                {project.categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {copy.sceneNumber}
+              <select value={sceneId} onChange={(event) => setSceneId(event.target.value)}>
+                <option value="">{copy.sceneNumber}</option>
+                {project.scenes.map((scene) => (
+                  <option key={scene.id} value={scene.id}>
+                    {scene.omitted ? `${scene.number} ${copy.omitted}` : scene.number}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="reports-button-grid">
+            {kinds.map(([kind, label], index) => (
+              <button
+                key={kind}
+                type="button"
+                className={index === 0 ? 'primary' : undefined}
+                disabled={holding}
+                onClick={() => void onExport(kind)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="ui-card">
+          <div className="ui-card-head">
+            <h2>{copy.reportsScheduleHeading}</h2>
+          </div>
+          <div className="reports-button-grid">
+            {scheduleExports.map(([kind, format, label]) => (
+              <button
+                key={`${kind}-${format}`}
+                type="button"
+                className={format === 'pdf' ? 'primary' : undefined}
+                disabled={holding}
+                onClick={() => void onSchedule(kind, format)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p role="status" className="help">{status}</p>
     </section>
   )
 }

@@ -13,6 +13,7 @@ test('an import numbers speaking characters and renumber keeps that order', asyn
   })
   await page.getByRole('button', { name: copy.openBreakdown }).click()
   await expect(page.getByRole('heading', { name: 'Breakdown' })).toBeVisible()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.breakdownTabElements}`) }).click()
   await expect(page.getByRole('listitem').filter({ hasText: '1 JON' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: '2 MAYA' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'MAYA' })).toHaveCount(1)

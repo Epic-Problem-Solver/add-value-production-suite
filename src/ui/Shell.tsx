@@ -102,6 +102,7 @@ export function Shell() {
   const [exporting, setExporting] = useState(false)
   const [pickedSceneId, setPickedSceneId] = useState<string | null>(null)
   const [profileElementId, setProfileElementId] = useState<string | null>(null)
+  const [breakdownTab, setBreakdownTab] = useState<'scenes' | 'elements' | 'categories'>('scenes')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
     const initial = viewFromHash(window.location.hash)
@@ -319,6 +320,7 @@ export function Shell() {
     const id = await library.acceptImport(result, title)
     if (!id) return
     setOpenId(id)
+    setBreakdownTab('scenes')
     const hash = '#/breakdown'
     if (window.location.hash === hash) setView('breakdown')
     else window.location.hash = hash
@@ -396,6 +398,8 @@ export function Shell() {
   }
 
   const activePhase = visiblePhases.find((phase) => phase.id === activePhaseId) ?? visiblePhases[0]
+  const currentViewPhase =
+    view === 'home' ? undefined : navPhases.find((phase) => phase.items.includes(view))
   const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
 
   return (
@@ -589,6 +593,7 @@ export function Shell() {
                   <button
                     key={phase.id}
                     type="button"
+                    data-phase={phase.id}
                     className={isActive ? 'nav-rail-btn active' : 'nav-rail-btn'}
                     aria-pressed={isActive}
                     title={phase.label}
@@ -611,7 +616,7 @@ export function Shell() {
               })}
             </div>
             {activePhase && (posture === 'desktop' || tabletDrawerOpen) ? (
-              <div className="nav-section-panel">
+              <div className="nav-section-panel" data-phase={activePhase.id}>
                 <div className="nav-section-head">
                   <span className="nav-section-title">{activePhase.label}</span>
                   {posture === 'tablet' ? (
@@ -643,9 +648,16 @@ export function Shell() {
         )}
         <main className={isScriptWorkspace ? 'screen screen-script' : 'screen'}>
           {!isScriptWorkspace ? (
-            <h1 ref={headingRef} tabIndex={-1}>
-              {viewLabel(view)}
-            </h1>
+            <div className="screen-header">
+              {currentViewPhase ? (
+                <span className="phase-pill" data-phase={currentViewPhase.id}>
+                  {currentViewPhase.label}
+                </span>
+              ) : null}
+              <h1 ref={headingRef} tabIndex={-1}>
+                {viewLabel(view)}
+              </h1>
+            </div>
           ) : null}
           {view === 'home' ? (
             <Home
@@ -724,54 +736,103 @@ export function Shell() {
             </Suspense>
           ) : null}
           {view === 'breakdown' ? (
-            <Breakdown
-              project={openProject}
-              onInsert={(sceneId) => {
-                if (!openProject?.script) return
-                const previous = openProject.scenes.find((scene) => scene.id === sceneId)?.number
-                const number = insertNumber(
-                  previous,
-                  openProject.scenes.map((scene) => scene.number),
-                  openProject.script.locked,
-                )
-                void library.change(openProject.id, {
-                  type: 'add-scene',
-                  scene: insertedScene(newId(), number),
-                  afterSceneId: sceneId,
-                })
-              }}
-              onOmit={(sceneId, omitted) => {
-                if (!openProject) return
-                void library.change(openProject.id, { type: 'omit-scene', sceneId, omitted })
-              }}
-              onNumber={(sceneId, number) => {
-                if (!openProject) return
-                void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
-              }}
-              onCommand={(command) => {
-                if (!openProject) return
-                void library.change(openProject.id, command)
-              }}
-              sceneId={pickedSceneId}
-              selectedElementId={profileElementId}
-              onSelectScene={setPickedSceneId}
-              onOpenElement={setProfileElementId}
-              onFocusHeading={() => headingRef.current?.focus()}
-            />
+            <div className="breakdown-shell">
+              {openProject ? (
+                <div className="subnav-tabs" role="tablist" aria-label={navItemLabel('breakdown')}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={breakdownTab === 'scenes'}
+                    onClick={() => setBreakdownTab('scenes')}
+                  >
+                    {copy.breakdownTabScenes}
+                    {openProject.scenes.length > 0 ? (
+                      <span className="subnav-badge">{openProject.scenes.length}</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={breakdownTab === 'elements'}
+                    onClick={() => setBreakdownTab('elements')}
+                  >
+                    {copy.breakdownTabElements}
+                    {openProject.elements.length > 0 ? (
+                      <span className="subnav-badge">{openProject.elements.length}</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={breakdownTab === 'categories'}
+                    onClick={() => setBreakdownTab('categories')}
+                  >
+                    {copy.breakdownTabCategories}
+                    <span className="subnav-badge">{openProject.categories.length}</span>
+                  </button>
+                </div>
+              ) : null}
+              {!openProject || breakdownTab === 'scenes' ? (
+                <Breakdown
+                  project={openProject}
+                  onInsert={(sceneId) => {
+                    if (!openProject?.script) return
+                    const previous = openProject.scenes.find((scene) => scene.id === sceneId)?.number
+                    const number = insertNumber(
+                      previous,
+                      openProject.scenes.map((scene) => scene.number),
+                      openProject.script.locked,
+                    )
+                    void library.change(openProject.id, {
+                      type: 'add-scene',
+                      scene: insertedScene(newId(), number),
+                      afterSceneId: sceneId,
+                    })
+                  }}
+                  onOmit={(sceneId, omitted) => {
+                    if (!openProject) return
+                    void library.change(openProject.id, { type: 'omit-scene', sceneId, omitted })
+                  }}
+                  onNumber={(sceneId, number) => {
+                    if (!openProject) return
+                    void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
+                  }}
+                  onCommand={(command) => {
+                    if (!openProject) return
+                    void library.change(openProject.id, command)
+                  }}
+                  sceneId={pickedSceneId}
+                  selectedElementId={profileElementId}
+                  onSelectScene={setPickedSceneId}
+                  onOpenElement={(elementId) => {
+                    setProfileElementId(elementId)
+                    setBreakdownTab('elements')
+                  }}
+                  onImportScript={pickScript}
+                  onFocusHeading={() => headingRef.current?.focus()}
+                />
+              ) : null}
+              <Suspense fallback={null}>
+                {openProject && breakdownTab !== 'scenes' ? (
+                  <Categories
+                    project={openProject}
+                    sectionMode={breakdownTab === 'categories' ? 'categories' : 'elements'}
+                    profileElementId={profileElementId}
+                    onProfile={setProfileElementId}
+                    onSelectScene={(sceneId) => {
+                      setPickedSceneId(sceneId)
+                      setBreakdownTab('scenes')
+                    }}
+                    onUndo={() => void undo()}
+                    onCommand={(command) => {
+                      void library.change(openProject.id, command)
+                    }}
+                  />
+                ) : null}
+              </Suspense>
+            </div>
           ) : null}
           <Suspense fallback={null}>
-            {view === 'breakdown' && openProject ? (
-              <Categories
-                project={openProject}
-                profileElementId={profileElementId}
-                onProfile={setProfileElementId}
-                onSelectScene={setPickedSceneId}
-                onUndo={() => void undo()}
-                onCommand={(command) => {
-                  void library.change(openProject.id, command)
-                }}
-              />
-            ) : null}
             {view === 'elements' ? (
               openProject ? (
                 <Categories

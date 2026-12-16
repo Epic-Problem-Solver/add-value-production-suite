@@ -23,6 +23,8 @@ import { CallSheetPreview } from './CallSheetPreview'
 import { copy } from './copy'
 import { setExporting as markExporting } from './update'
 
+type CallSheetTab = 'calls' | 'details' | 'weather' | 'notes'
+
 export function CallSheets({
   project,
   onCommand,
@@ -31,6 +33,7 @@ export function CallSheets({
   onCommand: (command: Command) => void
 }) {
   const [picked, setPicked] = useState('')
+  const [activeTab, setActiveTab] = useState<CallSheetTab>('calls')
   const [contacts, setContacts] = useState<Contact[] | null>(null)
   const ensured = useRef('')
   const days = project ? shootDays(project) : []
@@ -94,7 +97,14 @@ export function CallSheets({
   if (!project || days.length === 0) {
     return (
       <section className="call-sheet-form">
-        <p>{copy.callSheetsEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.callSheetsEmpty}</p>
+          {project ? (
+            <a className="button-link primary" href="#/stripboard">
+              {copy.openStripboard}
+            </a>
+          ) : null}
+        </div>
       </section>
     )
   }
@@ -104,30 +114,145 @@ export function CallSheets({
     setPicked(value)
   }
 
+  const notesAndLinksCount = (sheet?.notes.length ?? 0) + (sheet?.links.length ?? 0)
+  const missingCallTimes = sheet ? sheet.calls.filter((call) => call.time.trim() === '').length : 0
+
   return (
     <section className="call-sheet-form">
-      <label>
-        {copy.shootDay}
-        <select value={dayId} onChange={(event) => onDay(event.target.value)}>
-          <option value="">{copy.shootDay}</option>
-          {days.map((day) => (
-            <option key={day.dayId} value={day.dayId}>
-              {day.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {fill ? (
-        <div className="call-sheet-editor">
-          <DayPreview project={project} dayId={dayId} fill={fill} />
+      <div className="cs-command-bar">
+        <label className="cs-day-select">
+          {copy.shootDay}
+          <select value={dayId} onChange={(event) => onDay(event.target.value)}>
+            <option value="">{copy.shootDay}</option>
+            {days.map((day) => (
+              <option key={day.dayId} value={day.dayId}>
+                {day.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {fill && sheet ? (
+          <div className="cs-summary-pills">
+            <span className="meta-pill">
+              {fill.scenes.length} {copy.scenes.toLowerCase()}
+            </span>
+            <span className="meta-pill">
+              {sheet.calls.length} {copy.callTimes.toLowerCase()}
+            </span>
+            {sheet.generalCall.trim() ? (
+              <span className="meta-pill meta-pill-accent">
+                {copy.generalCall}: {sheet.generalCall}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {!fill ? (
+        <div className="guided-empty-card cs-start-card">
+          <ol className="workflow-steps">
+            <li className="workflow-step active">{copy.callSheetStepPickDay}</li>
+            <li className="workflow-step">{copy.callSheetStepCallTimes}</li>
+            <li className="workflow-step">{copy.callSheetStepExport}</li>
+          </ol>
+          <p className="help">{copy.callSheetSelectPrompt}</p>
+          <div className="cs-day-chips">
+            {days.map((day) => (
+              <button
+                key={day.dayId}
+                type="button"
+                className="primary"
+                onClick={() => onDay(day.dayId)}
+              >
+                {day.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="cs-workspace">
+          <div className="call-sheet-editor">
+            <div className="subnav-tabs" role="tablist" aria-label={copy.callTimes}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'calls'}
+                onClick={() => setActiveTab('calls')}
+              >
+                {copy.callSheetTabCallTimes}
+                {missingCallTimes > 0 ? <span className="subnav-badge">{missingCallTimes}</span> : null}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'details'}
+                onClick={() => setActiveTab('details')}
+              >
+                {copy.callSheetTabDayDetails}
+                <span className="subnav-badge">{fill.scenes.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'weather'}
+                onClick={() => setActiveTab('weather')}
+              >
+                {copy.callSheetTabWeather}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'notes'}
+                onClick={() => setActiveTab('notes')}
+              >
+                {copy.callSheetTabNotesLinks}
+                {notesAndLinksCount > 0 ? <span className="subnav-badge">{notesAndLinksCount}</span> : null}
+              </button>
+            </div>
+
+            {activeTab === 'calls' && sheet ? (
+              <section aria-label={copy.callTimes} className="ui-card">
+                <div className="ui-card-head">
+                  <h2>{copy.callTimes}</h2>
+                </div>
+                <GeneralCallField key={`${sheet.id}:${sheet.generalCall}`} sheet={sheet} onCommand={onCommand} />
+                {sheet.calls.length === 0 ? (
+                  <p className="help">{copy.callSheetNoCrewYet}</p>
+                ) : (
+                  <div className="cs-call-rows">
+                    {sheet.calls.map((call, index) => (
+                      <CallTimeRow
+                        key={`${index}:${call.contactId}:${call.time}:${call.privateNote ?? ''}`}
+                        project={project}
+                        sheet={sheet}
+                        call={call}
+                        contacts={contacts ?? []}
+                        onCommand={onCommand}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {activeTab === 'details' ? <DayPreview project={project} dayId={dayId} fill={fill} /> : null}
+
+            {activeTab === 'weather' && sheet ? (
+              <WeatherEditor project={project} sheet={sheet} onCommand={onCommand} />
+            ) : null}
+
+            {activeTab === 'notes' && sheet ? (
+              <NotesAndLinksEditor project={project} sheet={sheet} onCommand={onCommand} />
+            ) : null}
+          </div>
+
           {sheet ? (
-            <SheetEditor project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
+            <div className="cs-export-col">
+              <CallSheetExport project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
+            </div>
           ) : null}
         </div>
-      ) : null}
-      {sheet && fill ? (
-        <CallSheetExport project={project} sheet={sheet} contacts={contacts ?? []} onCommand={onCommand} />
-      ) : null}
+      )}
     </section>
   )
 }
@@ -139,25 +264,25 @@ function DayPreview({ project, dayId, fill }: { project: Project; dayId: string;
   })
   const plannedShots = plannedShotsForDay(project, dayId)
   return (
-    <>
-      {fill.scenes.length === 0 ? (
-        <p>{copy.noScenesDay}</p>
-      ) : (
-        <section aria-label={copy.scenes}>
-          <h2>{copy.scenes}</h2>
-          <ul>
+    <div className="cs-details-grid">
+      <section aria-label={copy.scenes} className="ui-card">
+        <h2>{copy.scenes}</h2>
+        {fill.scenes.length === 0 ? (
+          <p className="help">{copy.noScenesDay}</p>
+        ) : (
+          <ul className="cs-compact-list">
             {fill.scenes.map((scene) => (
               <li key={scene.key}>
                 <h3>{scene.text}</h3>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
       {fill.cast.length === 0 ? null : (
-        <section aria-label={copy.cast}>
+        <section aria-label={copy.cast} className="ui-card">
           <h2>{copy.cast}</h2>
-          <ul>
+          <ul className="cs-compact-list">
             {fill.cast.map((member) => (
               <li key={member.id}>{`${member.castId} ${member.name}`}</li>
             ))}
@@ -165,31 +290,31 @@ function DayPreview({ project, dayId, fill }: { project: Project; dayId: string;
         </section>
       )}
       {locations.length === 0 ? null : (
-        <section aria-label={copy.locations}>
+        <section aria-label={copy.locations} className="ui-card">
           <h2>{copy.locations}</h2>
           {locations.map((location) => (
-            <article key={location.id} aria-label={location.name || undefined}>
-              {location.name ? <p>{location.name}</p> : null}
+            <article key={location.id} aria-label={location.name || undefined} className="cs-subcard">
+              {location.name ? <p className="cs-item-title">{location.name}</p> : null}
               {location.address ? <p>{location.address}</p> : null}
-              {location.parking ? <p>{location.parking}</p> : null}
+              {location.parking ? <p className="help">{location.parking}</p> : null}
               {hospitalLines(location.hospital).map((line, index) => (
-                <p key={`${index}:${line}`}>{line}</p>
+                <p key={`${index}:${line}`} className="help">{line}</p>
               ))}
             </article>
           ))}
         </section>
       )}
       {fill.agenda.length === 0 ? null : (
-        <section aria-label={copy.agenda}>
+        <section aria-label={copy.agenda} className="ui-card">
           <h2>{copy.agenda}</h2>
-          <ul>
+          <ul className="cs-compact-list">
             {fill.agenda.map((item) => (
               <li key={item.key}>{item.text}</li>
             ))}
           </ul>
         </section>
       )}
-      <section aria-label={copy.plannedShotsForDay} className="call-sheet-planned-shots">
+      <section aria-label={copy.plannedShotsForDay} className="ui-card call-sheet-planned-shots">
         <div className="call-sheet-planned-head">
           <h2>{copy.plannedShotsForDay}</h2>
           <a className="button-link" href="#/set-log">
@@ -217,57 +342,42 @@ function DayPreview({ project, dayId, fill }: { project: Project; dayId: string;
           </ul>
         )}
       </section>
-    </>
+    </div>
   )
 }
 
-function SheetEditor({
+function NotesAndLinksEditor({
   project,
   sheet,
-  contacts,
   onCommand,
 }: {
   project: Project
   sheet: CallSheet
-  contacts: Contact[]
   onCommand: (command: Command) => void
 }) {
   const production = sheet.notes.flatMap((note, index) => (note.departmentId === undefined ? [{ note, index }] : []))
   const departments = sheet.notes.flatMap((note, index) => (note.departmentId === undefined ? [] : [{ note, index }]))
   return (
-    <>
-      <section aria-label={copy.callTimes}>
-        <h2>{copy.callTimes}</h2>
-        <GeneralCallField key={`${sheet.id}:${sheet.generalCall}`} sheet={sheet} onCommand={onCommand} />
-        {sheet.calls.map((call, index) => (
-          <CallTimeRow
-            key={`${index}:${call.contactId}:${call.time}:${call.privateNote ?? ''}`}
-            project={project}
-            sheet={sheet}
-            call={call}
-            contacts={contacts}
-            onCommand={onCommand}
-          />
-        ))}
-      </section>
-      <WeatherEditor project={project} sheet={sheet} onCommand={onCommand} />
-      <section aria-label={copy.productionNotes}>
-        <h2>{copy.productionNotes}</h2>
-        <NoteList project={project} notes={production} onRemove={(index) => removeNote(sheet, index, onCommand)} />
-      </section>
-      <section aria-label={copy.departmentNotes}>
-        <h2>{copy.departmentNotes}</h2>
-        <NoteList project={project} notes={departments} onRemove={(index) => removeNote(sheet, index, onCommand)} />
-      </section>
-      <NoteForm key={sheet.id} project={project} sheet={sheet} onCommand={onCommand} />
-      <section aria-label={copy.bulletinBoard}>
+    <div className="cs-notes-stack">
+      <div className="ui-card">
+        <section aria-label={copy.productionNotes}>
+          <h2>{copy.productionNotes}</h2>
+          <NoteList project={project} notes={production} onRemove={(index) => removeNote(sheet, index, onCommand)} />
+        </section>
+        <section aria-label={copy.departmentNotes}>
+          <h2>{copy.departmentNotes}</h2>
+          <NoteList project={project} notes={departments} onRemove={(index) => removeNote(sheet, index, onCommand)} />
+        </section>
+        <NoteForm key={sheet.id} project={project} sheet={sheet} onCommand={onCommand} />
+      </div>
+      <section aria-label={copy.bulletinBoard} className="ui-card">
         <h2>{copy.bulletinBoard}</h2>
         {sheet.links.length === 0 ? null : (
-          <ul>
+          <ul className="cs-compact-list">
             {sheet.links.map((link, index) => (
-              <li key={`${index}:${link.label}:${link.url}`}>
+              <li key={`${index}:${link.label}:${link.url}`} className="cs-inline-item">
                 <LinkLine link={link} />
-                <button type="button" onClick={() => removeLink(sheet, index, onCommand)}>
+                <button type="button" className="btn-ghost" onClick={() => removeLink(sheet, index, onCommand)}>
                   {copy.removeLink}
                 </button>
               </li>
@@ -276,7 +386,7 @@ function SheetEditor({
         )}
         <LinkForm key={sheet.id} sheet={sheet} onCommand={onCommand} />
       </section>
-    </>
+    </div>
   )
 }
 
@@ -345,59 +455,81 @@ function CallSheetExport({
   }
 
   return (
-    <section aria-label={copy.callSheetPreview}>
-      <label className="call-sheet-check">
-        <input
-          type="checkbox"
-          checked={sheet.forCast}
-          onChange={(event) =>
-            onCommand({
-              type: 'update-call-sheet',
-              callSheetId: sheet.id,
-              patch: { forCast: event.target.checked },
-            })
-          }
-        />
-        {copy.forCast}
-      </label>
-      <div className="call-sheet-tabs" role="tablist" aria-label={copy.callSheetPreview}>
-        {previewLayouts.map(([id, label]) => (
+    <section aria-label={copy.callSheetPreview} className="cs-export-stack">
+      <div className="ui-card cs-export-card">
+        <div className="ui-card-head">
+          <h2>{copy.callSheetExportHeading}</h2>
+        </div>
+        <div className="call-sheet-actions">
           <button
-            key={id}
             type="button"
-            role="tab"
-            id={`call-sheet-tab-${id}`}
-            aria-selected={layout === id}
-            aria-controls="call-sheet-preview-panel"
-            onClick={() => setLayout(id)}
+            className="primary"
+            disabled={holding !== null}
+            aria-busy={holding === 'pdf'}
+            onClick={() => void onExport('pdf')}
           >
-            {label}
+            {copy.exportCallSheetPdf}
+            {holding === 'pdf' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
           </button>
-        ))}
+          <button
+            type="button"
+            disabled={holding !== null}
+            aria-busy={holding === 'html'}
+            onClick={() => void onExport('html')}
+          >
+            {copy.exportPhoneCallSheet}
+            {holding === 'html' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
+          </button>
+          <button
+            type="button"
+            disabled={holding !== null || sheet.calls.length === 0}
+            aria-busy={holding === 'zip'}
+            onClick={() => void onExport('zip')}
+          >
+            {copy.exportPdfEachPerson}
+            {holding === 'zip' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
+          </button>
+        </div>
+        <label className="call-sheet-check">
+          <input
+            type="checkbox"
+            checked={sheet.forCast}
+            onChange={(event) =>
+              onCommand({
+                type: 'update-call-sheet',
+                callSheetId: sheet.id,
+                patch: { forCast: event.target.checked },
+              })
+            }
+          />
+          {copy.forCast}
+        </label>
+        {status ? <p role="alert" className="error">{status}</p> : null}
       </div>
-      <div role="tabpanel" id="call-sheet-preview-panel" aria-labelledby={`call-sheet-tab-${layout}`}>
-        <CallSheetPreview view={view} layout={layout} />
+
+      <div className="ui-card cs-preview-card">
+        <div className="ui-card-head">
+          <h2>{copy.callSheetPreview}</h2>
+          <div className="call-sheet-tabs" role="tablist" aria-label={copy.callSheetPreview}>
+            {previewLayouts.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`call-sheet-tab-${id}`}
+                aria-selected={layout === id}
+                aria-controls="call-sheet-preview-panel"
+                onClick={() => setLayout(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div role="tabpanel" id="call-sheet-preview-panel" aria-labelledby={`call-sheet-tab-${layout}`}>
+          <CallSheetPreview view={view} layout={layout} />
+        </div>
       </div>
-      <div className="call-sheet-actions">
-        <button type="button" disabled={holding !== null} aria-busy={holding === 'pdf'} onClick={() => void onExport('pdf')}>
-          {copy.exportCallSheetPdf}
-          {holding === 'pdf' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
-        </button>
-        <button
-          type="button"
-          disabled={holding !== null || sheet.calls.length === 0}
-          aria-busy={holding === 'zip'}
-          onClick={() => void onExport('zip')}
-        >
-          {copy.exportPdfEachPerson}
-          {holding === 'zip' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
-        </button>
-        <button type="button" disabled={holding !== null} aria-busy={holding === 'html'} onClick={() => void onExport('html')}>
-          {copy.exportPhoneCallSheet}
-          {holding === 'html' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
-        </button>
-      </div>
-      {status ? <p role="alert">{status}</p> : null}
     </section>
   )
 }
@@ -411,7 +543,7 @@ function GeneralCallField({
 }) {
   const [draft, setDraft] = useState(sheet.generalCall)
   return (
-    <>
+    <div className="cs-general-call-row">
       <label>
         {copy.generalCall}
         <input
@@ -425,22 +557,20 @@ function GeneralCallField({
           }}
         />
       </label>
-      <div className="call-sheet-actions">
-        <button
-          type="button"
-          data-call-sheet-action="set-all"
-          disabled={draft.trim() === '' || sheet.calls.length === 0}
-          onClick={() => {
-            const calls = sheet.calls.map((call) => withTime(call, draft))
-            const patch: CallSheetPatch = { calls }
-            if (draft !== sheet.generalCall) patch.generalCall = draft
-            onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch })
-          }}
-        >
-          {copy.setAllCallTimes}
-        </button>
-      </div>
-    </>
+      <button
+        type="button"
+        data-call-sheet-action="set-all"
+        disabled={draft.trim() === '' || sheet.calls.length === 0}
+        onClick={() => {
+          const calls = sheet.calls.map((call) => withTime(call, draft))
+          const patch: CallSheetPatch = { calls }
+          if (draft !== sheet.generalCall) patch.generalCall = draft
+          onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch })
+        }}
+      >
+        {copy.setAllCallTimes}
+      </button>
+    </div>
   )
 }
 
@@ -479,31 +609,39 @@ function CallTimeRow({
   }
 
   return (
-    <article aria-label={name || undefined}>
-      {name ? <p>{name}</p> : null}
-      {refs.map(({ ref, index }) => {
-        const department = project.departments?.find((item) => item.id === ref.departmentId)
-        const parts = [department?.name ?? '', ref.role].filter((part) => part.trim() !== '')
-        if (parts.length === 0) return null
-        return <p key={`${index}:${ref.departmentId}:${ref.role}`}>{parts.join(' ')}</p>
-      })}
-      <label>
-        {copy.callTime}
-        <input
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
-          onBlur={() => commit(time, note)}
-        />
-      </label>
-      {time.trim() === '' ? <p>{copy.noCallTime}</p> : null}
-      <label>
-        {copy.privateNote}
-        <input
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          onBlur={() => commit(time, note)}
-        />
-      </label>
+    <article aria-label={name || undefined} className="cs-call-row">
+      <div className="cs-call-person">
+        {name ? <p className="cs-item-title">{name}</p> : null}
+        {refs.map(({ ref, index }) => {
+          const department = project.departments?.find((item) => item.id === ref.departmentId)
+          const parts = [department?.name ?? '', ref.role].filter((part) => part.trim() !== '')
+          if (parts.length === 0) return null
+          return (
+            <p key={`${index}:${ref.departmentId}:${ref.role}`} className="help">
+              {parts.join(' ')}
+            </p>
+          )
+        })}
+      </div>
+      <div className="cs-call-inputs">
+        <label className="cs-call-time-field">
+          {copy.callTime}
+          <input
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+            onBlur={() => commit(time, note)}
+          />
+          {time.trim() === '' ? <span className="cs-missing-badge">{copy.noCallTime}</span> : null}
+        </label>
+        <label className="cs-private-note-field">
+          {copy.privateNote}
+          <input
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            onBlur={() => commit(time, note)}
+          />
+        </label>
+      </div>
     </article>
   )
 }
@@ -519,16 +657,18 @@ function NoteList({
 }) {
   if (notes.length === 0) return null
   return (
-    <ul>
+    <ul className="cs-compact-list">
       {notes.map(({ note, index }) => {
         const department = note.departmentId
           ? project.departments?.find((item) => item.id === note.departmentId)
           : undefined
         return (
-          <li key={`${index}:${note.text}`}>
-            {department ? <p>{department.name}</p> : null}
-            <p>{note.text}</p>
-            <button type="button" onClick={() => onRemove(index)}>
+          <li key={`${index}:${note.text}`} className="cs-inline-item">
+            <div className="cs-note-body">
+              {department ? <span className="meta-pill">{department.name}</span> : null}
+              <p>{note.text}</p>
+            </div>
+            <button type="button" className="btn-ghost" onClick={() => onRemove(index)}>
               {copy.removeNote}
             </button>
           </li>
@@ -620,14 +760,16 @@ function LinkForm({ sheet, onCommand }: { sheet: CallSheet; onCommand: (command:
         setUrl('')
       }}
     >
-      <label>
-        {copy.linkLabel}
-        <input value={label} onChange={(event) => setLabel(event.target.value)} />
-      </label>
-      <label>
-        {copy.linkUrl}
-        <input value={url} onChange={(event) => setUrl(event.target.value)} />
-      </label>
+      <div className="field-grid-2">
+        <label>
+          {copy.linkLabel}
+          <input value={label} onChange={(event) => setLabel(event.target.value)} />
+        </label>
+        <label>
+          {copy.linkUrl}
+          <input value={url} onChange={(event) => setUrl(event.target.value)} />
+        </label>
+      </div>
       <div className="call-sheet-actions">
         <button type="submit" disabled={label.trim().length === 0 || url.trim().length === 0}>
           {copy.addLink}
@@ -683,14 +825,14 @@ function WeatherEditor({
   }
 
   return (
-    <section aria-label={copy.weather}>
-      <h2>{copy.weather}</h2>
-      <div className="call-sheet-actions">
+    <section aria-label={copy.weather} className="ui-card">
+      <div className="ui-card-head">
+        <h2>{copy.weather}</h2>
         <button type="button" disabled={!online || busy || !point} onClick={() => void onForecast()}>
           {copy.getForecast}
         </button>
       </div>
-      {status ? <p role="status">{status}</p> : null}
+      {status ? <p role="status" className="help">{status}</p> : null}
       <WeatherFields key={weatherKey(sheet.weather)} sheet={sheet} onCommand={onCommand} />
     </section>
   )
@@ -746,8 +888,8 @@ function WeatherFields({
   }
 
   return (
-    <>
-      <label>
+    <div className="field-grid-3">
+      <label className="field-span-2">
         {copy.weatherSummary}
         <input
           value={summary}
@@ -787,7 +929,7 @@ function WeatherFields({
           onBlur={(event) => commit({ summary, high, low, sunrise, sunset: event.target.value })}
         />
       </label>
-    </>
+    </div>
   )
 }
 

@@ -97,50 +97,61 @@ export function Estimator({
   }
 
   return (
-    <section className="estimate" aria-label={copy.estimateWord}>
-      <p>{sentence}</p>
-      <label>
-        {copy.pagesPerDay}
-        <input
-          type="number"
-          min={1}
-          step={1}
-          key={project.settings.eighthsPerDay}
-          defaultValue={String(pages)}
-          onBlur={(event) => {
-            const next = Number(event.target.value)
-            if (!Number.isFinite(next) || next < 1) {
-              event.target.value = String(pages)
-              return
-            }
-            const eighths = Math.max(8, Math.round(next * 8))
-            if (eighths === project.settings.eighthsPerDay) return
-            onCommand({ type: 'set-settings', settings: { eighthsPerDay: eighths } })
-          }}
-        />
-      </label>
-      <button type="button" onClick={readScript}>
-        {copy.readScript}
-      </button>
+    <section className="estimate ui-card" aria-label={copy.estimateWord}>
+      <div className="estimate-bar">
+        <p className="estimate-summary">{sentence}</p>
+        <div className="estimate-controls">
+          <label className="estimate-pace">
+            <span>{copy.pagesPerDay}</span>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              key={project.settings.eighthsPerDay}
+              defaultValue={String(pages)}
+              onBlur={(event) => {
+                const next = Number(event.target.value)
+                if (!Number.isFinite(next) || next < 1) {
+                  event.target.value = String(pages)
+                  return
+                }
+                const eighths = Math.max(8, Math.round(next * 8))
+                if (eighths === project.settings.eighthsPerDay) return
+                onCommand({ type: 'set-settings', settings: { eighthsPerDay: eighths } })
+              }}
+            />
+          </label>
+          <button type="button" className="primary" onClick={readScript}>
+            {copy.readScript}
+          </button>
+        </div>
+      </div>
       {suggested.length > 0 ? (
         <div className="suggestions">
-          <p>{fill(copy.suggestionsHeader, { count: String(suggested.length) })}</p>
-          <ul className="element-list">
+          <div className="suggestions-head">
+            <p>{fill(copy.suggestionsHeader, { count: String(suggested.length) })}</p>
+            <button type="button" className="primary" onClick={acceptAll}>
+              {copy.acceptAllInScene}
+            </button>
+          </div>
+          <ul className="suggestion-pill-list">
             {suggested.map((element) => (
               <li key={element.id} className="suggestion-actions">
-                <span>{element.name}</span>
+                <span className="suggestion-name">{element.name}</span>
                 <button type="button" aria-label={`${copy.accept} ${element.name}`} onClick={() => accept(element)}>
                   {copy.accept}
                 </button>
-                <button type="button" aria-label={`${copy.reject} ${element.name}`} onClick={() => reject(element)}>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  aria-label={`${copy.reject} ${element.name}`}
+                  onClick={() => reject(element)}
+                >
                   {copy.reject}
                 </button>
               </li>
             ))}
           </ul>
-          <button type="button" onClick={acceptAll}>
-            {copy.acceptAllInScene}
-          </button>
         </div>
       ) : null}
     </section>

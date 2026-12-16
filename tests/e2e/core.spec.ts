@@ -51,6 +51,7 @@ test('core pipeline, Elements route, Project settings, and keyboard shortcuts wo
   // Elements nav route renders Categories / Elements manager cleanly instead of an empty screen.
   await openSection(page, 'Elements')
   await expect(page.getByRole('heading', { name: 'Elements', level: 1 })).toBeVisible()
+  await page.locator('summary', { hasText: copy.categoriesHeading }).click()
   await expect(page.getByRole('heading', { name: copy.categoriesHeading })).toBeVisible()
   await axe(page, 'elements view')
 
@@ -91,8 +92,9 @@ test('core pipeline, Elements route, Project settings, and keyboard shortcuts wo
 
   await openSection(page, 'Call sheets')
   await page.getByLabel(copy.shootDay).selectOption({ index: 1 })
-  await expect(page.getByRole('heading', { name: copy.scenes })).toBeVisible()
   await expect(page.getByRole('button', { name: copy.exportCallSheetPdf })).toBeEnabled()
+  await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabDayDetails}`) }).click()
+  await expect(page.getByRole('heading', { name: copy.scenes })).toBeVisible()
 
   await openSection(page, 'Sides')
   await page.getByLabel(copy.shootDay).selectOption({ index: 1 })

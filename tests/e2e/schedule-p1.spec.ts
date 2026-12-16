@@ -137,6 +137,7 @@ test('P1 conflicts, blackout dates in Elements and Locations, non-shoot calendar
   await openSection(page, 'Elements')
   await page.getByRole('button', { name: `${copy.elementProfile} 1 MAE` }).click()
   const profile = page.getByRole('region', { name: copy.elementProfile })
+  await profile.locator('summary', { hasText: copy.blackoutDates }).click()
   await profile.getByLabel(copy.blackoutDateInput).fill('2026-07-01')
   await profile.getByRole('button', { name: copy.addBlackoutDate }).click()
   await expect(profile).toContainText('2026-07-01')
