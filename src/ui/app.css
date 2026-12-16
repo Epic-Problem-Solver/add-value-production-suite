@@ -11064,30 +11064,36 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   box-sizing: border-box;
 }
 
-.idea-header-input {
+.idea-page input.idea-header-input {
   width: 100%;
+  min-height: 0;
   border: 0;
+  border-radius: 0;
   outline: none;
   padding: 0;
   margin: 0;
   background: transparent;
   color: var(--color-text);
+  font-family: var(--font-ui);
   font-size: var(--font-size-2xl);
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.015em;
   box-shadow: none;
+  appearance: none;
 }
 
-.idea-header-input:focus,
-.idea-header-input:focus-visible {
+.idea-page input.idea-header-input:focus,
+.idea-page input.idea-header-input:focus-visible {
+  border: 0;
   outline: none;
   box-shadow: none;
+  background: transparent;
 }
 
-.idea-header-input::placeholder {
+.idea-page input.idea-header-input::placeholder {
   color: var(--color-text-muted);
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .idea-body-flow {
@@ -11096,9 +11102,11 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   gap: var(--space-2);
 }
 
-.idea-body-textarea {
+.idea-page textarea.idea-body-textarea {
   width: 100%;
+  min-height: 0;
   border: 0;
+  border-radius: 0;
   outline: none;
   padding: 0;
   margin: 0;
@@ -11111,17 +11119,20 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   overflow: hidden;
   box-sizing: border-box;
   box-shadow: none;
+  appearance: none;
 }
 
-.idea-body-textarea:focus,
-.idea-body-textarea:focus-visible {
+.idea-page textarea.idea-body-textarea:focus,
+.idea-page textarea.idea-body-textarea:focus-visible {
+  border: 0;
   outline: none;
   box-shadow: none;
+  background: transparent;
 }
 
-.idea-body-textarea::placeholder {
+.idea-page textarea.idea-body-textarea::placeholder {
   color: var(--color-text-muted);
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .idea-voice-card {
@@ -11255,6 +11266,6 @@ html[data-posture='phone'] .idea-page {
   padding: var(--space-4) var(--space-3) var(--space-5);
 }
 
-html[data-posture='phone'] .idea-header-input {
+html[data-posture='phone'] .idea-page input.idea-header-input {
   font-size: var(--font-size-xl);
 }

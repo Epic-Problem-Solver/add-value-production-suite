@@ -56,8 +56,23 @@ test('Idea Capture (desktop): Obsidian header + textarea, top toolbar, separate 
   expect(headerBox).not.toBeNull()
   expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(headerBox!.y + 2)
 
-  // No separate Tags or Scene form fields on the writing canvas
+  // No separate Tags or Scene form fields on the writing canvas, and header has no input box border/fill
   await expect(page.getByRole('textbox', { name: copy.captureIdeaTags })).toHaveCount(0)
+  const headerStyles = await headerInput.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return {
+      borderTopWidth: cs.borderTopWidth,
+      backgroundColor: cs.backgroundColor,
+      paddingLeft: cs.paddingLeft,
+      fontSize: parseFloat(cs.fontSize),
+      fontWeight: parseInt(cs.fontWeight, 10),
+    }
+  })
+  expect(headerStyles.borderTopWidth).toBe('0px')
+  expect(headerStyles.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  expect(headerStyles.paddingLeft).toBe('0px')
+  expect(headerStyles.fontSize).toBeGreaterThanOrEqual(28)
+  expect(headerStyles.fontWeight).toBeGreaterThanOrEqual(700)
 
   // Write an Obsidian-style note with inline #tag; pressing Enter in header focuses body
   await headerInput.fill('Headlights flicker')

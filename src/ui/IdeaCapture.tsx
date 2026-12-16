@@ -1026,10 +1026,13 @@ export function IdeaCapture({
               onChange={(event) => updateDraft((prev) => ({ ...prev, title: event.target.value }))}
               onBlur={flushSave}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') {
+                if (event.key === 'Enter' || event.key === 'ArrowDown') {
                   event.preventDefault()
                   const firstBody = bodyRefs.current.get(0)
-                  firstBody?.focus()
+                  if (firstBody) {
+                    firstBody.focus()
+                    firstBody.setSelectionRange(0, 0)
+                  }
                 }
               }}
             />
@@ -1090,6 +1093,20 @@ export function IdeaCapture({
                         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
                           event.preventDefault()
                           flushSave()
+                        } else if (
+                          isFirst &&
+                          (event.key === 'ArrowUp' || event.key === 'Backspace') &&
+                          event.currentTarget.selectionStart === 0 &&
+                          event.currentTarget.selectionEnd === 0
+                        ) {
+                          if (event.key === 'ArrowUp' || event.currentTarget.value.length === 0) {
+                            event.preventDefault()
+                            const header = headerInputRef.current
+                            if (header) {
+                              header.focus()
+                              header.setSelectionRange(header.value.length, header.value.length)
+                            }
+                          }
                         }
                       }}
                     />
