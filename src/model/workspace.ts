@@ -26,9 +26,53 @@ export interface ModuleToolMeta {
 
 export const DEFAULT_PRESET_ID: ProjectPresetId = 'studio-feature'
 
-export const FILM_MODULE_KEYS: readonly ModuleKey[] = moduleKeys.filter((key) => key !== 'episodes')
+export const FILM_MODULE_KEYS: readonly ModuleKey[] = moduleKeys.filter(
+  (key) => key !== 'episodes' && key !== 'pipeline',
+)
 
 const SHORT_STARTER_MODULES: readonly ModuleKey[] = ['script', 'previs', 'calendar', 'contacts']
+
+const ANIMATION_MODULES: readonly ModuleKey[] = [
+  'ideas',
+  'script',
+  'mood-boards',
+  'storyboards',
+  'shot-lists',
+  'previs',
+  'breakdown',
+  'elements',
+  'casting',
+  'pipeline',
+  'calendar',
+  'budget',
+  'contacts',
+  'sides',
+  'reports',
+]
+
+const STOP_MOTION_MODULES: readonly ModuleKey[] = [
+  'ideas',
+  'script',
+  'mood-boards',
+  'storyboards',
+  'shot-lists',
+  'floor-plans',
+  'previs',
+  'breakdown',
+  'elements',
+  'casting',
+  'pipeline',
+  'calendar',
+  'budget',
+  'contacts',
+  'set-log',
+  'sides',
+  'reports',
+]
+
+export function isAnimationPreset(presetId: ProjectPresetId): boolean {
+  return presetId === 'animation' || presetId === 'stop-motion'
+}
 
 const INDIE_FILM_MODULES: readonly ModuleKey[] = [
   'ideas',
@@ -83,7 +127,25 @@ export const PROJECT_PRESETS: readonly ProjectPresetDefinition[] = [
     shortLabel: 'TV Series',
     tagline: 'Episodic series mode with full production tools, ready for multi-episode TV workflows.',
     format: 'episodic',
-    modules: moduleKeys,
+    modules: moduleKeys.filter((key) => key !== 'pipeline'),
+    selectable: true,
+  },
+  {
+    id: 'animation',
+    name: 'Animation (2D / 3D)',
+    shortLabel: 'Animation',
+    tagline: 'Storyboards, timed animatics, asset & shot pipeline tracker, voice casting, and quota burndown.',
+    format: 'film',
+    modules: ANIMATION_MODULES,
+    selectable: true,
+  },
+  {
+    id: 'stop-motion',
+    name: 'Stop-Motion',
+    shortLabel: 'Stop-Motion',
+    tagline: 'Puppet & set asset pipeline, shot tracker, stage floor plans, timed animatics, and daily capture logs.',
+    format: 'film',
+    modules: STOP_MOTION_MODULES,
     selectable: true,
   },
   {
@@ -170,6 +232,12 @@ export const MODULE_TOOL_META: Record<ModuleKey, ModuleToolMeta> = {
       (project.castingCandidates?.length ?? 0) > 0 ||
       (project.castingRoles?.length ?? 0) > 0 ||
       (project.castingConsiderations?.length ?? 0) > 0,
+  },
+  pipeline: {
+    key: 'pipeline',
+    summary: 'Track animation assets, shot department stages, reuse counts, and weekly quota burndown.',
+    hasData: (project) =>
+      (project.pipeline?.shots.length ?? 0) > 0 || (project.pipeline?.assets.length ?? 0) > 0,
   },
   stripboard: {
     key: 'stripboard',

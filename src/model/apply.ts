@@ -1,13 +1,17 @@
 import { assignCastIds } from './cast'
 import { newId } from './ids'
+import { createDefaultPipeline } from './pipeline'
 import { commandSchema } from './schema'
 import { syncSceneStrips } from './strips'
 import {
+  isAnimationPreset,
   normalizeWorkspace,
   resolveHiddenModulesFromWorkspace,
   workspaceFromHiddenModules,
 } from './workspace'
 import type {
+  AnimationPipeline,
+  AssetPipelineEntry,
   AtomicCommand,
   BudgetLine,
   CalendarEvent,
@@ -35,6 +39,7 @@ import type {
   Location,
   MoodBoard,
   NonShootDay,
+  PipelineShot,
   PrepTask,
   PrevisSequence,
   ProductionBlock,
@@ -859,6 +864,9 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
           )
         }
       }
+      if (isAnimationPreset(normalized.preset) && !project.pipeline) {
+        project.pipeline = createDefaultPipeline(normalized.preset === 'stop-motion' ? 'stop-motion' : '3d')
+      }
       return
     }
     case 'set-settings':
@@ -1307,6 +1315,7 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       }
       if (command.patch.name !== undefined) board.name = command.patch.name
       writeOptional(board, 'aspectRatio', command.patch.aspectRatio)
+      writeOptional(board, 'fps', command.patch.fps)
       if (command.patch.audioTracks !== undefined) {
         if (command.patch.audioTracks !== null) {
           assertUnique(
@@ -2075,6 +2084,125 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       }
       return
     }
+    case 'set-pipeline-config': {
+      const base = project.pipeline
+        ? clonePipeline(project.pipeline)
+        : createDefaultPipeline(command.patch.discipline ?? '3d')
+      if (command.patch.discipline !== undefined) base.discipline = command.patch.discipline
+      if (command.patch.fps !== undefined) base.fps = command.patch.fps
+      if (command.patch.weeklyQuotaSecPerArtist !== undefined) {
+        base.weeklyQuotaSecPerArtist = command.patch.weeklyQuotaSecPerArtist
+      }
+      if (command.patch.artistCount !== undefined) base.artistCount = command.patch.artistCount
+      writeOptional(base, 'startDate', blankToNull(command.patch.startDate))
+      if (command.patch.assetStages !== undefined) {
+        assertUnique(
+          command.patch.assetStages.map((stage) => stage.id),
+          'Two asset pipeline stages share an id.',
+        )
+        base.assetStages = command.patch.assetStages.map((stage) => ({
+          id: stage.id,
+          name: stage.name.trim(),
+          shortLabel: stage.shortLabel.trim(),
+        }))
+      }
+      if (command.patch.shotStages !== undefined) {
+        assertUnique(
+          command.patch.shotStages.map((stage) => stage.id),
+          'Two shot pipeline stages share an id.',
+        )
+        base.shotStages = command.patch.shotStages.map((stage) => ({
+          id: stage.id,
+          name: stage.name.trim(),
+          shortLabel: stage.shortLabel.trim(),
+        }))
+      }
+      project.pipeline = base
+      return
+    }
+    case 'upsert-pipeline-asset': {
+      requireById(project.elements, command.asset.elementId, 'element')
+      const base = project.pipeline ? clonePipeline(project.pipeline) : createDefaultPipeline('3d')
+      const cleaned: AssetPipelineEntry = {
+        ...command.asset,
+        tasks: command.asset.tasks.map((task) => ({ ...task })),
+      }
+      const existingIndex = base.assets.findIndex((entry) => entry.elementId === cleaned.elementId)
+      if (existingIndex >= 0) {
+        base.assets[existingIndex] = cleaned
+      } else {
+        base.assets.push(cleaned)
+      }
+      project.pipeline = base
+      return
+    }
+    case 'remove-pipeline-asset': {
+      if (!project.pipeline) throw new ApplyError('No animation pipeline exists.')
+      const base = clonePipeline(project.pipeline)
+      const exists = base.assets.some((entry) => entry.elementId === command.elementId)
+      if (!exists) throw new ApplyError(`No pipeline asset with element id ${command.elementId}.`)
+      base.assets = base.assets.filter((entry) => entry.elementId !== command.elementId)
+      project.pipeline = base
+      return
+    }
+    case 'add-pipeline-shot': {
+      const base = project.pipeline ? clonePipeline(project.pipeline) : createDefaultPipeline('3d')
+      assertNewId(base.shots, command.shot.id, 'pipeline shot')
+      assertText(command.shot.code, 'Shot code')
+      assertText(command.shot.sequence, 'Sequence')
+      if (command.shot.sceneId) requireById(project.scenes, command.shot.sceneId, 'scene')
+      assertKnownIds(project.elements, command.shot.assetElementIds, 'element')
+      const created: PipelineShot = {
+        ...command.shot,
+        code: command.shot.code.trim(),
+        sequence: command.shot.sequence.trim(),
+        assetElementIds: uniqueInOrder(command.shot.assetElementIds),
+        tasks: command.shot.tasks.map((task) => ({ ...task })),
+      }
+      base.shots.push(created)
+      project.pipeline = base
+      return
+    }
+    case 'update-pipeline-shot': {
+      if (!project.pipeline) throw new ApplyError('No animation pipeline exists.')
+      const base = clonePipeline(project.pipeline)
+      const index = requireIndex(base.shots, command.shotId, 'pipeline shot')
+      const shot = { ...base.shots[index]! }
+      if (command.patch.code !== undefined) {
+        assertText(command.patch.code, 'Shot code')
+        shot.code = command.patch.code.trim()
+      }
+      if (command.patch.sequence !== undefined) {
+        assertText(command.patch.sequence, 'Sequence')
+        shot.sequence = command.patch.sequence.trim()
+      }
+      if (command.patch.sceneId) requireById(project.scenes, command.patch.sceneId, 'scene')
+      writeOptional(shot, 'sceneId', blankToNull(command.patch.sceneId))
+      writeOptional(shot, 'shotId', blankToNull(command.patch.shotId))
+      writeOptional(shot, 'storyboardFrameId', blankToNull(command.patch.storyboardFrameId))
+      if (command.patch.title !== undefined) shot.title = command.patch.title
+      if (command.patch.frames !== undefined) shot.frames = command.patch.frames
+      if (command.patch.complexity !== undefined) shot.complexity = command.patch.complexity
+      if (command.patch.assetElementIds !== undefined) {
+        assertKnownIds(project.elements, command.patch.assetElementIds, 'element')
+        shot.assetElementIds = uniqueInOrder(command.patch.assetElementIds)
+      }
+      if (command.patch.tasks !== undefined) {
+        shot.tasks = command.patch.tasks.map((task) => ({ ...task }))
+      }
+      if (command.patch.notes !== undefined) shot.notes = command.patch.notes
+      base.shots[index] = shot
+      project.pipeline = base
+      return
+    }
+    case 'remove-pipeline-shot': {
+      if (!project.pipeline) throw new ApplyError('No animation pipeline exists.')
+      const base = clonePipeline(project.pipeline)
+      requireById(base.shots, command.shotId, 'pipeline shot')
+      base.shots = base.shots.filter((shot) => shot.id !== command.shotId)
+      project.pipeline = base
+      return
+    }
     default: {
       const unreachable: never = command
       throw new ApplyError(`Unknown command ${(unreachable as AtomicCommand).type}.`)
@@ -2237,6 +2365,37 @@ function mergeElements(draft: Draft, keepId: Id, dropIds: Id[]) {
     }
     draft.replaceCastingConsiderations(nextConsiderations)
   }
+  if (project.pipeline) {
+    const hasDroppedAsset = project.pipeline.assets.some((entry) => dropSet.has(entry.elementId))
+    const hasDroppedShotRef = project.pipeline.shots.some((shot) =>
+      shot.assetElementIds.some((id) => dropSet.has(id)),
+    )
+    if (hasDroppedAsset || hasDroppedShotRef) {
+      const next = clonePipeline(project.pipeline)
+      if (hasDroppedAsset) {
+        const hasKeep = next.assets.some((entry) => entry.elementId === keepId)
+        const kept: AssetPipelineEntry[] = []
+        let adopted = false
+        for (const entry of next.assets) {
+          if (!dropSet.has(entry.elementId)) {
+            kept.push(entry)
+          } else if (!hasKeep && !adopted) {
+            kept.push({ ...entry, elementId: keepId })
+            adopted = true
+          }
+        }
+        next.assets = kept
+      }
+      if (hasDroppedShotRef) {
+        next.shots = next.shots.map((shot) =>
+          shot.assetElementIds.some((id) => dropSet.has(id))
+            ? { ...shot, assetElementIds: uniqueInOrder(shot.assetElementIds.map((id) => (dropSet.has(id) ? keepId : id))) }
+            : shot,
+        )
+      }
+      project.pipeline = next
+    }
+  }
 }
 
 function forgetElement(draft: Draft, elementId: Id) {
@@ -2300,6 +2459,37 @@ function forgetElement(draft: Draft, elementId: Id) {
     draft.replaceCastingConsiderations(
       project.castingConsiderations.filter((item) => item.elementId !== elementId),
     )
+  }
+  if (project.pipeline) {
+    const hasAsset = project.pipeline.assets.some((entry) => entry.elementId === elementId)
+    const hasShotRef = project.pipeline.shots.some((shot) => shot.assetElementIds.includes(elementId))
+    if (hasAsset || hasShotRef) {
+      const next = clonePipeline(project.pipeline)
+      next.assets = next.assets.filter((entry) => entry.elementId !== elementId)
+      next.shots = next.shots.map((shot) =>
+        shot.assetElementIds.includes(elementId)
+          ? { ...shot, assetElementIds: shot.assetElementIds.filter((id) => id !== elementId) }
+          : shot,
+      )
+      project.pipeline = next
+    }
+  }
+}
+
+function clonePipeline(pipeline: AnimationPipeline): AnimationPipeline {
+  return {
+    ...pipeline,
+    assetStages: pipeline.assetStages.map((stage) => ({ ...stage })),
+    shotStages: pipeline.shotStages.map((stage) => ({ ...stage })),
+    assets: pipeline.assets.map((asset) => ({
+      ...asset,
+      tasks: asset.tasks.map((task) => ({ ...task })),
+    })),
+    shots: pipeline.shots.map((shot) => ({
+      ...shot,
+      assetElementIds: shot.assetElementIds.slice(),
+      tasks: shot.tasks.map((task) => ({ ...task })),
+    })),
   }
 }
 

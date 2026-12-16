@@ -25,6 +25,39 @@ export function builtinCategories(): Category[] {
   return builtinCategoryDefs.map((item) => ({ ...item, builtin: true }))
 }
 
+/**
+ * Animation breakdown categories (2D / 3D CG).
+ * Keeps `builtin-cast` so Casting, Sides, and Script Tagger stay seamlessly linked.
+ */
+export const animationCategoryDefs = [
+  { id: 'builtin-cast', name: 'Voice cast', color: 'color-cat-cast', letter: 'C' },
+  { id: 'builtin-characters', name: 'Characters & rigs', color: 'color-cat-wardrobe', letter: 'R' },
+  { id: 'builtin-environments', name: 'Environments & sets', color: 'color-cat-dressing', letter: 'S' },
+  { id: 'builtin-props', name: 'Props', color: 'color-cat-props', letter: 'P' },
+  { id: 'builtin-effects', name: 'FX & simulations', color: 'color-cat-effects', letter: 'X' },
+  { id: 'builtin-background', name: 'Matte & backgrounds', color: 'color-cat-background', letter: 'B' },
+  { id: 'builtin-sound', name: 'Sound and music', color: 'color-cat-sound', letter: 'U' },
+  { id: 'builtin-cycles', name: 'Cycles & stock', color: 'color-cat-vehicles', letter: 'Y' },
+  { id: 'builtin-notes', name: 'Notes', color: 'color-cat-notes', letter: 'N' },
+] as const
+
+/** Stop-motion breakdown categories (puppets, armatures, miniature sets, rigs). */
+export const stopMotionCategoryDefs = [
+  { id: 'builtin-cast', name: 'Voice cast', color: 'color-cat-cast', letter: 'C' },
+  { id: 'builtin-characters', name: 'Puppets & armatures', color: 'color-cat-wardrobe', letter: 'R' },
+  { id: 'builtin-environments', name: 'Miniature sets', color: 'color-cat-dressing', letter: 'S' },
+  { id: 'builtin-props', name: 'Props & costumes', color: 'color-cat-props', letter: 'P' },
+  { id: 'builtin-equipment', name: 'Camera & stage rigs', color: 'color-cat-equipment', letter: 'E' },
+  { id: 'builtin-effects', name: 'Practical & comp FX', color: 'color-cat-effects', letter: 'X' },
+  { id: 'builtin-sound', name: 'Sound and music', color: 'color-cat-sound', letter: 'U' },
+  { id: 'builtin-notes', name: 'Notes', color: 'color-cat-notes', letter: 'N' },
+] as const
+
+export function animationCategories(mode: 'animation' | 'stop-motion' = 'animation'): Category[] {
+  const defs = mode === 'stop-motion' ? stopMotionCategoryDefs : animationCategoryDefs
+  return defs.map((item) => ({ ...item, builtin: true }))
+}
+
 export function firstLetter(name: string): string {
   const match = /\p{L}/u.exec(name)
   return (match?.[0] ?? 'X').toUpperCase()

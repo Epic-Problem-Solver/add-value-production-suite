@@ -11,6 +11,7 @@ export const moduleKeys = [
   'breakdown',
   'elements',
   'casting',
+  'pipeline',
   'stripboard',
   'dood',
   'calendar',
@@ -34,6 +35,8 @@ export const projectPresetIds = [
   'indie-film',
   'studio-feature',
   'tv-series',
+  'animation',
+  'stop-motion',
   'custom',
 ] as const
 export type ProjectPresetId = (typeof projectPresetIds)[number]
@@ -514,6 +517,12 @@ export const commandTypes = [
   'add-block',
   'update-block',
   'remove-block',
+  'set-pipeline-config',
+  'upsert-pipeline-asset',
+  'remove-pipeline-asset',
+  'add-pipeline-shot',
+  'update-pipeline-shot',
+  'remove-pipeline-shot',
   'batch',
 ] as const
 
@@ -818,6 +827,22 @@ export interface AnimaticAudioTrack {
   muted: boolean
 }
 
+export const cameraMoveEasings = ['linear', 'ease-in-out'] as const
+export type CameraMoveEasing = (typeof cameraMoveEasings)[number]
+
+export interface CameraRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface StoryboardCameraMove {
+  start: CameraRect
+  end: CameraRect
+  easing?: CameraMoveEasing
+}
+
 export interface StoryboardFrame {
   id: Id
   number: string
@@ -828,6 +853,7 @@ export interface StoryboardFrame {
   image?: string
   quote?: string
   durationSec?: number
+  cameraMove?: StoryboardCameraMove
 }
 
 export interface Storyboard {
@@ -835,6 +861,7 @@ export interface Storyboard {
   name: string
   frames: StoryboardFrame[]
   aspectRatio?: AspectRatio
+  fps?: PrevisFramerate
   audioTracks?: AnimaticAudioTrack[]
 }
 
@@ -842,6 +869,7 @@ export interface StoryboardPatch {
   name?: string
   frames?: StoryboardFrame[]
   aspectRatio?: AspectRatio | null
+  fps?: PrevisFramerate | null
   audioTracks?: AnimaticAudioTrack[] | null
 }
 
@@ -976,8 +1004,93 @@ export interface FieldIdeaPatch {
   updatedAt?: string
 }
 
-export const previsFramerates = [23.976, 24, 25, 29.97, 30] as const
+export const previsFramerates = [12, 23.976, 24, 25, 29.97, 30] as const
 export type PrevisFramerate = (typeof previsFramerates)[number]
+
+export const pipelineDisciplines = ['2d', '3d', 'stop-motion'] as const
+export type PipelineDiscipline = (typeof pipelineDisciplines)[number]
+
+export const pipelineStatuses = ['todo', 'wip', 'review', 'retake', 'approved', 'na'] as const
+export type PipelineStatus = (typeof pipelineStatuses)[number]
+
+export const pipelineAssetTypes = ['character', 'prop', 'environment', 'fx', 'other'] as const
+export type PipelineAssetType = (typeof pipelineAssetTypes)[number]
+
+export const shotComplexities = ['simple', 'medium', 'complex', 'hero'] as const
+export type ShotComplexity = (typeof shotComplexities)[number]
+
+export interface PipelineStageDef {
+  id: Id
+  name: string
+  shortLabel: string
+}
+
+export interface PipelineTask {
+  stageId: Id
+  status: PipelineStatus
+  assigneeContactId?: Id
+  notes?: string
+  updatedAt?: string
+}
+
+export interface AssetPipelineEntry {
+  elementId: Id
+  assetType: PipelineAssetType
+  complexity?: ShotComplexity
+  tasks: PipelineTask[]
+  notes: string
+}
+
+export interface PipelineShot {
+  id: Id
+  code: string
+  sequence: string
+  sceneId?: Id
+  shotId?: Id
+  storyboardFrameId?: Id
+  title: string
+  frames: number
+  complexity: ShotComplexity
+  assetElementIds: Id[]
+  tasks: PipelineTask[]
+  notes: string
+}
+
+export interface PipelineShotPatch {
+  code?: string
+  sequence?: string
+  sceneId?: Id | null
+  shotId?: Id | null
+  storyboardFrameId?: Id | null
+  title?: string
+  frames?: number
+  complexity?: ShotComplexity
+  assetElementIds?: Id[]
+  tasks?: PipelineTask[]
+  notes?: string
+}
+
+export interface AnimationPipeline {
+  discipline: PipelineDiscipline
+  fps: PrevisFramerate
+  weeklyQuotaSecPerArtist: number
+  artistCount: number
+  startDate?: string
+  assetStages: PipelineStageDef[]
+  shotStages: PipelineStageDef[]
+  assets: AssetPipelineEntry[]
+  shots: PipelineShot[]
+}
+
+export interface AnimationPipelineConfigPatch {
+  discipline?: PipelineDiscipline
+  fps?: PrevisFramerate
+  weeklyQuotaSecPerArtist?: number
+  artistCount?: number
+  startDate?: string | null
+  assetStages?: PipelineStageDef[]
+  shotStages?: PipelineStageDef[]
+}
 
 export const previsResolutions = ['1280x720', '1920x1080', '3840x2160'] as const
 export type PrevisResolution = (typeof previsResolutions)[number]
@@ -1281,6 +1394,8 @@ export interface Project {
   castingRoles?: CastingRoleBrief[]
   castingCandidates?: CastingCandidate[]
   castingConsiderations?: CastingConsideration[]
+  /** Animation asset & shot production pipeline tracker. Format stays 1. */
+  pipeline?: AnimationPipeline
   snapshots: Snapshot[]
   media: Record<string, MediaRef>
 }
@@ -1483,6 +1598,12 @@ export type AtomicCommand =
   | { type: 'add-block'; block: ProductionBlock }
   | { type: 'update-block'; blockId: Id; patch: ProductionBlockPatch }
   | { type: 'remove-block'; blockId: Id }
+  | { type: 'set-pipeline-config'; patch: AnimationPipelineConfigPatch }
+  | { type: 'upsert-pipeline-asset'; asset: AssetPipelineEntry }
+  | { type: 'remove-pipeline-asset'; elementId: Id }
+  | { type: 'add-pipeline-shot'; shot: PipelineShot }
+  | { type: 'update-pipeline-shot'; shotId: Id; patch: PipelineShotPatch }
+  | { type: 'remove-pipeline-shot'; shotId: Id }
 
 export type Command = AtomicCommand | { type: 'batch'; commands: AtomicCommand[] }
 

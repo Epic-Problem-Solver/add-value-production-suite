@@ -8,6 +8,7 @@ import {
   budgetLinkKinds,
   budgetUnits,
   calendarEventKinds,
+  cameraMoveEasings,
   castingNoteAuthors,
   castingRoleTypes,
   castingStages,
@@ -31,6 +32,9 @@ import {
   moodBoardNoteColors,
   moodBoardScopes,
   nonShootDayKinds,
+  pipelineAssetTypes,
+  pipelineDisciplines,
+  pipelineStatuses,
   prepStatuses,
   previsClipKinds,
   previsFramerates,
@@ -42,6 +46,7 @@ import {
   revisionColors,
   scriptSources,
   shareModes,
+  shotComplexities,
   type Project,
   type Strip,
 } from './types'
@@ -502,6 +507,25 @@ const animaticAudioTrackSchema = z.strictObject({
   muted: z.boolean(),
 })
 
+const previsFramerateSchema = z
+  .number()
+  .refine((value): value is (typeof previsFramerates)[number] => (previsFramerates as readonly number[]).includes(value), {
+    message: 'Unsupported frame rate.',
+  })
+
+const cameraRectSchema = z.strictObject({
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  w: z.number().finite().min(0.05).max(1),
+  h: z.number().finite().min(0.05).max(1),
+})
+
+const storyboardCameraMoveSchema = z.strictObject({
+  start: cameraRectSchema,
+  end: cameraRectSchema,
+  easing: z.enum(cameraMoveEasings).optional(),
+})
+
 const storyboardFrameSchema = z.strictObject({
   id,
   number: z.string(),
@@ -512,6 +536,7 @@ const storyboardFrameSchema = z.strictObject({
   image: id.optional(),
   quote: z.string().optional(),
   durationSec: z.number().finite().positive().optional(),
+  cameraMove: storyboardCameraMoveSchema.optional(),
 })
 
 const storyboardSchema = z.strictObject({
@@ -519,6 +544,7 @@ const storyboardSchema = z.strictObject({
   name: text,
   frames: z.array(storyboardFrameSchema),
   aspectRatio: z.enum(aspectRatios).optional(),
+  fps: previsFramerateSchema.optional(),
   audioTracks: z.array(animaticAudioTrackSchema).optional(),
 })
 
@@ -630,12 +656,6 @@ const fieldIdeaPatchSchema = z
     updatedAt: z.string().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
-
-const previsFramerateSchema = z
-  .number()
-  .refine((value): value is (typeof previsFramerates)[number] => (previsFramerates as readonly number[]).includes(value), {
-    message: 'Unsupported frame rate.',
-  })
 
 const previsTransitionSchema = z.strictObject({
   type: z.enum(previsTransitionTypes),
@@ -901,6 +921,110 @@ const episodeSchema = z.strictObject({
   notes: z.string(),
 })
 
+const pipelineStageDefSchema = z.strictObject({
+  id,
+  name: text,
+  shortLabel: text,
+})
+
+const pipelineTaskSchema = z.strictObject({
+  stageId: id,
+  status: z.enum(pipelineStatuses),
+  assigneeContactId: id.optional(),
+  notes: z.string().optional(),
+  updatedAt: z.string().optional(),
+})
+
+const assetPipelineEntrySchema = z.strictObject({
+  elementId: id,
+  assetType: z.enum(pipelineAssetTypes),
+  complexity: z.enum(shotComplexities).optional(),
+  tasks: z.array(pipelineTaskSchema),
+  notes: z.string(),
+})
+
+const pipelineShotSchema = z.strictObject({
+  id,
+  code: text,
+  sequence: text,
+  sceneId: id.optional(),
+  shotId: id.optional(),
+  storyboardFrameId: id.optional(),
+  title: z.string(),
+  frames: z.number().int().positive().max(1_000_000),
+  complexity: z.enum(shotComplexities),
+  assetElementIds: z.array(id),
+  tasks: z.array(pipelineTaskSchema),
+  notes: z.string(),
+})
+
+const pipelineShotPatchSchema = z
+  .strictObject({
+    code: text.optional(),
+    sequence: text.optional(),
+    sceneId: id.nullable().optional(),
+    shotId: id.nullable().optional(),
+    storyboardFrameId: id.nullable().optional(),
+    title: z.string().optional(),
+    frames: z.number().int().positive().max(1_000_000).optional(),
+    complexity: z.enum(shotComplexities).optional(),
+    assetElementIds: z.array(id).optional(),
+    tasks: z.array(pipelineTaskSchema).optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const animationPipelineSchema = z
+  .strictObject({
+    discipline: z.enum(pipelineDisciplines),
+    fps: previsFramerateSchema,
+    weeklyQuotaSecPerArtist: z.number().finite().positive().max(10_000),
+    artistCount: z.number().int().positive().max(10_000),
+    startDate: isoDate.optional(),
+    assetStages: z.array(pipelineStageDefSchema).min(1),
+    shotStages: z.array(pipelineStageDefSchema).min(1),
+    assets: z.array(assetPipelineEntrySchema),
+    shots: z.array(pipelineShotSchema),
+  })
+  .superRefine((pipeline, ctx) => {
+    duplicate(
+      pipeline.assetStages.map((stage) => stage.id),
+      'asset stage id',
+      ctx,
+      ['assetStages'],
+    )
+    duplicate(
+      pipeline.shotStages.map((stage) => stage.id),
+      'shot stage id',
+      ctx,
+      ['shotStages'],
+    )
+    duplicate(
+      pipeline.assets.map((asset) => asset.elementId),
+      'pipeline asset element id',
+      ctx,
+      ['assets'],
+    )
+    duplicate(
+      pipeline.shots.map((shot) => shot.id),
+      'pipeline shot id',
+      ctx,
+      ['shots'],
+    )
+  })
+
+const animationPipelineConfigPatchSchema = z
+  .strictObject({
+    discipline: z.enum(pipelineDisciplines).optional(),
+    fps: previsFramerateSchema.optional(),
+    weeklyQuotaSecPerArtist: z.number().finite().positive().max(10_000).optional(),
+    artistCount: z.number().int().positive().max(10_000).optional(),
+    startDate: isoDate.nullable().optional(),
+    assetStages: z.array(pipelineStageDefSchema).min(1).optional(),
+    shotStages: z.array(pipelineStageDefSchema).min(1).optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
 const projectWorkspaceSchema = z
   .strictObject({
     preset: z.enum(projectPresetIds),
@@ -955,6 +1079,7 @@ export const projectSchema = z
     castingRoles: z.array(castingRoleBriefSchema).optional(),
     castingCandidates: z.array(castingCandidateSchema).optional(),
     castingConsiderations: z.array(castingConsiderationSchema).optional(),
+    pipeline: animationPipelineSchema.optional(),
     snapshots: z.array(snapshotSchema),
     media: z.record(z.string().min(1), mediaRefSchema),
   })
@@ -1512,6 +1637,7 @@ const storyboardPatchSchema = z
     name: text.optional(),
     frames: z.array(storyboardFrameSchema).optional(),
     aspectRatio: z.enum(aspectRatios).nullable().optional(),
+    fps: previsFramerateSchema.nullable().optional(),
     audioTracks: z.array(animaticAudioTrackSchema).nullable().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
@@ -1745,6 +1871,12 @@ const atomicCommandOptions = [
   z.strictObject({ type: z.literal('add-block'), block: productionBlockSchema }),
   z.strictObject({ type: z.literal('update-block'), blockId: id, patch: productionBlockPatchSchema }),
   z.strictObject({ type: z.literal('remove-block'), blockId: id }),
+  z.strictObject({ type: z.literal('set-pipeline-config'), patch: animationPipelineConfigPatchSchema }),
+  z.strictObject({ type: z.literal('upsert-pipeline-asset'), asset: assetPipelineEntrySchema }),
+  z.strictObject({ type: z.literal('remove-pipeline-asset'), elementId: id }),
+  z.strictObject({ type: z.literal('add-pipeline-shot'), shot: pipelineShotSchema }),
+  z.strictObject({ type: z.literal('update-pipeline-shot'), shotId: id, patch: pipelineShotPatchSchema }),
+  z.strictObject({ type: z.literal('remove-pipeline-shot'), shotId: id }),
 ] as const
 
 const atomicCommandSchema = z.discriminatedUnion('type', atomicCommandOptions)

@@ -1,10 +1,12 @@
-import { builtinCategories } from './categories'
+import { animationCategories, builtinCategories } from './categories'
 import { DEFAULT_DAY_LENGTH_HOURS, DEFAULT_EIGHTHS_PER_DAY, DEFAULT_LINES_PER_PAGE, FORMAT_VERSION, deviceTimeZone } from './defaults'
 import { newId } from './ids'
+import { createDefaultPipeline } from './pipeline'
 import { validate } from './schema'
 import type { Episode, Project, ProjectPresetId, ProjectWorkspace } from './types'
 import {
   buildWorkspaceForPreset,
+  isAnimationPreset,
   normalizeWorkspace,
   resolveHiddenModulesFromWorkspace,
 } from './workspace'
@@ -44,6 +46,16 @@ export function createProject(options: CreateProjectOptions): Project {
           notes: '',
         }
       : undefined
+  const isAnim = workspace ? isAnimationPreset(workspace.preset) : false
+  const categories =
+    workspace?.preset === 'stop-motion'
+      ? animationCategories('stop-motion')
+      : workspace?.preset === 'animation'
+        ? animationCategories('animation')
+        : builtinCategories()
+  const initialPipeline = isAnim
+    ? createDefaultPipeline(workspace?.preset === 'stop-motion' ? 'stop-motion' : '3d')
+    : undefined
   return validate({
     formatVersion: FORMAT_VERSION,
     appVersion: APP_VERSION,
@@ -64,7 +76,7 @@ export function createProject(options: CreateProjectOptions): Project {
     },
     script: null,
     scenes: [],
-    categories: builtinCategories(),
+    categories,
     elements: [],
     schedules: [{ id: scheduleId, name: 'Schedule 1', strips: [] }],
     activeScheduleId: scheduleId,
@@ -74,6 +86,7 @@ export function createProject(options: CreateProjectOptions): Project {
     callSheets: [],
     shotLists: [],
     storyboards: [],
+    ...(initialPipeline ? { pipeline: initialPipeline } : {}),
     snapshots: [],
     media: {},
   })

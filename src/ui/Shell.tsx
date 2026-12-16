@@ -92,6 +92,7 @@ const Locations = lazy(() => import('./Locations').then((module) => ({ default: 
 const MoodBoards = lazy(() => import('./MoodBoards').then((module) => ({ default: module.MoodBoards })))
 const ExportScript = lazy(() => import('./ExportScript').then((module) => ({ default: module.ExportScript })))
 const FieldCapture = lazy(() => import('./FieldCapture').then((module) => ({ default: module.FieldCapture })))
+const Pipeline = lazy(() => import('./Pipeline').then((module) => ({ default: module.Pipeline })))
 const PrevisEditor = lazy(() => import('./PrevisEditor').then((module) => ({ default: module.PrevisEditor })))
 const Reports = lazy(() => import('./Reports').then((module) => ({ default: module.Reports })))
 const ScriptEditor = lazy(() => import('./ScriptEditor').then((module) => ({ default: module.ScriptEditor })))
@@ -168,14 +169,15 @@ const relatedModulesByView: Partial<Record<ViewId, readonly (typeof navItems)[nu
   episodes: ['script', 'stripboard', 'call-sheets', 'sides'],
   script: ['episodes', 'breakdown', 'storyboards', 'shot-lists', 'sides'],
   'mood-boards': ['storyboards', 'shot-lists', 'floor-plans', 'location-scout'],
-  storyboards: ['shot-lists', 'previs', 'mood-boards', 'floor-plans'],
-  'shot-lists': ['storyboards', 'floor-plans', 'previs', 'stripboard'],
+  storyboards: ['shot-lists', 'previs', 'pipeline', 'mood-boards'],
+  'shot-lists': ['storyboards', 'pipeline', 'floor-plans', 'previs'],
   'floor-plans': ['shot-lists', 'storyboards', 'locations'],
   'location-scout': ['locations', 'mood-boards', 'call-sheets'],
-  previs: ['storyboards', 'shot-lists', 'script'],
-  breakdown: ['elements', 'script', 'stripboard', 'casting'],
-  elements: ['breakdown', 'casting', 'stripboard', 'budget'],
+  previs: ['storyboards', 'pipeline', 'shot-lists', 'script'],
+  breakdown: ['elements', 'pipeline', 'script', 'casting'],
+  elements: ['breakdown', 'pipeline', 'casting', 'budget'],
   casting: ['elements', 'sides', 'contacts', 'dood'],
+  pipeline: ['storyboards', 'previs', 'elements', 'budget'],
   stripboard: ['dood', 'calendar', 'call-sheets', 'budget'],
   dood: ['stripboard', 'calendar', 'casting', 'budget'],
   calendar: ['stripboard', 'call-sheets', 'dood', 'contacts'],
@@ -1638,6 +1640,15 @@ export function Shell() {
                 }}
                 onOpenSides={() => {
                   window.location.hash = '#/sides'
+                }}
+              />
+            ) : null}
+            {view === 'pipeline' ? (
+              <Pipeline
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
                 }}
               />
             ) : null}

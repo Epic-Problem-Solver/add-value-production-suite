@@ -725,6 +725,59 @@ export function searchProject(
     }
   }
 
+  // Animation pipeline shots & assets
+  if (visible('pipeline') && project.pipeline) {
+    const elementById = new Map(project.elements.map((el) => [el.id, el]))
+    for (const shot of project.pipeline.shots) {
+      const score = matchTokens(
+        [
+          [shot.code, 10],
+          [shot.sequence, 7],
+          [shot.title, 8],
+          [shot.notes, 5],
+          [shot.complexity, 4],
+        ],
+        tokens,
+      )
+      if (score > 0) {
+        hits.push({
+          id: `pipe-shot:${shot.id}`,
+          title: `${shot.code} · ${shot.title || shot.sequence}`,
+          snippet: compact(`${shot.frames}f · ${shot.complexity}${shot.notes ? ` · ${shot.notes}` : ''}`),
+          moduleId: 'pipeline',
+          phaseLabel: phaseLabelFor('pipeline'),
+          sectionLabel: sectionPath('pipeline'),
+          sceneId: shot.sceneId,
+          score,
+        })
+      }
+    }
+    for (const asset of project.pipeline.assets) {
+      const el = elementById.get(asset.elementId)
+      if (!el) continue
+      const score = matchTokens(
+        [
+          [el.name, 9],
+          [asset.assetType, 6],
+          [asset.notes, 5],
+        ],
+        tokens,
+      )
+      if (score > 0) {
+        hits.push({
+          id: `pipe-asset:${asset.elementId}`,
+          title: `${el.name} (${asset.assetType})`,
+          snippet: compact(asset.notes || 'Animation asset pipeline'),
+          moduleId: 'pipeline',
+          phaseLabel: phaseLabelFor('pipeline'),
+          sectionLabel: sectionPath('pipeline'),
+          elementId: asset.elementId,
+          score,
+        })
+      }
+    }
+  }
+
   // Set log / Take logs / DPR
   if (visible('set-log')) {
     for (const take of project.takeLogs ?? []) {

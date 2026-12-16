@@ -1,10 +1,114 @@
 import { fileSave } from 'browser-fs-access'
 import { reportFileName } from '../files/name'
-import type { AspectRatio, Project, Storyboard, StoryboardFrame } from '../model'
+import {
+  formatFeetFrames,
+  type AspectRatio,
+  type CameraRect,
+  type Project,
+  type Storyboard,
+  type StoryboardCameraMove,
+  type StoryboardFrame,
+} from '../model'
 import { copy } from '../ui/copy'
 
 export const DEFAULT_FRAME_DURATION_SEC = 3
 export const DEFAULT_FPS = 24
+
+export const cameraMovePresetIds = [
+  'none',
+  'truck-in',
+  'truck-out',
+  'pan-right',
+  'pan-left',
+  'tilt-up',
+  'tilt-down',
+] as const
+export type CameraMovePresetId = (typeof cameraMovePresetIds)[number]
+
+export function cameraMoveFromPreset(preset: CameraMovePresetId): StoryboardCameraMove | undefined {
+  switch (preset) {
+    case 'truck-in':
+      return {
+        start: { x: 0, y: 0, w: 1, h: 1 },
+        end: { x: 0.12, y: 0.12, w: 0.76, h: 0.76 },
+        easing: 'ease-in-out',
+      }
+    case 'truck-out':
+      return {
+        start: { x: 0.12, y: 0.12, w: 0.76, h: 0.76 },
+        end: { x: 0, y: 0, w: 1, h: 1 },
+        easing: 'ease-in-out',
+      }
+    case 'pan-right':
+      return {
+        start: { x: 0, y: 0.08, w: 0.84, h: 0.84 },
+        end: { x: 0.16, y: 0.08, w: 0.84, h: 0.84 },
+        easing: 'ease-in-out',
+      }
+    case 'pan-left':
+      return {
+        start: { x: 0.16, y: 0.08, w: 0.84, h: 0.84 },
+        end: { x: 0, y: 0.08, w: 0.84, h: 0.84 },
+        easing: 'ease-in-out',
+      }
+    case 'tilt-up':
+      return {
+        start: { x: 0.08, y: 0.16, w: 0.84, h: 0.84 },
+        end: { x: 0.08, y: 0, w: 0.84, h: 0.84 },
+        easing: 'ease-in-out',
+      }
+    case 'tilt-down':
+      return {
+        start: { x: 0.08, y: 0, w: 0.84, h: 0.84 },
+        end: { x: 0.08, y: 0.16, w: 0.84, h: 0.84 },
+        easing: 'ease-in-out',
+      }
+    case 'none':
+    default:
+      return undefined
+  }
+}
+
+export function detectCameraMovePreset(move: StoryboardCameraMove | undefined): CameraMovePresetId {
+  if (!move) return 'none'
+  const eps = 0.005
+  for (const id of cameraMovePresetIds) {
+    if (id === 'none') continue
+    const candidate = cameraMoveFromPreset(id)
+    if (!candidate) continue
+    const match =
+      Math.abs(move.start.x - candidate.start.x) < eps &&
+      Math.abs(move.start.y - candidate.start.y) < eps &&
+      Math.abs(move.start.w - candidate.start.w) < eps &&
+      Math.abs(move.end.x - candidate.end.x) < eps &&
+      Math.abs(move.end.y - candidate.end.y) < eps &&
+      Math.abs(move.end.w - candidate.end.w) < eps
+    if (match) return id
+  }
+  return 'truck-in'
+}
+
+/** Interpolate a normalized 2D camera crop rect at progress t in [0, 1]. */
+export function interpolateCameraRect(move: StoryboardCameraMove, rawProgress: number): CameraRect {
+  const clamped = Math.max(0, Math.min(1, rawProgress))
+  const t =
+    move.easing === 'linear'
+      ? clamped
+      : clamped < 0.5
+        ? 2 * clamped * clamped
+        : 1 - Math.pow(-2 * clamped + 2, 2) / 2
+  const lerp = (a: number, b: number) => a + (b - a) * t
+  const w = Math.max(0.05, Math.min(1, lerp(move.start.w, move.end.w)))
+  const h = Math.max(0.05, Math.min(1, lerp(move.start.h, move.end.h)))
+  const x = Math.max(0, Math.min(1 - w, lerp(move.start.x, move.end.x)))
+  const y = Math.max(0, Math.min(1 - h, lerp(move.start.y, move.end.y)))
+  return { x, y, w, h }
+}
+
+export function cameraRectToCssTransform(rect: CameraRect): string {
+  const scale = 1 / Math.max(0.1, Math.min(rect.w, rect.h))
+  return `scale(${scale.toFixed(4)}) translate(${(-rect.x * 100).toFixed(3)}%, ${(-rect.y * 100).toFixed(3)}%)`
+}
 
 export interface AnimaticSegment {
   frame: StoryboardFrame
@@ -129,7 +233,7 @@ export function computeMatteBars(
 }
 
 /** Export a storyboard sequence as a CMX 3600 EDL for DaVinci Resolve / Premiere Pro. */
-export function storyboardToEdl(project: Project, board: Storyboard, fps = DEFAULT_FPS): string {
+export function storyboardToEdl(project: Project, board: Storyboard, fps = board.fps ?? DEFAULT_FPS): string {
   const title = sanitizeEdlText(`${project.title} ${board.name}`.trim() || 'ANIMATIC').slice(0, 64)
   const sceneById = new Map(project.scenes.map((scene) => [scene.id, scene]))
   const segments = animaticTimeline(board.frames)
@@ -235,7 +339,7 @@ export async function renderAnimaticWebm(options: {
   if (!webmExportSupported()) {
     throw new Error(copy.animaticWebmUnsupported)
   }
-  const { board, sceneLabels, imagesByHash, showOverlay, fps = DEFAULT_FPS } = options
+  const { board, sceneLabels, imagesByHash, showOverlay, fps = board.fps ?? DEFAULT_FPS } = options
   const segments = animaticTimeline(board.frames)
   const totalSec = totalDurationSec(board.frames)
   if (segments.length === 0 || totalSec <= 0) {
@@ -290,11 +394,24 @@ export async function renderAnimaticWebm(options: {
       if (active) {
         const img = active.frame.image ? imagesByHash.get(active.frame.image) : undefined
         if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-          const scale = Math.min(matte.contentW / img.naturalWidth, matte.contentH / img.naturalHeight)
-          const drawW = img.naturalWidth * scale
-          const drawH = img.naturalHeight * scale
+          const progress =
+            active.durationSec > 0 ? Math.max(0, Math.min(1, (clampedSec - active.startSec) / active.durationSec)) : 0
+          const crop = active.frame.cameraMove
+            ? interpolateCameraRect(active.frame.cameraMove, progress)
+            : { x: 0, y: 0, w: 1, h: 1 }
+          const srcX = crop.x * img.naturalWidth
+          const srcY = crop.y * img.naturalHeight
+          const srcW = crop.w * img.naturalWidth
+          const srcH = crop.h * img.naturalHeight
+          const scale = Math.min(matte.contentW / srcW, matte.contentH / srcH)
+          const drawW = srcW * scale
+          const drawH = srcH * scale
           ctx.drawImage(
             img,
+            srcX,
+            srcY,
+            srcW,
+            srcH,
             matte.contentX + (matte.contentW - drawW) / 2,
             matte.contentY + (matte.contentH - drawH) / 2,
             drawW,
@@ -327,9 +444,14 @@ export async function renderAnimaticWebm(options: {
           ctx.fillStyle = 'rgb(255, 255, 255)'
           ctx.font = `600 0.95rem ${uiFont || 'inherit'}`
           ctx.fillText(caption, 28, height - 29)
+          const frameCount = Math.round(clampedSec * fps)
           ctx.font = `600 0.95rem ${scriptFont || uiFont || 'inherit'}`
           ctx.textAlign = 'right'
-          ctx.fillText(formatTimecode(clampedSec, fps), width - 28, height - 29)
+          ctx.fillText(
+            `${formatTimecode(clampedSec, fps)} · ${frameCount}f · ${formatFeetFrames(frameCount)}`,
+            width - 28,
+            height - 29,
+          )
           ctx.textAlign = 'start'
         }
       }

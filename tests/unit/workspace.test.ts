@@ -22,7 +22,7 @@ describe('project workspace presets', () => {
     expect(getProjectPreset(legacy).id).toBe('studio-feature')
     expect(getProjectFormat(legacy)).toBe('film')
     expect(resolveVisibleModuleSet(legacy).size).toBe(FILM_MODULE_KEYS.length)
-    expect(resolveHiddenModules(legacy)).toEqual(['episodes'])
+    expect(resolveHiddenModules(legacy)).toEqual(['episodes', 'pipeline'])
     expect(isWorkspaceCustomized(legacy)).toBe(false)
   })
 
@@ -55,7 +55,7 @@ describe('project workspace presets', () => {
     })
     expect(getProjectPreset(project).id).toBe('tv-series')
     expect(getProjectFormat(project)).toBe('episodic')
-    expect(resolveVisibleModuleSet(project).size).toBe(moduleKeys.length)
+    expect(resolveVisibleModuleSet(project).size).toBe(moduleKeys.length - 1)
   })
 
   it('toggles individual tools via show/hide overrides and keeps hiddenModules synced', () => {

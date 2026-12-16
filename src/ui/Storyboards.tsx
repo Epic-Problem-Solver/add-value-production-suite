@@ -618,10 +618,19 @@ export function Storyboards({
             const target = index >= 0 ? active.frames[index] : undefined
             if (!target) return null
             const previousHash = index > 0 ? active.frames[index - 1]?.image : undefined
+            const nextHash = index < active.frames.length - 1 ? active.frames[index + 1]?.image : undefined
             return (
               <SketchCanvas
+                key={target.id}
                 frame={target}
                 previousImageHash={previousHash}
+                nextImageHash={nextHash}
+                hasPrevFrame={index > 0}
+                hasNextFrame={index < active.frames.length - 1}
+                onStepFrame={(delta) => {
+                  const nextTarget = active.frames[index + delta]
+                  if (nextTarget) setSketchFrameId(nextTarget.id)
+                }}
                 onSave={(file) => onFrameSketchSave(target.id, file)}
                 onClose={() => setSketchFrameId(null)}
               />

@@ -2,21 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import {
   animaticAudioKinds,
   aspectRatios,
+  formatFeetFrames,
   newId,
+  previsFramerates,
   type AnimaticAudioKind,
   type AnimaticAudioTrack,
   type AspectRatio,
   type Command,
+  type PrevisFramerate,
   type Project,
   type Storyboard,
   type StoryboardFrame,
 } from '../model'
 import { getMedia } from '../store/db'
 import {
+  DEFAULT_FPS,
   animaticTimeline,
+  cameraMoveFromPreset,
+  cameraMovePresetIds,
+  cameraRectToCssTransform,
   computeMatteBars,
+  detectCameraMovePreset,
   formatTimecode,
   frameDurationSec,
+  interpolateCameraRect,
   renderAnimaticWebm,
   saveEdlFile,
   saveWebmFile,
@@ -24,6 +33,7 @@ import {
   storyboardToEdl,
   totalDurationSec,
   webmExportSupported,
+  type CameraMovePresetId,
 } from '../visual/animatic'
 import { importStoryboardToSequence } from '../visual/previs-timeline'
 import { copy } from './copy'
@@ -39,6 +49,26 @@ function audioKindLabel(kind: AnimaticAudioKind): string {
       return copy.animaticAudioMusic
     case 'sfx':
       return copy.animaticAudioSfx
+  }
+}
+
+function cameraPresetLabel(id: CameraMovePresetId): string {
+  switch (id) {
+    case 'truck-in':
+      return copy.animaticCameraTruckIn
+    case 'truck-out':
+      return copy.animaticCameraTruckOut
+    case 'pan-right':
+      return copy.animaticCameraPanRight
+    case 'pan-left':
+      return copy.animaticCameraPanLeft
+    case 'tilt-up':
+      return copy.animaticCameraTiltUp
+    case 'tilt-down':
+      return copy.animaticCameraTiltDown
+    case 'none':
+    default:
+      return copy.animaticCameraNone
   }
 }
 
@@ -70,6 +100,7 @@ export function AnimaticPlayer({
   const clampedSec = Math.min(currentSec, totalSec)
   const activeSegment = useMemo(() => segmentAtTime(segments, clampedSec), [clampedSec, segments])
   const aspectRatio: AspectRatio = board.aspectRatio ?? '16:9'
+  const fps: PrevisFramerate = board.fps ?? DEFAULT_FPS
   const tracks = useMemo(() => board.audioTracks ?? [], [board.audioTracks])
 
   const sceneById = useMemo(
@@ -219,6 +250,28 @@ export function AnimaticPlayer({
     onCommand({ type: 'update-storyboard', storyboardId: board.id, patch: { frames: nextFrames } })
   }
 
+  function updateFrameCount(frameId: string, rawFrames: string) {
+    const parsed = Math.round(Number(rawFrames))
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    const sec = Number((parsed / fps).toFixed(4))
+    const nextFrames: StoryboardFrame[] = board.frames.map((frame) =>
+      frame.id === frameId ? { ...frame, durationSec: sec } : frame,
+    )
+    onCommand({ type: 'update-storyboard', storyboardId: board.id, patch: { frames: nextFrames } })
+  }
+
+  function updateFrameCameraMove(frameId: string, preset: CameraMovePresetId) {
+    const move = cameraMoveFromPreset(preset)
+    const nextFrames: StoryboardFrame[] = board.frames.map((frame) => {
+      if (frame.id !== frameId) return frame
+      const next: StoryboardFrame = { ...frame }
+      if (move) next.cameraMove = move
+      else delete next.cameraMove
+      return next
+    })
+    onCommand({ type: 'update-storyboard', storyboardId: board.id, patch: { frames: nextFrames } })
+  }
+
   function updateTracks(nextTracks: AnimaticAudioTrack[]) {
     onCommand({
       type: 'update-storyboard',
@@ -306,6 +359,15 @@ export function AnimaticPlayer({
   const matte = computeMatteBars(100, 56.25, aspectRatio)
   const activeFrame = activeSegment?.frame
   const activeScene = activeFrame?.sceneId ? sceneById.get(activeFrame.sceneId) : undefined
+  const currentFrames = Math.round(clampedSec * fps)
+  const totalFrames = Math.round(totalSec * fps)
+  const activeProgress =
+    activeSegment && activeSegment.durationSec > 0
+      ? Math.max(0, Math.min(1, (clampedSec - activeSegment.startSec) / activeSegment.durationSec))
+      : 0
+  const activeCameraTransform = activeFrame?.cameraMove
+    ? cameraRectToCssTransform(interpolateCameraRect(activeFrame.cameraMove, activeProgress))
+    : undefined
 
   return (
     <div className="animatic-panel">
@@ -325,6 +387,25 @@ export function AnimaticPlayer({
             {aspectRatios.map((ratio) => (
               <option key={ratio} value={ratio}>
                 {ratio}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {copy.animaticFpsLabel}
+          <select
+            value={String(fps)}
+            onChange={(event) =>
+              onCommand({
+                type: 'update-storyboard',
+                storyboardId: board.id,
+                patch: { fps: Number(event.target.value) as PrevisFramerate },
+              })
+            }
+          >
+            {previsFramerates.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {rate} fps
               </option>
             ))}
           </select>
@@ -359,11 +440,20 @@ export function AnimaticPlayer({
       <div className="animatic-viewport" data-aspect={aspectRatio}>
         <div className="animatic-stage">
           {activeFrame?.image ? (
-            <MediaThumb
-              hash={activeFrame.image}
-              alt={activeFrame.title || `Frame ${activeFrame.number}`}
-              className="animatic-frame-img"
-            />
+            <div
+              className="animatic-camera-frame"
+              style={
+                activeCameraTransform
+                  ? { transform: activeCameraTransform, transformOrigin: '0 0' }
+                  : undefined
+              }
+            >
+              <MediaThumb
+                hash={activeFrame.image}
+                alt={activeFrame.title || `Frame ${activeFrame.number}`}
+                className="animatic-frame-img"
+              />
+            </div>
           ) : (
             <div className="animatic-slate">
               <span className="shot-badge">{`#${activeFrame?.number ?? '1'}`}</span>
@@ -392,8 +482,13 @@ export function AnimaticPlayer({
                   .filter(Boolean)
                   .join(' · ')}
               </span>
-              <span className="animatic-timecode" data-testid="animatic-timecode">
-                {formatTimecode(clampedSec)}
+              <span className="animatic-timecode-group">
+                <span className="animatic-timecode" data-testid="animatic-timecode">
+                  {formatTimecode(clampedSec, fps)}
+                </span>
+                <span className="animatic-footage" data-testid="animatic-footage">
+                  {`${currentFrames}f · ${formatFeetFrames(currentFrames)}`}
+                </span>
               </span>
             </div>
           ) : null}
@@ -414,7 +509,7 @@ export function AnimaticPlayer({
           {copy.animaticNextFrame}
         </button>
         <span className="animatic-timecode-readout" aria-live="off">
-          {`${formatTimecode(clampedSec)} / ${formatTimecode(totalSec)}`}
+          {`${formatTimecode(clampedSec, fps)} / ${formatTimecode(totalSec, fps)} · ${currentFrames}/${totalFrames}f (${formatFeetFrames(totalFrames)} ft)`}
         </span>
       </div>
 
@@ -447,19 +542,49 @@ export function AnimaticPlayer({
               >
                 <span className="shot-badge">{segment.frame.number}</span>
                 <span className="animatic-tile-title">{segment.frame.title}</span>
-                <span className="help">{formatTimecode(segment.startSec)}</span>
+                <span className="help">
+                  {`${formatTimecode(segment.startSec, fps)} · ${Math.round(segment.durationSec * fps)}f`}
+                </span>
               </button>
               <label className="animatic-duration-field">
                 {copy.animaticDurationSec}
                 <input
                   type="number"
-                  min={0.5}
+                  min={0.1}
                   step={0.5}
                   aria-label={`${copy.animaticDurationSec} ${segment.frame.number}`}
                   key={`${segment.frame.id}:dur:${frameDurationSec(segment.frame)}`}
                   defaultValue={String(frameDurationSec(segment.frame))}
                   onBlur={(event) => updateFrameDuration(segment.frame.id, event.target.value)}
                 />
+              </label>
+              <label className="animatic-duration-field">
+                {copy.pipelineFrames}
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  aria-label={`${copy.pipelineFrames} ${segment.frame.number}`}
+                  key={`${segment.frame.id}:frames:${Math.round(frameDurationSec(segment.frame) * fps)}`}
+                  defaultValue={String(Math.round(frameDurationSec(segment.frame) * fps))}
+                  onBlur={(event) => updateFrameCount(segment.frame.id, event.target.value)}
+                />
+              </label>
+              <label className="animatic-duration-field">
+                {copy.animaticCameraMove}
+                <select
+                  aria-label={`${copy.animaticCameraMove} ${segment.frame.number}`}
+                  value={detectCameraMovePreset(segment.frame.cameraMove)}
+                  onChange={(event) =>
+                    updateFrameCameraMove(segment.frame.id, event.target.value as CameraMovePresetId)
+                  }
+                >
+                  {cameraMovePresetIds.map((presetId) => (
+                    <option key={presetId} value={presetId}>
+                      {cameraPresetLabel(presetId)}
+                    </option>
+                  ))}
+                </select>
               </label>
             </li>
           )

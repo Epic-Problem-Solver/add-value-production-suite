@@ -7,16 +7,22 @@ const CANVAS_WIDTH = 960
 const CANVAS_HEIGHT = 540
 
 type SketchTool = 'pen' | 'line' | 'arrow' | 'eraser'
+type SketchLayerId = 'bg' | 'char' | 'notes'
+
+const LAYER_ORDER: readonly SketchLayerId[] = ['bg', 'char', 'notes']
 
 interface Point {
   x: number
   y: number
+  pressure: number
 }
 
 interface SketchStroke {
+  layer: SketchLayerId
   tool: SketchTool
   color: string
   width: number
+  pressureSensitive: boolean
   points: Point[]
 }
 
@@ -42,27 +48,49 @@ const STROKE_WIDTHS = [2, 4, 8, 14] as const
 export function SketchCanvas({
   frame,
   previousImageHash,
+  nextImageHash,
+  hasPrevFrame = false,
+  hasNextFrame = false,
+  onStepFrame,
   onSave,
   onClose,
 }: {
   frame: StoryboardFrame
   previousImageHash: string | undefined
+  nextImageHash?: string | undefined
+  hasPrevFrame?: boolean
+  hasNextFrame?: boolean
+  onStepFrame?: (delta: -1 | 1) => void
   onSave: (file: File) => Promise<void> | void
   onClose: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const inkCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const layerCanvasRef = useRef<Record<SketchLayerId, HTMLCanvasElement | null>>({
+    bg: null,
+    char: null,
+    notes: null,
+  })
+  const tintCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [tool, setTool] = useState<SketchTool>('pen')
   const [color, setColor] = useState<string>(INK_SWATCHES[0].color)
   const [strokeWidth, setStrokeWidth] = useState<number>(4)
+  const [activeLayer, setActiveLayer] = useState<SketchLayerId>('char')
+  const [layerVisible, setLayerVisible] = useState<Record<SketchLayerId, boolean>>({
+    bg: true,
+    char: true,
+    notes: true,
+  })
+  const [pressureEnabled, setPressureEnabled] = useState<boolean>(true)
   const [history, setHistory] = useState<SketchHistory>(EMPTY_HISTORY)
   const [draftStroke, setDraftStroke] = useState<SketchStroke | null>(null)
   const [drawOverBg, setDrawOverBg] = useState<boolean>(Boolean(frame.image))
-  const [onionSkin, setOnionSkin] = useState<boolean>(false)
+  const [onionPrev, setOnionPrev] = useState<boolean>(false)
+  const [onionNext, setOnionNext] = useState<boolean>(false)
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null)
   const [prevImage, setPrevImage] = useState<HTMLImageElement | null>(null)
+  const [nextImage, setNextImage] = useState<HTMLImageElement | null>(null)
   const [saving, setSaving] = useState(false)
 
   const drawingRef = useRef<SketchStroke | null>(null)
@@ -95,13 +123,83 @@ export function SketchCanvas({
   const clearStrokes = useCallback(() => {
     setHistory((current) => {
       if (current.present.length === 0) return current
+      const remaining = current.present.filter((stroke) => stroke.layer !== activeLayer)
+      if (remaining.length === current.present.length) {
+        return {
+          past: [...current.past, current.present],
+          present: [],
+          future: [],
+        }
+      }
       return {
         past: [...current.past, current.present],
-        present: [],
+        present: remaining,
         future: [],
       }
     })
-  }, [])
+  }, [activeLayer])
+
+  const renderLayerCanvas = useCallback(
+    (layer: SketchLayerId, committed: readonly SketchStroke[], active: SketchStroke | null) => {
+      if (!layerCanvasRef.current[layer]) {
+        const off = document.createElement('canvas')
+        off.width = CANVAS_WIDTH
+        off.height = CANVAS_HEIGHT
+        layerCanvasRef.current[layer] = off
+      }
+      const off = layerCanvasRef.current[layer]!
+      const offCtx = off.getContext('2d')
+      if (!offCtx) return off
+      offCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+      for (const stroke of committed) {
+        if (stroke.layer === layer) drawStroke(offCtx, stroke)
+      }
+      if (active && active.layer === layer) drawStroke(offCtx, active)
+      return off
+    },
+    [],
+  )
+
+  const buildOutputFile = useCallback(async (): Promise<File | null> => {
+    const out = document.createElement('canvas')
+    out.width = CANVAS_WIDTH
+    out.height = CANVAS_HEIGHT
+    const outCtx = out.getContext('2d')
+    if (!outCtx) return null
+    outCtx.fillStyle = 'rgb(255, 255, 255)'
+    outCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    if (drawOverBg && bgImage) {
+      drawFittedImage(outCtx, bgImage, CANVAS_WIDTH, CANVAS_HEIGHT)
+    }
+    for (const layer of LAYER_ORDER) {
+      if (!layerVisible[layer]) continue
+      const layerCanvas = renderLayerCanvas(layer, strokes, null)
+      outCtx.drawImage(layerCanvas, 0, 0)
+    }
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
+    if (!blob) return null
+    const safeNum = (frame.number || 'frame').replace(/[^a-z0-9_-]+/gi, '-')
+    return new File([blob], `sketch-${safeNum}.png`, { type: 'image/png' })
+  }, [bgImage, drawOverBg, frame.number, layerVisible, renderLayerCanvas, strokes])
+
+  const stepToFrame = useCallback(
+    async (delta: -1 | 1) => {
+      if (!onStepFrame || saving) return
+      if (delta === -1 && !hasPrevFrame) return
+      if (delta === 1 && !hasNextFrame) return
+      if (strokes.length > 0) {
+        setSaving(true)
+        try {
+          const file = await buildOutputFile()
+          if (file) await onSave(file)
+        } finally {
+          setSaving(false)
+        }
+      }
+      onStepFrame(delta)
+    },
+    [buildOutputFile, hasNextFrame, hasPrevFrame, onSave, onStepFrame, saving, strokes.length],
+  )
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -112,6 +210,16 @@ export function SketchCanvas({
       onClose()
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey && event.key === 'ArrowLeft') {
+        event.preventDefault()
+        void stepToFrame(-1)
+        return
+      }
+      if (event.altKey && event.key === 'ArrowRight') {
+        event.preventDefault()
+        void stepToFrame(1)
+        return
+      }
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()
       if (key === 'z' && !event.shiftKey) {
@@ -133,72 +241,31 @@ export function SketchCanvas({
       window.removeEventListener('keydown', onKeyDown, true)
       if (dialog.open) dialog.close()
     }
-  }, [onClose, redoStroke, undoStroke])
+  }, [onClose, redoStroke, stepToFrame, undoStroke])
 
   useEffect(() => {
-    if (!frame.image) return
-    let cancel = false
-    let objectUrl: string | null = null
-    void getMedia(frame.image)
-      .then((item) => {
-        if (!item || cancel) return
-        objectUrl = URL.createObjectURL(new Blob([item.data], { type: item.mime }))
-        const img = new Image()
-        img.onload = () => {
-          if (!cancel) setBgImage(img)
-        }
-        img.src = objectUrl
-      })
-      .catch(() => undefined)
-    return () => {
-      cancel = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-      setBgImage(null)
-    }
+    return loadStoredImage(frame.image, setBgImage)
   }, [frame.image])
 
   useEffect(() => {
-    if (!previousImageHash) return
-    let cancel = false
-    let objectUrl: string | null = null
-    void getMedia(previousImageHash)
-      .then((item) => {
-        if (!item || cancel) return
-        objectUrl = URL.createObjectURL(new Blob([item.data], { type: item.mime }))
-        const img = new Image()
-        img.onload = () => {
-          if (!cancel) setPrevImage(img)
-        }
-        img.src = objectUrl
-      })
-      .catch(() => undefined)
-    return () => {
-      cancel = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-      setPrevImage(null)
-    }
+    return loadStoredImage(previousImageHash, setPrevImage)
   }, [previousImageHash])
 
+  useEffect(() => {
+    return loadStoredImage(nextImageHash, setNextImage)
+  }, [nextImageHash])
+
   const redraw = useCallback(
-    (committed: readonly SketchStroke[], active: SketchStroke | null, includeOnion: boolean) => {
+    (
+      committed: readonly SketchStroke[],
+      active: SketchStroke | null,
+      showPrev: boolean,
+      showNext: boolean,
+    ) => {
       const display = canvasRef.current
       if (!display) return
       const ctx = display.getContext('2d')
       if (!ctx) return
-
-      if (!inkCanvasRef.current) {
-        const off = document.createElement('canvas')
-        off.width = CANVAS_WIDTH
-        off.height = CANVAS_HEIGHT
-        inkCanvasRef.current = off
-      }
-      const inkCanvas = inkCanvasRef.current
-      const inkCtx = inkCanvas.getContext('2d')
-      if (!inkCtx) return
-
-      inkCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-      for (const stroke of committed) drawStroke(inkCtx, stroke)
-      if (active) drawStroke(inkCtx, active)
 
       ctx.save()
       ctx.fillStyle = 'rgb(255, 255, 255)'
@@ -208,42 +275,56 @@ export function SketchCanvas({
         drawFittedImage(ctx, bgImage, CANVAS_WIDTH, CANVAS_HEIGHT)
       }
 
-      if (includeOnion && prevImage) {
-        ctx.save()
-        ctx.globalAlpha = 0.25
-        drawFittedImage(ctx, prevImage, CANVAS_WIDTH, CANVAS_HEIGHT)
-        ctx.restore()
+      if (showPrev && prevImage) {
+        drawTintedOnion(ctx, prevImage, 'rgb(210, 56, 48)', tintCanvasRef)
+      }
+      if (showNext && nextImage) {
+        drawTintedOnion(ctx, nextImage, 'rgb(34, 145, 92)', tintCanvasRef)
       }
 
-      ctx.drawImage(inkCanvas, 0, 0)
+      for (const layer of LAYER_ORDER) {
+        if (!layerVisible[layer]) continue
+        const layerCanvas = renderLayerCanvas(layer, committed, active)
+        ctx.drawImage(layerCanvas, 0, 0)
+      }
       ctx.restore()
     },
-    [bgImage, drawOverBg, prevImage],
+    [bgImage, drawOverBg, layerVisible, nextImage, prevImage, renderLayerCanvas],
   )
 
   useEffect(() => {
-    redraw(strokes, draftStroke, onionSkin)
-  }, [draftStroke, onionSkin, redraw, strokes])
+    redraw(strokes, draftStroke, onionPrev, onionNext)
+  }, [draftStroke, onionNext, onionPrev, redraw, strokes])
 
   function pointFromEvent(event: ReactPointerEvent<HTMLCanvasElement>): Point {
     const canvas = canvasRef.current
-    if (!canvas) return { x: 0, y: 0 }
+    if (!canvas) return { x: 0, y: 0, pressure: 0.5 }
     const rect = canvas.getBoundingClientRect()
     const scaleX = rect.width > 0 ? CANVAS_WIDTH / rect.width : 1
     const scaleY = rect.height > 0 ? CANVAS_HEIGHT / rect.height : 1
+    const rawPressure =
+      event.pointerType === 'pen' && Number.isFinite(event.pressure) && event.pressure > 0
+        ? event.pressure
+        : 0.5
     return {
       x: Math.max(0, Math.min(CANVAS_WIDTH, (event.clientX - rect.left) * scaleX)),
       y: Math.max(0, Math.min(CANVAS_HEIGHT, (event.clientY - rect.top) * scaleY)),
+      pressure: Math.max(0.15, Math.min(1, rawPressure)),
     }
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!layerVisible[activeLayer]) {
+      setLayerVisible((current) => ({ ...current, [activeLayer]: true }))
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
     const start = pointFromEvent(event)
     const next: SketchStroke = {
+      layer: activeLayer,
       tool,
       color,
       width: tool === 'eraser' ? strokeWidth * 2.5 : strokeWidth,
+      pressureSensitive: pressureEnabled && event.pointerType === 'pen',
       points: [start],
     }
     drawingRef.current = next
@@ -278,23 +359,8 @@ export function SketchCanvas({
     if (saving) return
     setSaving(true)
     try {
-      const out = document.createElement('canvas')
-      out.width = CANVAS_WIDTH
-      out.height = CANVAS_HEIGHT
-      const outCtx = out.getContext('2d')
-      if (!outCtx) return
-      outCtx.fillStyle = 'rgb(255, 255, 255)'
-      outCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
-      if (drawOverBg && bgImage) {
-        drawFittedImage(outCtx, bgImage, CANVAS_WIDTH, CANVAS_HEIGHT)
-      }
-      if (inkCanvasRef.current) {
-        outCtx.drawImage(inkCanvasRef.current, 0, 0)
-      }
-      const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
-      if (!blob) return
-      const safeNum = (frame.number || 'frame').replace(/[^a-z0-9_-]+/gi, '-')
-      const file = new File([blob], `sketch-${safeNum}.png`, { type: 'image/png' })
+      const file = await buildOutputFile()
+      if (!file) return
       await onSave(file)
       onClose()
     } finally {
@@ -309,13 +375,39 @@ export function SketchCanvas({
     { id: 'eraser', label: copy.sketchToolEraser },
   ]
 
+  const layers: Array<{ id: SketchLayerId; label: string }> = [
+    { id: 'bg', label: copy.sketchLayerBg },
+    { id: 'char', label: copy.sketchLayerChar },
+    { id: 'notes', label: copy.sketchLayerNotes },
+  ]
+
   return (
     <dialog ref={dialogRef} className="sketch-dialog" aria-labelledby="sketch-dialog-heading">
       <div className="sketch-header">
         <h2 id="sketch-dialog-heading">{fill(copy.sketchDialogTitle, { number: frame.number || '1' })}</h2>
-        <button type="button" onClick={onClose}>
-          {copy.close}
-        </button>
+        <div className="sketch-header-actions">
+          {onStepFrame ? (
+            <div className="strip-toggle-group">
+              <button
+                type="button"
+                disabled={!hasPrevFrame || saving}
+                onClick={() => void stepToFrame(-1)}
+              >
+                {copy.sketchStepPrev}
+              </button>
+              <button
+                type="button"
+                disabled={!hasNextFrame || saving}
+                onClick={() => void stepToFrame(1)}
+              >
+                {copy.sketchStepNext}
+              </button>
+            </div>
+          ) : null}
+          <button type="button" onClick={onClose}>
+            {copy.close}
+          </button>
+        </div>
       </div>
 
       <div className="sketch-toolbar" role="toolbar" aria-label={copy.sketchFrame}>
@@ -329,6 +421,29 @@ export function SketchCanvas({
             >
               {item.label}
             </button>
+          ))}
+        </div>
+
+        <div className="sketch-layers" role="group" aria-label="Drawing layers">
+          {layers.map((item) => (
+            <div key={item.id} className="sketch-layer-pill">
+              <button
+                type="button"
+                className={activeLayer === item.id ? 'active' : undefined}
+                aria-pressed={activeLayer === item.id}
+                onClick={() => setActiveLayer(item.id)}
+              >
+                {item.label}
+              </button>
+              <input
+                type="checkbox"
+                checked={layerVisible[item.id]}
+                aria-label={`${copy.sketchLayerToggle}: ${item.label}`}
+                onChange={(e) =>
+                  setLayerVisible((current) => ({ ...current, [item.id]: e.target.checked }))
+                }
+              />
+            </div>
           ))}
         </div>
 
@@ -373,11 +488,28 @@ export function SketchCanvas({
         <label className="choice">
           <input
             type="checkbox"
-            checked={onionSkin}
+            checked={onionPrev}
             disabled={!previousImageHash}
-            onChange={(event) => setOnionSkin(event.target.checked)}
+            onChange={(event) => setOnionPrev(event.target.checked)}
           />
           {copy.sketchOnionSkin}
+        </label>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={onionNext}
+            disabled={!nextImageHash}
+            onChange={(event) => setOnionNext(event.target.checked)}
+          />
+          {copy.sketchOnionNext}
+        </label>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={pressureEnabled}
+            onChange={(event) => setPressureEnabled(event.target.checked)}
+          />
+          {copy.sketchPressure}
         </label>
         <label className="choice">
           <input
@@ -416,6 +548,31 @@ export function SketchCanvas({
   )
 }
 
+function loadStoredImage(hash: string | undefined, setImg: (img: HTMLImageElement | null) => void): () => void {
+  if (!hash) {
+    setImg(null)
+    return () => {}
+  }
+  let cancel = false
+  let objectUrl: string | null = null
+  void getMedia(hash)
+    .then((item) => {
+      if (!item || cancel) return
+      objectUrl = URL.createObjectURL(new Blob([item.data], { type: item.mime }))
+      const img = new Image()
+      img.onload = () => {
+        if (!cancel) setImg(img)
+      }
+      img.src = objectUrl
+    })
+    .catch(() => undefined)
+  return () => {
+    cancel = true
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+    setImg(null)
+  }
+}
+
 function drawFittedImage(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -427,6 +584,35 @@ function drawFittedImage(
   const drawW = img.naturalWidth * scale
   const drawH = img.naturalHeight * scale
   ctx.drawImage(img, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH)
+}
+
+function drawTintedOnion(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  tintColor: string,
+  scratchRef: React.MutableRefObject<HTMLCanvasElement | null>,
+) {
+  if (!scratchRef.current) {
+    const off = document.createElement('canvas')
+    off.width = CANVAS_WIDTH
+    off.height = CANVAS_HEIGHT
+    scratchRef.current = off
+  }
+  const off = scratchRef.current
+  const offCtx = off.getContext('2d')
+  if (!offCtx) return
+  offCtx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+  drawFittedImage(offCtx, img, CANVAS_WIDTH, CANVAS_HEIGHT)
+  offCtx.save()
+  offCtx.globalCompositeOperation = 'multiply'
+  offCtx.fillStyle = tintColor
+  offCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+  offCtx.restore()
+
+  ctx.save()
+  ctx.globalAlpha = 0.22
+  ctx.drawImage(off, 0, 0)
+  ctx.restore()
 }
 
 function drawStroke(ctx: CanvasRenderingContext2D, stroke: SketchStroke) {
@@ -448,8 +634,9 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: SketchStroke) {
 
   const first = stroke.points[0]!
   if (stroke.points.length === 1) {
+    const r = (stroke.pressureSensitive ? stroke.width * (0.4 + first.pressure * 1.2) : stroke.width) / 2
     ctx.beginPath()
-    ctx.arc(first.x, first.y, stroke.width / 2, 0, Math.PI * 2)
+    ctx.arc(first.x, first.y, r, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
     return
@@ -470,6 +657,21 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: SketchStroke) {
       ctx.lineTo(end.x - headLen * Math.cos(angle - Math.PI / 6), end.y - headLen * Math.sin(angle - Math.PI / 6))
       ctx.moveTo(end.x, end.y)
       ctx.lineTo(end.x - headLen * Math.cos(angle + Math.PI / 6), end.y - headLen * Math.sin(angle + Math.PI / 6))
+      ctx.stroke()
+    }
+    ctx.restore()
+    return
+  }
+
+  if (stroke.pressureSensitive) {
+    for (let i = 1; i < stroke.points.length; i += 1) {
+      const prev = stroke.points[i - 1]!
+      const pt = stroke.points[i]!
+      const avgP = (prev.pressure + pt.pressure) / 2
+      ctx.lineWidth = Math.max(1, stroke.width * (0.4 + avgP * 1.2))
+      ctx.beginPath()
+      ctx.moveTo(prev.x, prev.y)
+      ctx.lineTo(pt.x, pt.y)
       ctx.stroke()
     }
     ctx.restore()

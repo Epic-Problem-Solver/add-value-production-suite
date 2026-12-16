@@ -278,6 +278,44 @@ export function buildProjectMerge(local: Project, incoming: Project): SyncMergeP
     }
   }
 
+  // 10. Animation pipeline shots & assets
+  if (incoming.pipeline) {
+    if (!local.pipeline) {
+      commands.push({
+        type: 'set-pipeline-config',
+        patch: {
+          discipline: incoming.pipeline.discipline,
+          fps: incoming.pipeline.fps,
+          weeklyQuotaSecPerArtist: incoming.pipeline.weeklyQuotaSecPerArtist,
+          artistCount: incoming.pipeline.artistCount,
+          ...(incoming.pipeline.startDate ? { startDate: incoming.pipeline.startDate } : {}),
+          assetStages: incoming.pipeline.assetStages,
+          shotStages: incoming.pipeline.shotStages,
+        },
+      })
+    }
+    const localPipelineAssetIds = new Set((local.pipeline?.assets ?? []).map((entry) => entry.elementId))
+    for (const asset of incoming.pipeline.assets) {
+      if (localElementIds.has(asset.elementId) && !localPipelineAssetIds.has(asset.elementId)) {
+        commands.push({ type: 'upsert-pipeline-asset', asset })
+        visualsAdded += 1
+      }
+    }
+    const localPipelineShotIds = new Set((local.pipeline?.shots ?? []).map((shot) => shot.id))
+    for (const shot of incoming.pipeline.shots) {
+      if (!localPipelineShotIds.has(shot.id)) {
+        commands.push({
+          type: 'add-pipeline-shot',
+          shot: {
+            ...shot,
+            assetElementIds: shot.assetElementIds.filter((id) => localElementIds.has(id)),
+          },
+        })
+        visualsAdded += 1
+      }
+    }
+  }
+
   const totalChanges = ideasAdded + locationsMerged + visualsAdded + onSetAdded + mediaAdded
   return {
     commands,

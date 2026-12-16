@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   aspectRatios,
+  formatFeetFrames,
   newId,
   previsFramerates,
   previsResolutions,
@@ -38,6 +39,7 @@ import {
   savePremiereXmlFile,
   savePrevisEdlFile,
 } from '../visual/previs-nle-export'
+import { buildOtioTimingSyncCommands, parseOtioToSequence } from '../visual/previs-otio-import'
 import {
   DEFAULT_STILL_DURATION_SEC,
   activeVideoClipsAt,
@@ -876,6 +878,53 @@ export function PrevisEditor({
     })
   }
 
+  async function onImportOtioFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !project) return
+    try {
+      const raw = await file.text()
+      const { sequence } = parseOtioToSequence(raw, project)
+      onCommand({ type: 'add-previs-sequence', sequence })
+      setActiveSeqId(sequence.id)
+      setPlayheadSec(0)
+      setSelectedClipId(sequence.clips[0]?.id ?? null)
+      setStatus(
+        fill(copy.previsOtioImportedStatus, {
+          name: sequence.name,
+          clips: String(sequence.clips.length),
+        }),
+      )
+    } catch {
+      setStatus(copy.previsOtioInvalid)
+    }
+  }
+
+  async function onSyncOtioTimingFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !project || !activeSeq) return
+    try {
+      const raw = await file.text()
+      const sync = buildOtioTimingSyncCommands(raw, project, activeSeq)
+      if (sync.commands.length === 0) {
+        setStatus(copy.pipelineSyncNothingNew)
+        return
+      }
+      onCommand(
+        sync.commands.length === 1 ? sync.commands[0]! : { type: 'batch', commands: sync.commands },
+      )
+      setStatus(
+        fill(copy.previsOtioSyncedStatus, {
+          clips: String(sync.updatedClips),
+          shots: String(sync.updatedPipelineShots),
+        }),
+      )
+    } catch {
+      setStatus(copy.previsOtioInvalid)
+    }
+  }
+
   function startClipDrag(
     event: ReactPointerEvent<HTMLElement>,
     clip: PrevisClip,
@@ -1076,6 +1125,14 @@ export function PrevisEditor({
             </button>
           </div>
         ) : null}
+        <label className="previs-otio-import-btn">
+          <span>{copy.previsImportOtio}</span>
+          <input
+            type="file"
+            accept=".otio,application/json"
+            onChange={(event) => void onImportOtioFile(event)}
+          />
+        </label>
       </div>
 
       <p className="previs-status" role="status">
@@ -1359,7 +1416,9 @@ export function PrevisEditor({
                 <span className="previs-tc-readout" data-testid="previs-timecode">
                   {`${formatSmpteTimecode(clampedPlayhead, activeSeq.fps, activeSeq.startTimecodeSec)} / ${formatSmpteTimecode(totalSec, activeSeq.fps, activeSeq.startTimecodeSec)}`}
                 </span>
-                <span className="project-group-badge">{`${activeSeq.fps} fps · ${activeSeq.aspectRatio}`}</span>
+                <span className="project-group-badge">
+                  {`${activeSeq.fps} fps · ${Math.round(totalSec * activeSeq.fps)}f (${formatFeetFrames(Math.round(totalSec * activeSeq.fps))}) · ${activeSeq.aspectRatio}`}
+                </span>
               </div>
 
               <div className="previs-edit-bar">
@@ -1934,6 +1993,14 @@ export function PrevisEditor({
                   <button type="button" disabled={exportingNle} onClick={() => void runNleExport('edl')}>
                     {copy.previsExportEdl}
                   </button>
+                  <label className="previs-otio-import-btn">
+                    <span>{copy.previsSyncOtio}</span>
+                    <input
+                      type="file"
+                      accept=".otio,application/json"
+                      onChange={(event) => void onSyncOtioTimingFile(event)}
+                    />
+                  </label>
                 </div>
               </section>
 

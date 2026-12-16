@@ -49,6 +49,15 @@ export interface ActiveAudioLayer {
 /** Map a supported sequence frame rate to exact NLE rational timebase parameters. */
 export function rationalTimebase(fps: PrevisFramerate): RationalTimebase {
   switch (fps) {
+    case 12:
+      return {
+        fps,
+        timebase: 12,
+        ntsc: false,
+        frameDurationNum: 1,
+        frameDurationDen: 12,
+        exactFps: 12,
+      }
     case 23.976:
       return {
         fps,
@@ -198,6 +207,7 @@ export function importStoryboardToSequence(
   ids: () => string = newId,
 ): PrevisSequence {
   const seq = createDefaultPrevisSequence(`${board.name} (Pre-vis)`, {
+    fps: board.fps ?? DEFAULT_PREVIS_FPS,
     aspectRatio: board.aspectRatio ?? DEFAULT_PREVIS_ASPECT,
     ids,
   })

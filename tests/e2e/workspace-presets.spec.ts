@@ -32,7 +32,7 @@ test('tailored project presets limit initial tools and make exposing other tools
   await expect(page.locator('.nav-rail-btn', { hasText: 'Shoot' })).toHaveCount(0)
 
   // Sidebar footer exposes hidden tools with one click
-  const moreBtn = page.getByRole('button', { name: fill(copy.workspaceMoreToolsCount, { n: '18' }) })
+  const moreBtn = page.getByRole('button', { name: fill(copy.workspaceMoreToolsCount, { n: '19' }) })
   await expect(moreBtn).toBeVisible()
   await moreBtn.click()
 

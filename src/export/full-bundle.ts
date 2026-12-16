@@ -6,6 +6,7 @@ import { copy } from '../ui/copy'
 import { exportBundle } from './bundle'
 import { contactsToCsv } from './contacts-csv'
 import { elementsCsv } from './elements-csv'
+import { pipelineAssetsCsv, pipelineShotsCsv } from './pipeline-csv'
 import { doodCsv, oneLinerCsv, shootingScheduleCsv } from './schedule-csv'
 import { exportFdx, exportFountain } from './script'
 import { shotListCsv, storyboardCsv } from './visual-csv'
@@ -46,6 +47,14 @@ export async function exportFullBundleZip(
     const stem = uniqueStem(`previs/${safeStem(seq.name, 'previs-sequence')}`, usedNames)
     files[`${stem}.otio`] = strToU8(exportOtio(project, seq))
     files[`${stem}.fcpxml`] = strToU8(exportFcpxml(project, seq))
+  }
+  if (project.pipeline) {
+    if (project.pipeline.shots.length > 0) {
+      files['pipeline/shots.csv'] = strToU8(pipelineShotsCsv(project, project.pipeline, contacts))
+    }
+    if (project.pipeline.assets.length > 0) {
+      files['pipeline/assets.csv'] = strToU8(pipelineAssetsCsv(project, project.pipeline))
+    }
   }
 
   return new Promise<Uint8Array>((resolve, reject) => {

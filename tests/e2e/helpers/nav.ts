@@ -14,6 +14,7 @@ const phaseForSection: Record<string, string> = {
   Breakdown: 'Breakdown',
   Elements: 'Breakdown',
   Casting: 'Plan',
+  Pipeline: 'Plan',
   Stripboard: 'Plan',
   'Day Out of Days': 'Plan',
   Calendar: 'Plan',

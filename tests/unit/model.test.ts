@@ -2612,6 +2612,136 @@ describe('commands', () => {
       },
     },
     {
+      type: 'set-pipeline-config',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'set-pipeline-config',
+            patch: { discipline: '2d', fps: 12, weeklyQuotaSecPerArtist: 8, artistCount: 3, startDate: '2026-06-01' },
+          },
+          (next) => {
+            expect(next.pipeline?.discipline).toBe('2d')
+            expect(next.pipeline?.fps).toBe(12)
+            expect(next.pipeline?.artistCount).toBe(3)
+          },
+        )
+      },
+    },
+    {
+      type: 'upsert-pipeline-asset',
+      run: () => {
+        const start = apply(base(), { type: 'add-element', element: element('e1', { name: 'Hero Rig' }) })
+        expectCommand(
+          start,
+          {
+            type: 'upsert-pipeline-asset',
+            asset: {
+              elementId: 'e1',
+              assetType: 'character',
+              tasks: [{ stageId: 'asset-model', status: 'wip' }],
+              notes: 'Needs facial blendshapes',
+            },
+          },
+          (next) => {
+            expect(next.pipeline?.assets).toHaveLength(1)
+            expect(next.pipeline?.assets[0]?.assetType).toBe('character')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-pipeline-asset',
+      run: () => {
+        let start = apply(base(), { type: 'add-element', element: element('e1', { name: 'Hero Rig' }) })
+        start = apply(start, {
+          type: 'upsert-pipeline-asset',
+          asset: { elementId: 'e1', assetType: 'character', tasks: [], notes: '' },
+        })
+        expectCommand(start, { type: 'remove-pipeline-asset', elementId: 'e1' }, (next) => {
+          expect(next.pipeline?.assets).toEqual([])
+        })
+      },
+    },
+    {
+      type: 'add-pipeline-shot',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-pipeline-shot',
+            shot: {
+              id: 'ps1',
+              code: 'SQ01_SH010',
+              sequence: 'SQ01',
+              title: 'Opening flyover',
+              frames: 72,
+              complexity: 'medium',
+              assetElementIds: [],
+              tasks: [],
+              notes: '',
+            },
+          },
+          (next) => {
+            expect(next.pipeline?.shots.map((s) => s.code)).toEqual(['SQ01_SH010'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-pipeline-shot',
+      run: () => {
+        const start = apply(base(), {
+          type: 'add-pipeline-shot',
+          shot: {
+            id: 'ps1',
+            code: 'SQ01_SH010',
+            sequence: 'SQ01',
+            title: 'Opening flyover',
+            frames: 72,
+            complexity: 'medium',
+            assetElementIds: [],
+            tasks: [],
+            notes: '',
+          },
+        })
+        expectCommand(
+          start,
+          {
+            type: 'update-pipeline-shot',
+            shotId: 'ps1',
+            patch: { frames: 96, complexity: 'hero', tasks: [{ stageId: 'shot-anim', status: 'approved' }] },
+          },
+          (next) => {
+            expect(next.pipeline?.shots[0]?.frames).toBe(96)
+            expect(next.pipeline?.shots[0]?.complexity).toBe('hero')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-pipeline-shot',
+      run: () => {
+        const start = apply(base(), {
+          type: 'add-pipeline-shot',
+          shot: {
+            id: 'ps1',
+            code: 'SQ01_SH010',
+            sequence: 'SQ01',
+            title: 'Opening flyover',
+            frames: 72,
+            complexity: 'medium',
+            assetElementIds: [],
+            tasks: [],
+            notes: '',
+          },
+        })
+        expectCommand(start, { type: 'remove-pipeline-shot', shotId: 'ps1' }, (next) => {
+          expect(next.pipeline?.shots).toEqual([])
+        })
+      },
+    },
+    {
       type: 'batch',
       run: () => {
         expectCommand(
