@@ -161,7 +161,7 @@ describe('Cloudflare feedback relay worker', () => {
       }),
     })
 
-    const res = await handleFeedbackRequest(req, { GITHUB_TOKEN: 'ghp_test_token' }, null, githubFetch)
+    const res = await handleFeedbackRequest(req, { GITHUB_TOKEN: 'ghp_test_token_1234567890' }, null, githubFetch)
     expect(res.status).toBe(201)
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://epic-problem-solver.github.io')
     const json = (await res.json()) as { ok: boolean; issueNumber: number; issueUrl: string }
@@ -182,7 +182,7 @@ describe('Cloudflare feedback relay worker', () => {
       },
       body: JSON.stringify({ type: 'bug', summary: 'Hi there', details: 'Should be rejected' }),
     })
-    const blocked = await handleFeedbackRequest(blockedReq, { GITHUB_TOKEN: 'ghp_test_token' })
+    const blocked = await handleFeedbackRequest(blockedReq, { GITHUB_TOKEN: 'ghp_test_token_1234567890' })
     expect(blocked.status).toBe(403)
 
     const okFetch = vi.fn(async () =>
@@ -198,7 +198,7 @@ describe('Cloudflare feedback relay worker', () => {
         },
         body: JSON.stringify({ type: 'general', summary: `Note ${i}`, details: 'Some valid feedback body.' }),
       })
-      const res = await handleFeedbackRequest(req, { GITHUB_TOKEN: 'ghp_test_token' }, null, okFetch)
+      const res = await handleFeedbackRequest(req, { GITHUB_TOKEN: 'ghp_test_token_1234567890' }, null, okFetch)
       expect(res.status).toBe(201)
     }
 
@@ -211,7 +211,7 @@ describe('Cloudflare feedback relay worker', () => {
       },
       body: JSON.stringify({ type: 'general', summary: 'Note 6', details: 'Rate limited body.' }),
     })
-    const limited = await handleFeedbackRequest(limitedReq, { GITHUB_TOKEN: 'ghp_test_token' }, null, okFetch)
+    const limited = await handleFeedbackRequest(limitedReq, { GITHUB_TOKEN: 'ghp_test_token_1234567890' }, null, okFetch)
     expect(limited.status).toBe(429)
   })
 })

@@ -248,15 +248,8 @@ async function maybeSendEmailCopy(env, { title, body, issueUrl, issueNumber }) {
   }
 }
 
-async function createGitHubIssue(env, issue, fetchImpl = fetch) {
-  const repo = (typeof env?.GITHUB_REPO === 'string' && env.GITHUB_REPO.trim()) || DEFAULT_REPO
-  const token = typeof env?.GITHUB_TOKEN === 'string' ? env.GITHUB_TOKEN.trim() : ''
-  if (!token) {
-    throw new Error('Server is missing GITHUB_TOKEN secret.')
-  }
-
-  const endpoint = `https://api.github.com/repos/${repo}/issues`
-  const response = await fetchImpl(endpoint, {
+async function postGitHubIssue(endpoint, token, payload, fetchImpl) {
+  return fetchImpl(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -265,16 +258,56 @@ async function createGitHubIssue(env, issue, fetchImpl = fetch) {
       'User-Agent': 'add-value-production-suite-feedback-worker/1.0',
       'X-GitHub-Api-Version': '2022-11-28',
     },
-    body: JSON.stringify({
-      title: issue.title,
-      body: issue.body,
-      labels: issue.labels,
-    }),
+    body: JSON.stringify(payload),
   })
+}
+
+async function createGitHubIssue(env, issue, fetchImpl = fetch) {
+  const repo = (typeof env?.GITHUB_REPO === 'string' && env.GITHUB_REPO.trim()) || DEFAULT_REPO
+  const token = typeof env?.GITHUB_TOKEN === 'string' ? env.GITHUB_TOKEN.trim() : ''
+  if (!token) {
+    const err = new Error('Server is missing GITHUB_TOKEN secret.')
+    err.code = 'missing_token'
+    throw err
+  }
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(token)) {
+    const err = new Error('Server GITHUB_TOKEN secret has invalid format.')
+    err.code = 'invalid_token_format'
+    throw err
+  }
+
+  const endpoint = `https://api.github.com/repos/${repo}/issues`
+  let response = await postGitHubIssue(
+    endpoint,
+    token,
+    { title: issue.title, body: issue.body, labels: issue.labels },
+    fetchImpl,
+  )
+
+  // If GitHub rejects labels (e.g. 422), retry once without labels so feedback still lands.
+  if (response.status === 422 && Array.isArray(issue.labels) && issue.labels.length > 0) {
+    response = await postGitHubIssue(
+      endpoint,
+      token,
+      { title: issue.title, body: issue.body },
+      fetchImpl,
+    )
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
-    throw new Error(`GitHub API error (${response.status}): ${text.slice(0, 300)}`)
+    let ghMessage = ''
+    try {
+      const parsedErr = JSON.parse(text)
+      if (typeof parsedErr?.message === 'string') ghMessage = parsedErr.message.slice(0, 140)
+    } catch {
+      // Non-JSON error body
+    }
+    const err = new Error(`GitHub API error (${response.status}): ${text.slice(0, 300)}`)
+    err.status = response.status
+    err.code = `github_${response.status}`
+    err.ghMessage = ghMessage
+    throw err
   }
 
   const created = await response.json()
@@ -297,11 +330,13 @@ export async function handleFeedbackRequest(request, env = {}, ctx = null, fetch
 
   const url = new URL(request.url)
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
+    const rawToken = typeof env?.GITHUB_TOKEN === 'string' ? env.GITHUB_TOKEN.trim() : ''
     return jsonResponse(
       {
         ok: true,
         service: 'avps-feedback-relay',
         repo: env?.GITHUB_REPO || DEFAULT_REPO,
+        tokenValidFormat: /^[A-Za-z0-9_-]{20,}$/.test(rawToken),
       },
       200,
       allowedOrigin,
@@ -367,8 +402,14 @@ export async function handleFeedbackRequest(request, env = {}, ctx = null, fetch
     )
   } catch (error) {
     console.error('Feedback relay failed:', error)
+    const code = typeof error?.code === 'string' ? error.code : 'relay_error'
+    const detail = typeof error?.ghMessage === 'string' && error.ghMessage ? `: ${error.ghMessage}` : ''
     return jsonResponse(
-      { ok: false, error: 'Could not submit feedback right now. Please try emailing feedback@addvaluestudios.com.' },
+      {
+        ok: false,
+        code,
+        error: `Could not reach GitHub (${code}${detail}).`,
+      },
       502,
       allowedOrigin,
     )
