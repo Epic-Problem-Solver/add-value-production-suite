@@ -53,6 +53,7 @@ const labelTips: Record<string, string> = {
   [copy.openProjectFile]: 'Open a .avps project archive file from disk.',
   [copy.saveProjectFile]: 'Save the active project to a portable .avps file on disk (Ctrl+S).',
   [copy.downloadProjectFile]: 'Download the active project as a portable .avps file (Ctrl+S).',
+  [copy.feedbackLabel]: 'Report a bug, suggest a feature, or send feedback directly to the team.',
   [copy.helpTipsLabel]: 'Toggle hover and focus help tooltips on or off across the app.',
   [copy.renameProject]: 'Change this project’s title.',
   [copy.archiveProject]: 'Hide this project from the main list without deleting it.',

@@ -47,6 +47,7 @@ import {
   type ScriptInkMode,
 } from './editor-prefs'
 import { ImportScreen, Breakdown, ScriptSettings } from './ImportScreen'
+import { FeedbackDialog } from './FeedbackDialog'
 import { HelpTooltipLayer } from './HelpTooltipLayer'
 import { Home } from './Home'
 import { navItemLabel, navItems, navPhases, type NavPhase } from './modules'
@@ -168,6 +169,7 @@ export function Shell() {
   const [profileElementId, setProfileElementId] = useState<string | null>(null)
   const [breakdownTab, setBreakdownTab] = useState<'scenes' | 'elements' | 'categories'>('scenes')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ResolvedContextMenu | null>(null)
   const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
     const initial = viewFromHash(window.location.hash)
@@ -180,6 +182,7 @@ export function Shell() {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const mergeFileRef = useRef<HTMLInputElement>(null)
   const shortcutsTrigger = useRef<HTMLElement | null>(null)
+  const feedbackTrigger = useRef<HTMLElement | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
@@ -994,6 +997,16 @@ export function Shell() {
               {copy.helpTipsLabel}
             </button>
           ) : null}
+          <button
+            type="button"
+            className="feedback-topbar-btn"
+            onClick={(event) => {
+              feedbackTrigger.current = event.currentTarget
+              setFeedbackOpen(true)
+            }}
+          >
+            {copy.feedbackLabel}
+          </button>
           <button type="button" className="primary" disabled={!openProject} onClick={() => void saveFile()}>
             {supported ? copy.saveProjectFile : copy.downloadProjectFile}
           </button>
@@ -1666,6 +1679,20 @@ export function Shell() {
             const trigger = shortcutsTrigger.current
             shortcutsTrigger.current = null
             trigger?.focus()
+          }}
+        />
+      ) : null}
+      {feedbackOpen ? (
+        <FeedbackDialog
+          view={view}
+          posture={posture}
+          density={density}
+          theme={document.documentElement.dataset.theme ?? themeChoice}
+          onClose={() => {
+            setFeedbackOpen(false)
+            const trigger = feedbackTrigger.current
+            feedbackTrigger.current = null
+            requestAnimationFrame(() => trigger?.focus())
           }}
         />
       ) : null}

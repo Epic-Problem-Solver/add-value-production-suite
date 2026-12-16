@@ -1,0 +1,20 @@
+name = "avps-feedback-relay"
+main = "src/index.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_REPO = "Epic-Problem-Solver/add-value-production-suite"
+ALLOWED_ORIGINS = "https://epic-problem-solver.github.io,https://productionsuite.addvaluestudios.com,http://localhost:8742,http://127.0.0.1:8742,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+FEEDBACK_EMAIL_TO = "feedback@addvaluestudios.com"
+FEEDBACK_EMAIL_FROM = "noreply@addvaluestudios.com"
+
+# Secret (set via CLI — never commit!):
+#   npx wrangler secret put GITHUB_TOKEN
+
+# Optional: uncomment below if you enable Cloudflare Email Routing for addvaluestudios.com
+# and also want every submission mirrored as an email to feedback@addvaluestudios.com
+# (in addition to creating the GitHub Issue):
+#
+# [[send_email]]
+# name = "SEND_EMAIL"
+# destination_address = "feedback@addvaluestudios.com"

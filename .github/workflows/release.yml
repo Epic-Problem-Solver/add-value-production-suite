@@ -43,6 +43,7 @@ jobs:
       - name: Install dependencies and build web app
         env:
           AVPS_BUILD_ID: ${{ steps.meta.outputs.tag }}
+          VITE_FEEDBACK_URL: ${{ vars.AVPS_FEEDBACK_URL }}
         run: |
           npm ci
           npm run build

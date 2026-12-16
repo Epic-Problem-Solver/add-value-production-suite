@@ -40,6 +40,7 @@ jobs:
         env:
           AVPS_BASE_PATH: ${{ steps.pages.outputs.base_path }}/app/
           AVPS_BUILD_ID: ${{ github.sha }}
+          VITE_FEEDBACK_URL: ${{ vars.AVPS_FEEDBACK_URL }}
         run: npm run build
 
       - name: Stage combined landing page and web app

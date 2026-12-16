@@ -10478,3 +10478,191 @@ html[data-nav='bottom'] .tagger-secondary-actions {
     animation: none;
   }
 }
+
+/* In-app Feedback dialog */
+
+.feedback-dialog {
+  max-width: min(38rem, calc(100vw - var(--space-5)));
+  max-height: calc(100vh - var(--space-5));
+  overflow-y: auto;
+}
+
+.feedback-type-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.feedback-type-fieldset legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--density-font-small);
+  font-weight: 650;
+}
+
+.feedback-type-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.feedback-type-btn {
+  flex: 1 1 auto;
+  min-height: var(--density-target);
+  font-size: var(--density-font-small);
+}
+
+.feedback-type-btn.active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 650;
+}
+
+.feedback-form select,
+.feedback-form textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.feedback-form select {
+  min-height: var(--density-primary);
+}
+
+.feedback-form textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.feedback-form select:focus,
+.feedback-form textarea:focus {
+  border-color: var(--color-accent);
+}
+
+.dialog-form label.feedback-check {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dialog-form label.feedback-check input[type='checkbox'] {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.feedback-honeypot {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.feedback-preview {
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  padding: var(--space-2) var(--space-3);
+}
+
+.feedback-preview summary {
+  cursor: pointer;
+  font-size: var(--density-font-small);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.feedback-preview-code {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: var(--font-script);
+  font-size: var(--density-font-small);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.feedback-notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: var(--density-font-small);
+  line-height: 1.45;
+}
+
+.feedback-notice.feedback-error {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.feedback-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-hairline);
+}
+
+.feedback-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.feedback-primary-actions {
+  margin-top: 0;
+}
+
+.feedback-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--density-target);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-button);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  background: transparent;
+  color: var(--color-accent-text);
+  text-decoration: none;
+  font-size: var(--density-font-small);
+  font-weight: 600;
+}
+
+.feedback-link-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-text-hover);
+}
+
+.feedback-success {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.feedback-success-heading {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-success);
+}

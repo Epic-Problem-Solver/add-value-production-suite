@@ -454,18 +454,18 @@ button {
 
 .hero {
   position: relative;
-  padding: 20px 0 64px;
+  padding: 20px 0 36px;
   background-image: radial-gradient(ellipse 68% 58% at 50% 0%, var(--hero-glow), transparent 72%);
 }
 
 .hero-main {
-  padding-bottom: 44px;
+  padding-bottom: 12px;
 }
 
 .hero-copy {
   max-width: 880px;
   margin: 0 auto;
-  padding: 64px 0 12px;
+  padding: 64px 0 8px;
   text-align: center;
 }
 
@@ -504,7 +504,6 @@ button {
 .migration-card,
 .app-canvas,
 .swiss-cell,
-.spec-cell,
 .footer-col {
   min-width: 0;
 }
@@ -561,7 +560,7 @@ button {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px 22px;
-  margin: 0 auto 38px;
+  margin: 0 auto;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--fg-muted);
@@ -571,88 +570,6 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-/* 5 Full-Color Phase Pills in Hero */
-.hero-swatch-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.swatch-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 10px 16px;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  background: var(--pill-bg);
-  color: var(--phase-ink);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-  transition: background-color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
-}
-
-.swatch-jump[data-jump-phase="write"] { --pill-bg: var(--phase-write); --pill-hover: var(--phase-write-active); }
-.swatch-jump[data-jump-phase="visualize"] { --pill-bg: var(--phase-visualize); --pill-hover: var(--phase-visualize-active); }
-.swatch-jump[data-jump-phase="breakdown"] { --pill-bg: var(--phase-breakdown); --pill-hover: var(--phase-breakdown-active); }
-.swatch-jump[data-jump-phase="plan"] { --pill-bg: var(--phase-plan); --pill-hover: var(--phase-plan-active); }
-.swatch-jump[data-jump-phase="shoot"] { --pill-bg: var(--phase-shoot); --pill-hover: var(--phase-shoot-active); }
-
-.swatch-jump:hover {
-  background: var(--pill-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-}
-
-.swatch-jump .phase-icon {
-  width: 15px;
-  height: 15px;
-}
-
-/* Hero 4-card Spec Strip (Soft Cards, No Hard Grid Lines) */
-.spec-strip {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-}
-
-.spec-cell {
-  padding: 22px 24px;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1px solid var(--hairline);
-}
-
-.spec-num {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--fg-muted);
-  margin-bottom: 8px;
-}
-
-.spec-headline {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-  margin-bottom: 4px;
-}
-
-.spec-desc {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--fg-muted);
 }
 
 /* ==========================================================================
@@ -2094,10 +2011,6 @@ button {
     display: none;
   }
 
-  .spec-strip {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .app-shell {
     grid-template-columns: 68px minmax(0, 1fr);
   }
@@ -2168,23 +2081,6 @@ button {
     text-align: center;
   }
 
-  .hero-swatch-bar {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    width: 100%;
-    gap: 8px;
-  }
-
-  .swatch-jump {
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 11px;
-  }
-
-  .swatch-jump:last-child {
-    grid-column: 1 / -1;
-  }
-
   .phase-tabs {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 6px;
@@ -2247,7 +2143,6 @@ button {
   .breakdown-grid,
   .shoot-grid,
   .swiss-grid,
-  .spec-strip,
   .footer-grid {
     grid-template-columns: 1fr;
   }

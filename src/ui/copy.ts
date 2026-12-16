@@ -1445,6 +1445,51 @@ export const copy = {
   storyboardPlaceholder: 'Example: Act 1 Opening Sequence',
   shotListPlaceholder: 'Example: Main Unit — Day 1',
   floorPlanPlaceholder: 'Example: Barn Interior Setup',
+  // In-app feedback
+  feedbackLabel: 'Feedback',
+  feedbackHeading: 'Send feedback',
+  feedbackSubtitleRelay:
+    'Report a bug, request a feature, or share thoughts. Submissions create a GitHub issue directly — no GitHub account required. No project or script data is sent.',
+  feedbackSubtitleMailto:
+    'Report a bug, request a feature, or share thoughts. Formats a clean message for feedback@addvaluestudios.com or GitHub Issues — no project or script data is sent.',
+  feedbackTypeLabel: 'Feedback type',
+  feedbackTypeBug: 'Bug report',
+  feedbackTypeFeature: 'Feature request',
+  feedbackTypeUx: 'UX / Polish',
+  feedbackTypeGeneral: 'General',
+  feedbackAreaLabel: 'Screen / area',
+  feedbackSummaryLabel: 'Summary',
+  feedbackSummaryPlaceholder: 'Short title (e.g. Stripboard drag stops scrolling near the bottom)',
+  feedbackDetailsLabel: 'Details',
+  feedbackDetailsPlaceholderBug: 'What happened, and what did you expect instead?',
+  feedbackDetailsPlaceholderFeature: 'What are you trying to do on set or in prep, and how would this help?',
+  feedbackDetailsPlaceholderGeneral: 'Tell us what worked well, what felt clunky, or what you would change.',
+  feedbackStepsLabel: 'Steps to reproduce (optional)',
+  feedbackStepsPlaceholder: '1. Open ...\n2. Click ...\n3. Notice ...',
+  feedbackContactLabel: 'Your name or reply email (optional)',
+  feedbackContactPlaceholder: 'Only if you would like a reply (note: GitHub issues are public)',
+  feedbackIncludeEnv: 'Include app version, screen, and browser info (no project or script data)',
+  feedbackPreviewToggle: 'Preview formatted feedback',
+  feedbackSubmitRelay: 'Submit feedback',
+  feedbackSubmitting: 'Sending feedback…',
+  feedbackSubmitEmail: 'Email feedback@addvaluestudios.com',
+  feedbackCopyAction: 'Copy formatted',
+  feedbackCopiedStatus: 'Copied formatted feedback to clipboard.',
+  feedbackCopyFailed: "Couldn't copy automatically. Select the text in the preview to copy it.",
+  feedbackOpenGithub: 'Open on GitHub',
+  feedbackMailtoOpened:
+    'Opened an email draft to feedback@addvaluestudios.com. If no email app opened, click Copy formatted or Open on GitHub.',
+  feedbackSuccessHeading: 'Thanks — feedback submitted!',
+  feedbackSuccessWithIssue: 'Tracked as GitHub issue #{number}.',
+  feedbackSuccessNoIssue: 'Your feedback was received.',
+  feedbackViewIssue: 'View issue on GitHub',
+  feedbackSendAnother: 'Send more feedback',
+  feedbackErrorFallback:
+    'Could not submit automatically right now. Your text is safe — you can email feedback@addvaluestudios.com, copy the formatted text, or open it on GitHub below.',
+  feedbackOfflineError:
+    "You're offline. Copy the formatted feedback or open an email draft to send once you're back online.",
+  feedbackValidationSummary: 'Enter a short summary (at least 3 characters).',
+  feedbackValidationDetails: 'Add a few details (at least 5 characters).',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {
