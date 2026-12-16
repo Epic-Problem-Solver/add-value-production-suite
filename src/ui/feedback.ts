@@ -3,6 +3,7 @@ import type { DensityMode, DevicePosture } from './density'
 import { navItems, type NavItemId } from './modules'
 
 export const FEEDBACK_EMAIL = 'feedback@addvaluestudios.com'
+export const DEFAULT_FEEDBACK_URL = 'https://feedback.addvaluestudios.com'
 export const GITHUB_REPO = 'Epic-Problem-Solver/add-value-production-suite'
 export const GITHUB_ISSUES_NEW_URL = `https://github.com/${GITHUB_REPO}/issues/new`
 
@@ -68,13 +69,13 @@ export function feedbackTypeMeta(type: FeedbackType): FeedbackTypeMeta {
 }
 
 export function resolveFeedbackEndpoint(): string {
-  const fromEnv = typeof import.meta.env?.VITE_FEEDBACK_URL === 'string' ? import.meta.env.VITE_FEEDBACK_URL.trim() : ''
-  if (fromEnv) return fromEnv
   if (typeof document !== 'undefined') {
     const override = document.documentElement.dataset.feedbackUrl?.trim() ?? ''
-    if (override) return override
+    if (override) return override === 'none' ? '' : override
   }
-  return ''
+  const fromEnv = typeof import.meta.env?.VITE_FEEDBACK_URL === 'string' ? import.meta.env.VITE_FEEDBACK_URL.trim() : ''
+  if (fromEnv) return fromEnv === 'none' ? '' : fromEnv
+  return DEFAULT_FEEDBACK_URL
 }
 
 export function collectFeedbackEnvironment({

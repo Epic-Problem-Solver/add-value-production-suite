@@ -16,3 +16,4 @@ launcher/site/*
 launcher/*.syso
 release-dist/
 _site/
+.wrangler/

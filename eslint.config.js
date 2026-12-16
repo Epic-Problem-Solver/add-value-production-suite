@@ -17,6 +17,7 @@ export default tseslint.config(
       'launcher/**',
       'release-dist/**',
       'site/**',
+      '**/.wrangler/**',
     ],
   },
   eslint.configs.recommended,
