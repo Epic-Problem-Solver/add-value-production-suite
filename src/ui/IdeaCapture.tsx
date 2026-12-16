@@ -303,7 +303,7 @@ export function IdeaCapture({
         const committed = commitDraft(draftRef.current)
         draftRef.current = committed
         setDraft(committed)
-      }, 280)
+      }, 600)
       void next
     },
     [commitDraft],

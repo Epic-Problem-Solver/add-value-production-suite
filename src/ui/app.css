@@ -48,14 +48,60 @@ body {
 
 .topbar {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 28rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--density-gap);
   padding: var(--space-2) var(--density-pad-x);
   min-height: var(--density-primary);
   background: var(--color-surface);
   border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--density-gap);
+  min-width: 0;
+}
+
+.topbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topbar-right > button {
+  flex-shrink: 0;
+}
+
+html[data-posture='tablet'] .topbar {
+  grid-template-columns: auto minmax(10rem, 1fr) auto;
+}
+
+html[data-posture='phone'] .topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+html[data-posture='phone'] .topbar-center {
+  order: 3;
+  flex: 1 1 100%;
+}
+
+html[data-posture='phone'] .topbar-right {
+  margin-left: auto;
 }
 
 a.brand {
@@ -89,6 +135,11 @@ a.brand {
   color: var(--color-text-muted);
   font-size: var(--density-font-small);
   min-height: var(--density-font-small);
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spacer {
@@ -5853,7 +5904,7 @@ html[data-nav='bottom'] .geo-workspace {
 /* Full-Project Search Bar */
 .project-search {
   position: relative;
-  flex: 1 1 14rem;
+  width: 100%;
   max-width: 28rem;
   min-width: 10rem;
 }

@@ -42,6 +42,17 @@ test('Idea Capture (desktop): Obsidian header + textarea, top toolbar, separate 
   await page.getByRole('link', { name: 'Ideas' }).click()
   await expect(page.getByRole('heading', { name: 'Ideas', level: 1 })).toBeVisible()
 
+  // Search bar is centered in the desktop topbar and right buttons stay anchored when saving
+  const topbarBox = await page.locator('.topbar').boundingBox()
+  const searchBox = await page.locator('.project-search').boundingBox()
+  const saveBtnBefore = await page.locator('.topbar-right button.primary').boundingBox()
+  expect(topbarBox).not.toBeNull()
+  expect(searchBox).not.toBeNull()
+  expect(saveBtnBefore).not.toBeNull()
+  const topbarCenter = topbarBox!.x + topbarBox!.width / 2
+  const searchCenter = searchBox!.x + searchBox!.width / 2
+  expect(Math.abs(searchCenter - topbarCenter)).toBeLessThan(8)
+
   // Top toolbar sits ABOVE the Obsidian header input on desktop
   const toolbar = page.getByRole('toolbar', { name: copy.captureToolbarLabel })
   const headerInput = page.getByRole('textbox', { name: copy.captureIdeaTitle })
@@ -83,6 +94,11 @@ test('Idea Capture (desktop): Obsidian header + textarea, top toolbar, separate 
 
   await expect(page.locator('.idea-doc-list')).toContainText('Headlights flicker')
   await expect(page.locator('.idea-doc-list')).toContainText('#lighting')
+
+  // Right-side topbar button did not shift horizontally after autosave status updated
+  const saveBtnAfter = await page.locator('.topbar-right button.primary').boundingBox()
+  expect(saveBtnAfter).not.toBeNull()
+  expect(Math.abs(saveBtnAfter!.x - saveBtnBefore!.x)).toBeLessThanOrEqual(1)
 
   // Implant a voice memo directly into the existing text doc via audio import
   const wavBuffer = createTinyWavBuffer()

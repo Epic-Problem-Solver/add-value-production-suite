@@ -907,75 +907,33 @@ export function Shell() {
       ) : null}
       <div className={view === 'home' ? 'shell home-shell' : 'shell'}>
         <header className="topbar">
-          <a
-            className="brand"
-            href="#/home"
-            onContextMenu={(event) => {
-              contributeContextMenu(event, {
-                contextLabel: copy.appName,
-                contextDetail: 'Home',
-                phase: 'project',
-                suppressSectionDefaults: true,
-                groups: [
-                  {
-                    id: 'brand-actions',
-                    items: [
-                      {
-                        id: 'brand-home',
-                        label: copy.openProjectsHome,
-                        icon: 'home',
-                        disabled: view === 'home',
-                        onSelect: () => navigateTo('home'),
-                      },
-                      {
-                        id: 'brand-settings',
-                        label: navItemLabel('settings'),
-                        icon: 'open',
-                        disabled: view === 'settings',
-                        onSelect: () => navigateTo('settings'),
-                      },
-                    ],
-                  },
-                ],
-              })
-            }}
-          >
-            <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" aria-hidden="true" />
-            <span>{copy.appName}</span>
-          </a>
-          {view !== 'home' && openProject ? (
-            <p
-              className="project-title"
+          <div className="topbar-left">
+            <a
+              className="brand"
+              href="#/home"
               onContextMenu={(event) => {
                 contributeContextMenu(event, {
-                  contextLabel: openProject.title,
-                  contextDetail: 'Project',
+                  contextLabel: copy.appName,
+                  contextDetail: 'Home',
                   phase: 'project',
                   suppressSectionDefaults: true,
                   groups: [
                     {
-                      id: 'project-title-actions',
+                      id: 'brand-actions',
                       items: [
                         {
-                          id: 'project-copy-title',
-                          label: 'Copy project title',
-                          icon: 'copy',
-                          onSelect: () => {
-                            void copyTextToClipboard(openProject.title)
-                            setStatus('Project title copied.')
-                          },
+                          id: 'brand-home',
+                          label: copy.openProjectsHome,
+                          icon: 'home',
+                          disabled: view === 'home',
+                          onSelect: () => navigateTo('home'),
                         },
                         {
-                          id: 'project-settings-jump',
-                          label: 'Project settings',
+                          id: 'brand-settings',
+                          label: navItemLabel('settings'),
                           icon: 'open',
+                          disabled: view === 'settings',
                           onSelect: () => navigateTo('settings'),
-                        },
-                        {
-                          id: 'project-sync-share',
-                          label: copy.syncSendFile,
-                          icon: 'export',
-                          onSelect: () => void sendSyncUpdate(),
                         },
                       ],
                     },
@@ -983,40 +941,86 @@ export function Shell() {
                 })
               }}
             >
-              {openProject.title}
+              <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" aria-hidden="true" />
+              <span>{copy.appName}</span>
+            </a>
+            {view !== 'home' && openProject ? (
+              <p
+                className="project-title"
+                onContextMenu={(event) => {
+                  contributeContextMenu(event, {
+                    contextLabel: openProject.title,
+                    contextDetail: 'Project',
+                    phase: 'project',
+                    suppressSectionDefaults: true,
+                    groups: [
+                      {
+                        id: 'project-title-actions',
+                        items: [
+                          {
+                            id: 'project-copy-title',
+                            label: 'Copy project title',
+                            icon: 'copy',
+                            onSelect: () => {
+                              void copyTextToClipboard(openProject.title)
+                              setStatus('Project title copied.')
+                            },
+                          },
+                          {
+                            id: 'project-settings-jump',
+                            label: 'Project settings',
+                            icon: 'open',
+                            onSelect: () => navigateTo('settings'),
+                          },
+                          {
+                            id: 'project-sync-share',
+                            label: copy.syncSendFile,
+                            icon: 'export',
+                            onSelect: () => void sendSyncUpdate(),
+                          },
+                        ],
+                      },
+                    ],
+                  })
+                }}
+              >
+                {openProject.title}
+              </p>
+            ) : null}
+          </div>
+          <div className="topbar-center">
+            {view !== 'home' ? (
+              <ProjectSearch project={openProject} contacts={allContacts} onSelect={handleSearchSelect} />
+            ) : null}
+          </div>
+          <div className="topbar-right">
+            <p className="status" role="status">
+              {status}
             </p>
-          ) : null}
-          {view !== 'home' ? (
-            <ProjectSearch project={openProject} contacts={allContacts} onSelect={handleSearchSelect} />
-          ) : (
-            <div className="spacer" />
-          )}
-          <p className="status" role="status">
-            {status}
-          </p>
-          {posture !== 'phone' ? (
+            {posture !== 'phone' ? (
+              <button
+                type="button"
+                className="help-tips-toggle"
+                aria-pressed={tooltipsEnabled}
+                onClick={() => toggleTooltips(!tooltipsEnabled)}
+              >
+                {copy.helpTipsLabel}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="help-tips-toggle"
-              aria-pressed={tooltipsEnabled}
-              onClick={() => toggleTooltips(!tooltipsEnabled)}
+              className="feedback-topbar-btn"
+              onClick={(event) => {
+                feedbackTrigger.current = event.currentTarget
+                setFeedbackOpen(true)
+              }}
             >
-              {copy.helpTipsLabel}
+              {copy.feedbackLabel}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="feedback-topbar-btn"
-            onClick={(event) => {
-              feedbackTrigger.current = event.currentTarget
-              setFeedbackOpen(true)
-            }}
-          >
-            {copy.feedbackLabel}
-          </button>
-          <button type="button" className="primary" disabled={!openProject} onClick={() => void saveFile()}>
-            {supported ? copy.saveProjectFile : copy.downloadProjectFile}
-          </button>
+            <button type="button" className="primary" disabled={!openProject} onClick={() => void saveFile()}>
+              {supported ? copy.saveProjectFile : copy.downloadProjectFile}
+            </button>
+          </div>
         </header>
         {view === 'home' ? null : posture === 'phone' ? (
           <>
