@@ -25,6 +25,7 @@ import type {
   DoodConfig,
   DoodOverride,
   Element,
+  Episode,
   FieldIdea,
   FloorPlan,
   GearItem,
@@ -36,6 +37,7 @@ import type {
   NonShootDay,
   PrepTask,
   PrevisSequence,
+  ProductionBlock,
   Project,
   Scene,
   Schedule,
@@ -836,28 +838,79 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       const normalized = normalizeWorkspace(command.workspace)
       project.workspace = normalized
       project.hiddenModules = resolveHiddenModulesFromWorkspace(normalized)
+      if (normalized.format === 'episodic' && (project.episodes?.length ?? 0) === 0) {
+        const epId = ids()
+        const initial: Episode = {
+          id: epId,
+          code: '101',
+          title: 'Pilot',
+          seasonNumber: 1,
+          episodeNumber: 1,
+          status: 'draft',
+          script: project.script,
+          notes: '',
+        }
+        project.episodes = [initial]
+        project.activeEpisodeId = epId
+        if (!project.blocks) project.blocks = []
+        if (project.scenes.some((scene) => !scene.episodeId)) {
+          draft.replaceScenes(
+            project.scenes.map((scene) => (scene.episodeId ? scene : { ...scene, episodeId: epId })),
+          )
+        }
+      }
       return
     }
     case 'set-settings':
       project.settings = { ...project.settings, ...command.settings }
       return
-    case 'set-script':
+    case 'set-script': {
       project.script = command.script
+      const activeEpId = activeEpisodeIdForMutation(project)
+      if (activeEpId && project.episodes) {
+        project.episodes = project.episodes.map((episode) =>
+          episode.id === activeEpId ? { ...episode, script: command.script } : episode,
+        )
+      }
       if (command.scenes) {
         assertUnique(
           command.scenes.map((scene) => scene.id),
           'Two scenes share an id.',
         )
         for (const scene of command.scenes) assertScene(scene)
-        draft.replaceScenes(command.scenes)
+        if (activeEpId) {
+          const tagged = command.scenes.map((scene) =>
+            scene.episodeId ? scene : { ...scene, episodeId: activeEpId },
+          )
+          const others = project.scenes.filter(
+            (scene) => scene.episodeId !== undefined && scene.episodeId !== activeEpId,
+          )
+          const merged = [...others, ...tagged]
+          assertUnique(
+            merged.map((scene) => scene.id),
+            'Two scenes share an id.',
+          )
+          draft.replaceScenes(merged)
+        } else {
+          draft.replaceScenes(command.scenes)
+        }
         draft.cloneAllSchedules()
         syncSceneStrips(project, ids)
       }
       return
-    case 'set-script-locked':
+    }
+    case 'set-script-locked': {
       if (!project.script) throw new ApplyError('There is no script to lock.')
-      project.script = { ...project.script, locked: command.locked }
+      const nextScript = { ...project.script, locked: command.locked }
+      project.script = nextScript
+      const activeEpId = activeEpisodeIdForMutation(project)
+      if (activeEpId && project.episodes) {
+        project.episodes = project.episodes.map((episode) =>
+          episode.id === activeEpId ? { ...episode, script: nextScript } : episode,
+        )
+      }
       return
+    }
     case 'set-script-revision': {
       if (!project.script) throw new ApplyError('There is no script to update revision settings.')
       const baseId = blankToNull(command.revisionBaseSnapshotId)
@@ -868,18 +921,32 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       writeOptional(nextScript, 'revisionDate', blankToNull(command.revisionDate))
       writeOptional(nextScript, 'revisionBaseSnapshotId', baseId)
       project.script = nextScript
+      const activeEpId = activeEpisodeIdForMutation(project)
+      if (activeEpId && project.episodes) {
+        project.episodes = project.episodes.map((episode) =>
+          episode.id === activeEpId ? { ...episode, script: nextScript } : episode,
+        )
+      }
       return
     }
     case 'add-scene': {
       assertNewId(project.scenes, command.scene.id, 'scene')
       assertScene(command.scene)
+      const activeEpId = activeEpisodeIdForMutation(project)
+      const sceneToAdd =
+        !command.scene.episodeId && activeEpId
+          ? { ...command.scene, episodeId: activeEpId }
+          : command.scene
+      if (sceneToAdd.episodeId && project.episodes) {
+        requireById(project.episodes, sceneToAdd.episodeId, 'episode')
+      }
       if (!command.afterSceneId) {
-        draft.replaceScenes([...project.scenes, command.scene])
+        draft.replaceScenes([...project.scenes, sceneToAdd])
       } else {
         const index = project.scenes.findIndex((scene) => scene.id === command.afterSceneId)
         if (index < 0) throw new ApplyError('There is no scene to insert after.')
         const scenes = project.scenes.slice()
-        scenes.splice(index + 1, 0, command.scene)
+        scenes.splice(index + 1, 0, sceneToAdd)
         draft.replaceScenes(scenes)
       }
       draft.cloneAllSchedules()
@@ -889,7 +956,11 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
     case 'update-scene': {
       const scene = draft.editScene(command.sceneId)
       if (command.patch.locationId) requireById(project.locations, command.patch.locationId, 'location')
+      if (command.patch.episodeId && project.episodes) {
+        requireById(project.episodes, command.patch.episodeId, 'episode')
+      }
       Object.assign(scene, definedPatch(command.patch))
+      writeOptional(scene, 'episodeId', blankToNull(command.patch.episodeId))
       writeOptional(scene, 'locationId', command.patch.locationId)
       writeOptional(scene, 'storyDay', command.patch.storyDay)
       writeOptional(scene, 'estPrepMin', command.patch.estPrepMin)
@@ -933,6 +1004,8 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       if (command.patch.categoryIds) assertKnownIds(project.categories, command.patch.categoryIds, 'category')
       Object.assign(element, definedPatch(command.patch))
       writeOptional(element, 'castId', command.patch.castId)
+      writeOptional(element, 'castTier', command.patch.castTier)
+      writeOptional(element, 'episodeGuarantee', command.patch.episodeGuarantee)
       writeOptional(element, 'photo', command.patch.photo)
       writeOptional(element, 'prepStatus', command.patch.prepStatus)
       writeOptional(element, 'vendor', blankToNull(command.patch.vendor))
@@ -1340,6 +1413,12 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       if (command.patch.elementId !== undefined) {
         requireById(project.elements, command.patch.elementId, 'element')
         entry.elementId = command.patch.elementId
+      }
+      if (command.patch.episodeId !== undefined) {
+        if (command.patch.episodeId && project.episodes) {
+          requireById(project.episodes, command.patch.episodeId, 'episode')
+        }
+        writeOptional(entry, 'episodeId', blankToNull(command.patch.episodeId))
       }
       if (command.patch.storyDay !== undefined) {
         assertText(command.patch.storyDay, 'Story day')
@@ -1898,6 +1977,104 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       }
       return
     }
+    case 'add-episode': {
+      const current = project.episodes ?? []
+      assertNewId(current, command.episode.id, 'episode')
+      assertText(command.episode.code, 'Episode code')
+      assertText(command.episode.title, 'Episode title')
+      if (command.episode.blockId) {
+        requireById(project.blocks ?? [], command.episode.blockId, 'block')
+      }
+      project.episodes = [...current, command.episode]
+      if (!project.activeEpisodeId) {
+        project.activeEpisodeId = command.episode.id
+        project.script = command.episode.script
+      }
+      return
+    }
+    case 'update-episode': {
+      const current = project.episodes ?? []
+      const existing = requireById(current, command.episodeId, 'episode')
+      if (command.patch.code !== undefined) assertText(command.patch.code, 'Episode code')
+      if (command.patch.title !== undefined) assertText(command.patch.title, 'Episode title')
+      if (command.patch.blockId) {
+        requireById(project.blocks ?? [], command.patch.blockId, 'block')
+      }
+      const next: Episode = { ...existing }
+      if (command.patch.code !== undefined) next.code = command.patch.code
+      if (command.patch.title !== undefined) next.title = command.patch.title
+      if (command.patch.notes !== undefined) next.notes = command.patch.notes
+      writeOptional(next, 'seasonNumber', command.patch.seasonNumber)
+      writeOptional(next, 'episodeNumber', command.patch.episodeNumber)
+      writeOptional(next, 'blockId', blankToNull(command.patch.blockId))
+      writeOptional(next, 'directorContactId', blankToNull(command.patch.directorContactId))
+      writeOptional(next, 'writer', blankToNull(command.patch.writer))
+      writeOptional(next, 'status', command.patch.status)
+      project.episodes = current.map((item) => (item.id === command.episodeId ? next : item))
+      return
+    }
+    case 'remove-episode': {
+      const current = project.episodes ?? []
+      requireById(current, command.episodeId, 'episode')
+      const remaining = current.filter((item) => item.id !== command.episodeId)
+      project.episodes = remaining
+      const nextScenes = project.scenes.filter((scene) => scene.episodeId !== command.episodeId)
+      if (nextScenes.length !== project.scenes.length) {
+        draft.replaceScenes(nextScenes)
+        draft.cloneAllSchedules()
+        syncSceneStrips(project, ids)
+      }
+      if (project.activeEpisodeId === command.episodeId) {
+        const fallback = remaining[0]
+        if (fallback) {
+          project.activeEpisodeId = fallback.id
+          project.script = fallback.script
+        } else {
+          delete project.activeEpisodeId
+          project.script = null
+        }
+      }
+      return
+    }
+    case 'set-active-episode': {
+      const current = project.episodes ?? []
+      const target = requireById(current, command.episodeId, 'episode')
+      project.activeEpisodeId = target.id
+      project.script = target.script
+      return
+    }
+    case 'add-block': {
+      const current = project.blocks ?? []
+      assertNewId(current, command.block.id, 'block')
+      assertText(command.block.name, 'Block name')
+      project.blocks = [...current, command.block]
+      return
+    }
+    case 'update-block': {
+      const current = project.blocks ?? []
+      const existing = requireById(current, command.blockId, 'block')
+      if (command.patch.name !== undefined) assertText(command.patch.name, 'Block name')
+      const next: ProductionBlock = { ...existing }
+      if (command.patch.name !== undefined) next.name = command.patch.name
+      if (command.patch.notes !== undefined) next.notes = command.patch.notes
+      writeOptional(next, 'directorContactId', blankToNull(command.patch.directorContactId))
+      project.blocks = current.map((item) => (item.id === command.blockId ? next : item))
+      return
+    }
+    case 'remove-block': {
+      const current = project.blocks ?? []
+      requireById(current, command.blockId, 'block')
+      project.blocks = current.filter((item) => item.id !== command.blockId)
+      if (project.episodes?.some((episode) => episode.blockId === command.blockId)) {
+        project.episodes = project.episodes.map((episode) => {
+          if (episode.blockId !== command.blockId) return episode
+          const cleaned: Episode = { ...episode }
+          delete cleaned.blockId
+          return cleaned
+        })
+      }
+      return
+    }
     default: {
       const unreachable: never = command
       throw new ApplyError(`Unknown command ${(unreachable as AtomicCommand).type}.`)
@@ -2446,6 +2623,15 @@ function writeOptional<T extends object, K extends keyof T>(target: T, key: K, v
     return
   }
   target[key] = value
+}
+
+function activeEpisodeIdForMutation(project: Project): Id | undefined {
+  const episodes = project.episodes
+  if (!episodes || episodes.length === 0) return undefined
+  if (project.activeEpisodeId && episodes.some((episode) => episode.id === project.activeEpisodeId)) {
+    return project.activeEpisodeId
+  }
+  return episodes[0]?.id
 }
 
 function refKey(ref: Pick<ContactRef, 'contactId' | 'departmentId' | 'role'>): string {

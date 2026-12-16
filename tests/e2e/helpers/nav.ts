@@ -4,6 +4,7 @@ import { copy } from '../../../src/ui/copy'
 const phaseForSection: Record<string, string> = {
   Script: 'Write',
   Ideas: 'Write',
+  Episodes: 'Write',
   'Mood boards': 'Visualize',
   Storyboards: 'Visualize',
   'Shot lists': 'Visualize',

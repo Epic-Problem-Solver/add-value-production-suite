@@ -26,6 +26,8 @@ export interface ModuleToolMeta {
 
 export const DEFAULT_PRESET_ID: ProjectPresetId = 'studio-feature'
 
+export const FILM_MODULE_KEYS: readonly ModuleKey[] = moduleKeys.filter((key) => key !== 'episodes')
+
 const SHORT_STARTER_MODULES: readonly ModuleKey[] = ['script', 'previs', 'calendar', 'contacts']
 
 const INDIE_FILM_MODULES: readonly ModuleKey[] = [
@@ -54,7 +56,7 @@ export const PROJECT_PRESETS: readonly ProjectPresetDefinition[] = [
     shortLabel: 'Feature Film',
     tagline: 'Every single-film tool across Write, Visualize, Breakdown, Plan, and Shoot.',
     format: 'film',
-    modules: moduleKeys,
+    modules: FILM_MODULE_KEYS,
     selectable: true,
   },
   {
@@ -108,7 +110,15 @@ export const MODULE_TOOL_META: Record<ModuleKey, ModuleToolMeta> = {
   script: {
     key: 'script',
     summary: 'Write, format, import, and track revisions on your screenplay.',
-    hasData: (project) => Boolean(project.script?.fountain.trim()) || project.scenes.length > 0,
+    hasData: (project) =>
+      Boolean(project.script?.fountain.trim()) ||
+      (project.episodes ?? []).some((ep) => Boolean(ep.script?.fountain.trim())) ||
+      project.scenes.length > 0,
+  },
+  episodes: {
+    key: 'episodes',
+    summary: 'Manage TV episodes, production blocks, episode scripts, and series cast tiers.',
+    hasData: (project) => (project.episodes?.length ?? 0) > 0 || (project.blocks?.length ?? 0) > 0,
   },
   'mood-boards': {
     key: 'mood-boards',
@@ -298,10 +308,10 @@ export function getProjectFormat(project: Project): ProductionFormat {
 }
 
 export function resolveVisibleModuleSet(project: Project | undefined): Set<ModuleKey> {
-  if (!project) return new Set<ModuleKey>(moduleKeys)
+  if (!project) return new Set<ModuleKey>(FILM_MODULE_KEYS)
   if (project.workspace) return resolveVisibleModulesFromWorkspace(project.workspace)
   const hidden = new Set<ModuleKey>(project.hiddenModules)
-  return new Set<ModuleKey>(moduleKeys.filter((key) => !hidden.has(key)))
+  return new Set<ModuleKey>(FILM_MODULE_KEYS.filter((key) => !hidden.has(key)))
 }
 
 export function resolveHiddenModules(project: Project | undefined): ModuleKey[] {
@@ -323,8 +333,9 @@ export function toggleWorkspaceModule(
   const nextVisible = resolveVisibleModulesFromWorkspace(current)
   if (visible) nextVisible.add(key)
   else nextVisible.delete(key)
+  const nextFormat: ProductionFormat = key === 'episodes' && visible ? 'episodic' : current.format
   return buildWorkspaceForPreset(current.preset, {
-    format: current.format,
+    format: nextFormat,
     visibleModules: [...nextVisible],
   })
 }

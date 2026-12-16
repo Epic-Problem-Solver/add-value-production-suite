@@ -1,3 +1,8 @@
+import {
+  episodesOnScenes,
+  formatSceneCode,
+  type DayEpisodeBreakdown,
+} from '../model/episodes'
 import type { CallSheet, CallSheetPatch, CallTime, Element, Project, Scene } from '../model/types'
 import { castByIds, castOnScene } from '../schedule/cast'
 import { shootDays, type DayItem, type ShootDay } from '../schedule/days'
@@ -19,6 +24,7 @@ export interface DayFill {
   locationIds: string[]
   agenda: DayLine[]
   contactIds: string[]
+  episodes: DayEpisodeBreakdown[]
 }
 
 type CastMember = Element & { castId: number }
@@ -28,12 +34,17 @@ export function dayFill(project: Project, dayId: string): DayFill | null {
   const day = shootDays(project).find((item) => item.dayId === dayId)
   if (!day) return null
   const cast = castOnDay(project, day)
+  const dayScenes = day.items
+    .filter((item): item is Extract<DayItem, { kind: 'scene' }> => item.kind === 'scene')
+    .map((item) => sceneOf(project, item.sceneId))
+    .filter((scene): scene is Scene => Boolean(scene && !scene.omitted))
   return {
     scenes: sceneLines(project, day),
     cast: cast.map((member) => ({ id: member.id, castId: member.castId, name: member.name })),
     locationIds: locationIdsOf(project, day),
     agenda: agendaOf(day),
     contactIds: contactIdsOf(project, cast),
+    episodes: episodesOnScenes(project, dayScenes),
   }
 }
 
@@ -71,7 +82,7 @@ function sceneLines(project: Project, day: ShootDay): DayLine[] {
     if (item.kind !== 'scene') return
     const scene = sceneOf(project, item.sceneId)
     if (!scene || scene.omitted) return
-    lines.push({ key: scene.id, text: `${scene.number} ${scene.heading}`.trim() })
+    lines.push({ key: scene.id, text: `${formatSceneCode(project, scene)} ${scene.heading}`.trim() })
   })
   return lines
 }

@@ -8,6 +8,7 @@ import { hasProjectHandle, writeOpenProject } from '../files/session'
 import { shareProjectUpdate, unpackIncomingMerge } from '../files/sync'
 import {
   DEFAULT_PRESET_ID,
+  FILM_MODULE_KEYS,
   buildWorkspaceForPreset,
   moduleKeys,
   newId,
@@ -85,6 +86,7 @@ const Casting = lazy(() => import('./Casting').then((module) => ({ default: modu
 const Categories = lazy(() => import('./Categories').then((module) => ({ default: module.Categories })))
 const Contacts = lazy(() => import('./Contacts').then((module) => ({ default: module.Contacts })))
 const DayOutOfDays = lazy(() => import('./DayOutOfDays').then((module) => ({ default: module.DayOutOfDays })))
+const Episodes = lazy(() => import('./Episodes').then((module) => ({ default: module.Episodes })))
 const FloorPlans = lazy(() => import('./FloorPlans').then((module) => ({ default: module.FloorPlans })))
 const Locations = lazy(() => import('./Locations').then((module) => ({ default: module.Locations })))
 const MoodBoards = lazy(() => import('./MoodBoards').then((module) => ({ default: module.MoodBoards })))
@@ -122,11 +124,11 @@ function viewLabel(id: ViewId): string {
 }
 
 function visibleModuleSet(project: Project | undefined): Set<ModuleKey> {
-  if (!project) return new Set<ModuleKey>(moduleKeys)
+  if (!project) return new Set<ModuleKey>(FILM_MODULE_KEYS)
   const ws = project.workspace
   if (!ws) {
     const hidden = new Set<ModuleKey>(project.hiddenModules)
-    return new Set<ModuleKey>(moduleKeys.filter((key) => !hidden.has(key)))
+    return new Set<ModuleKey>(FILM_MODULE_KEYS.filter((key) => !hidden.has(key)))
   }
   const visible = new Set<ModuleKey>(presetById(ws.preset).modules)
   for (const key of ws.show ?? []) visible.add(key)
@@ -141,7 +143,7 @@ function toggleModuleWorkspace(
   visible: boolean,
 ): ProjectWorkspace {
   const preset = workspace?.preset ?? DEFAULT_PRESET_ID
-  const format = workspace?.format ?? 'film'
+  const format = key === 'episodes' && visible ? 'episodic' : (workspace?.format ?? 'film')
   const current = workspace
     ? (() => {
         const set = new Set<ModuleKey>(presetById(workspace.preset).modules)
@@ -149,7 +151,7 @@ function toggleModuleWorkspace(
         for (const item of workspace.hide ?? []) set.delete(item)
         return set
       })()
-    : new Set<ModuleKey>(moduleKeys.filter((item) => !hiddenModules.includes(item)))
+    : new Set<ModuleKey>(FILM_MODULE_KEYS.filter((item) => !hiddenModules.includes(item)))
   if (visible) current.add(key)
   else current.delete(key)
   return buildWorkspaceForPreset(preset, { format, visibleModules: [...current] })
@@ -162,8 +164,9 @@ function firstSection(project: Project | undefined): (typeof navItems)[number][0
 }
 
 const relatedModulesByView: Partial<Record<ViewId, readonly (typeof navItems)[number][0][]>> = {
-  ideas: ['script', 'mood-boards', 'location-scout'],
-  script: ['breakdown', 'storyboards', 'shot-lists', 'sides'],
+  ideas: ['script', 'episodes', 'mood-boards', 'location-scout'],
+  episodes: ['script', 'stripboard', 'call-sheets', 'sides'],
+  script: ['episodes', 'breakdown', 'storyboards', 'shot-lists', 'sides'],
   'mood-boards': ['storyboards', 'shot-lists', 'floor-plans', 'location-scout'],
   storyboards: ['shot-lists', 'previs', 'mood-boards', 'floor-plans'],
   'shot-lists': ['storyboards', 'floor-plans', 'previs', 'stripboard'],
@@ -262,7 +265,7 @@ export function Shell() {
     const ws = openProject?.workspace
     if (!ws) {
       const hidden = new Set<ModuleKey>(openProject?.hiddenModules ?? [])
-      return new Set<ModuleKey>(moduleKeys.filter((key) => !hidden.has(key)))
+      return new Set<ModuleKey>(FILM_MODULE_KEYS.filter((key) => !hidden.has(key)))
     }
     const visible = new Set<ModuleKey>(presetById(ws.preset).modules)
     for (const key of ws.show ?? []) visible.add(key)
@@ -485,7 +488,9 @@ export function Shell() {
   }
 
   async function replaceImport(result: ImportedScript, title: string) {
-    if (!openProject?.script) {
+    const isEpisodic =
+      openProject?.workspace?.format === 'episodic' || (openProject?.episodes?.length ?? 0) > 0
+    if (!openProject || (!openProject.script && !isEpisodic)) {
       await acceptImport(result, title)
       return
     }
@@ -494,7 +499,7 @@ export function Shell() {
     setEditedSinceSave(true)
     const hash = '#/breakdown'
     if (window.location.hash === hash) setView('breakdown')
-    else window.location.hash = hash
+    else setLocationHash(hash)
   }
 
   function open(id: string) {
@@ -1439,6 +1444,7 @@ export function Shell() {
           {view === 'script' && openProject ? (
             <Suspense fallback={null}>
               <ScriptEditor
+                key={openProject.activeEpisodeId ?? 'single'}
                 project={openProject}
                 scriptInk={scriptInk}
                 titleHeading={
@@ -1466,6 +1472,18 @@ export function Shell() {
                     </ScriptSettings>
                   ) : null
                 }
+              />
+            </Suspense>
+          ) : null}
+          {view === 'episodes' ? (
+            <Suspense fallback={null}>
+              <Episodes
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+                onOpenScript={() => navigateTo('script')}
               />
             </Suspense>
           ) : null}

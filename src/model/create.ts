@@ -2,7 +2,7 @@ import { builtinCategories } from './categories'
 import { DEFAULT_DAY_LENGTH_HOURS, DEFAULT_EIGHTHS_PER_DAY, DEFAULT_LINES_PER_PAGE, FORMAT_VERSION, deviceTimeZone } from './defaults'
 import { newId } from './ids'
 import { validate } from './schema'
-import type { Project, ProjectPresetId, ProjectWorkspace } from './types'
+import type { Episode, Project, ProjectPresetId, ProjectWorkspace } from './types'
 import {
   buildWorkspaceForPreset,
   normalizeWorkspace,
@@ -17,6 +17,7 @@ export interface CreateProjectOptions {
   scheduleId?: string
   preset?: ProjectPresetId
   workspace?: ProjectWorkspace
+  episodeId?: string
 }
 
 export function createProject(options: CreateProjectOptions): Project {
@@ -30,6 +31,19 @@ export function createProject(options: CreateProjectOptions): Project {
       ? buildWorkspaceForPreset(options.preset)
       : undefined
   const hiddenModules = workspace ? resolveHiddenModulesFromWorkspace(workspace) : []
+  const initialEpisode: Episode | undefined =
+    workspace?.format === 'episodic'
+      ? {
+          id: options.episodeId ?? newId(),
+          code: '101',
+          title: 'Pilot',
+          seasonNumber: 1,
+          episodeNumber: 1,
+          status: 'draft',
+          script: null,
+          notes: '',
+        }
+      : undefined
   return validate({
     formatVersion: FORMAT_VERSION,
     appVersion: APP_VERSION,
@@ -38,6 +52,9 @@ export function createProject(options: CreateProjectOptions): Project {
     archived: false,
     hiddenModules,
     ...(workspace ? { workspace } : {}),
+    ...(initialEpisode
+      ? { episodes: [initialEpisode], activeEpisodeId: initialEpisode.id, blocks: [] }
+      : {}),
     settings: {
       paper: 'letter',
       timeZone: options.timeZone ?? deviceTimeZone(),

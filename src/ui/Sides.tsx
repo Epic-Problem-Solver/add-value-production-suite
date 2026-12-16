@@ -1,5 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Project } from '../model'
+import {
+  episodeById,
+  episodeLabel,
+  formatSceneCode,
+  projectEpisodes,
+  type Project,
+} from '../model'
 import { paginate } from '../paginate/paginate'
 import { saveSidesFile } from '../pdf/save-sides'
 import { loadScriptFont, paperProfile } from '../pdf/script'
@@ -27,10 +33,14 @@ export function Sides({ project }: { project: Project | undefined }) {
   const days = useMemo(() => (project ? shootDays(project) : []), [project])
   const sets = useMemo(() => (project ? sideSets(project) : []), [project])
   const characters = useMemo(() => (project ? sideCharacters(project) : []), [project])
+  const episodes = useMemo(() => projectEpisodes(project), [project])
   const listed = useMemo(() => (project ? project.scenes.filter((scene) => !scene.omitted) : []), [project])
   const script = project?.script ?? null
   const paper = project?.settings.paper ?? 'letter'
-  const printable = useMemo(() => canPrint(script, paper), [paper, script])
+  const printable = useMemo(() => {
+    if (canPrint(script, paper)) return true
+    return episodes.some((episode) => canPrint(episode.script, paper))
+  }, [episodes, paper, script])
   const selectedScenes = useMemo(
     () => (project && pick ? chosenScenes(project, pick) : []),
     [pick, project],
@@ -39,6 +49,15 @@ export function Sides({ project }: { project: Project | undefined }) {
     () => (script?.fountain ? script.fountain.split(/\r\n|\r|\n/) : []),
     [script],
   )
+  const linesByEpisodeId = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const episode of episodes) {
+      if (episode.script?.fountain) {
+        map.set(episode.id, episode.script.fountain.split(/\r\n|\r|\n/))
+      }
+    }
+    return map
+  }, [episodes])
   const ready = useMemo(
     () => project !== undefined && pick !== null && printable && selectedScenes.length > 0,
     [pick, printable, project, selectedScenes.length],
@@ -94,6 +113,25 @@ export function Sides({ project }: { project: Project | undefined }) {
             </div>
             {pick ? null : <p className="help">{copy.sidesEmpty}</p>}
             <div className="field-grid-3">
+              {episodes.length > 0 ? (
+                <label>
+                  {copy.sidesEpisodeFilter}
+                  <select
+                    aria-label={copy.sidesEpisodeFilter}
+                    value={pick?.kind === 'episode' ? pick.episodeId : ''}
+                    onChange={(event) =>
+                      setPick(event.target.value ? { kind: 'episode', episodeId: event.target.value } : null)
+                    }
+                  >
+                    <option value="">{copy.sidesEpisodeFilter}</option>
+                    {episodes.map((episode) => (
+                      <option key={episode.id} value={episode.id}>
+                        {episodeLabel(episode)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label>
                 {copy.shootDay}
                 <select
@@ -148,13 +186,13 @@ export function Sides({ project }: { project: Project | undefined }) {
                       checked={pick?.kind === 'scenes' && pick.sceneIds.includes(scene.id)}
                       onChange={(event) => onScene(scene.id, event.target.checked)}
                     />
-                    {`${scene.number} ${scene.heading}`}
+                    {`${formatSceneCode(project, scene)} ${scene.heading}`}
                   </label>
                 ))}
               </div>
             ) : null}
           </div>
-          {selectedScenes.length > 0 && scriptLines.length > 0 ? (
+          {selectedScenes.length > 0 && (scriptLines.length > 0 || linesByEpisodeId.size > 0) ? (
             <section className="sides-reader ui-card" aria-label={copy.sidesModeReader}>
               <div className="sides-reader-head">
                 <h2>{`${copy.sidesModeReader} (${selectedScenes.length})`}</h2>
@@ -165,10 +203,16 @@ export function Sides({ project }: { project: Project | undefined }) {
                 ) : null}
               </div>
               {selectedScenes.map((scene) => {
-                const slice = scriptLines.slice(Math.max(0, scene.lineStart - 1), scene.lineEnd)
+                const epLines = scene.episodeId ? linesByEpisodeId.get(scene.episodeId) : undefined
+                const sourceLines = epLines ?? scriptLines
+                const slice = sourceLines.slice(Math.max(0, scene.lineStart - 1), scene.lineEnd)
+                const ep = episodeById(project, scene.episodeId)
                 return (
                   <article key={scene.id} className="sides-scene-sheet">
-                    <h3>{`${scene.number} · ${scene.heading}`}</h3>
+                    <h3>
+                      {ep ? `Ep ${ep.code} · ` : ''}
+                      {`${scene.number} · ${scene.heading}`}
+                    </h3>
                     <div className="sides-lines">
                       {slice.map((line, idx) => {
                         const key = `${scene.id}:${idx}`

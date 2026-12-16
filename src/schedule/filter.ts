@@ -10,6 +10,8 @@ export interface StripFilter {
   intExt: '' | IntExt
   dayNight: '' | 'day' | 'night'
   storyDay: string
+  episodeId?: string
+  blockEpisodeIds?: readonly string[]
 }
 
 export const emptyStripFilter: StripFilter = {
@@ -19,6 +21,7 @@ export const emptyStripFilter: StripFilter = {
   intExt: '',
   dayNight: '',
   storyDay: '',
+  episodeId: '',
 }
 
 export function hasActiveFilter(filter: StripFilter): boolean {
@@ -28,7 +31,9 @@ export function hasActiveFilter(filter: StripFilter): boolean {
     filter.elementId !== '' ||
     filter.intExt !== '' ||
     filter.dayNight !== '' ||
-    filter.storyDay !== ''
+    filter.storyDay !== '' ||
+    Boolean(filter.episodeId) ||
+    Boolean(filter.blockEpisodeIds && filter.blockEpisodeIds.length > 0)
   )
 }
 
@@ -41,13 +46,27 @@ export function stripMatchesFilter(
   if (strip.kind === 'day' || strip.kind === 'banner') return true
 
   if (strip.kind === 'manual') {
-    if (filter.locationId || filter.intExt || filter.dayNight || filter.storyDay) return false
+    if (
+      filter.locationId ||
+      filter.intExt ||
+      filter.dayNight ||
+      filter.storyDay ||
+      filter.episodeId ||
+      (filter.blockEpisodeIds && filter.blockEpisodeIds.length > 0)
+    ) {
+      return false
+    }
     if (filter.castId && !strip.castIds.includes(filter.castId)) return false
     if (filter.elementId && !strip.castIds.includes(filter.elementId)) return false
     return true
   }
 
   if (!scene) return false
+
+  if (filter.episodeId && scene.episodeId !== filter.episodeId) return false
+  if (filter.blockEpisodeIds && filter.blockEpisodeIds.length > 0) {
+    if (!scene.episodeId || !filter.blockEpisodeIds.includes(scene.episodeId)) return false
+  }
 
   if (filter.intExt && scene.intExt !== filter.intExt) return false
 

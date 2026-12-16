@@ -11,6 +11,7 @@ export { adoptImported, builtinCategories, unusedColor, unusedLetter } from './c
 export { createProject, type CreateProjectOptions } from './create'
 export {
   DEFAULT_PRESET_ID,
+  FILM_MODULE_KEYS,
   MODULE_TOOL_META,
   PROJECT_PRESETS,
   SELECTABLE_PRESETS,
@@ -31,6 +32,24 @@ export {
   type ModuleToolMeta,
   type ProjectPresetDefinition,
 } from './workspace'
+export {
+  CAST_TIER_LABELS,
+  EPISODE_STATUS_LABELS,
+  activeEpisode,
+  activeEpisodeScenes,
+  blockById,
+  episodeById,
+  episodeLabel,
+  episodesOnScenes,
+  formatSceneCode,
+  isEpisodicProject,
+  nextEpisodeDefaults,
+  projectBlocks,
+  projectEpisodes,
+  sceneEpisodePrefix,
+  scenesForEpisode,
+  type DayEpisodeBreakdown,
+} from './episodes'
 export { ApplyError, apply } from './apply'
 export { HISTORY_LIMIT, commit, createHistory, redo, undo, type History } from './history'
 export { castingCandidateSchema, commandSchema, contactSchema, projectSchema, validate } from './schema'
@@ -49,8 +68,10 @@ export {
   castingRoleTypes,
   castingStages,
   castingUnionStatuses,
+  castTiers,
   commandTypes,
   doodCodes,
+  episodeStatuses,
   fieldIdeaKinds,
   floorPlanItemKinds,
   gearOwnerships,
@@ -107,6 +128,7 @@ export type {
   CastingStage,
   CastingTapeNote,
   CastingUnionStatus,
+  CastTier,
   Category,
   CategoryPatch,
   Command,
@@ -124,6 +146,9 @@ export type {
   DoodOverride,
   Element,
   ElementPatch,
+  Episode,
+  EpisodePatch,
+  EpisodeStatus,
   FieldIdea,
   FieldIdeaKind,
   FieldIdeaPatch,
@@ -173,6 +198,8 @@ export type {
   PrevisTrackKind,
   PrevisTransition,
   PrevisTransitionType,
+  ProductionBlock,
+  ProductionBlockPatch,
   ProductionFormat,
   Project,
   ProjectPresetId,

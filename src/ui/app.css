@@ -12000,3 +12000,258 @@ html[data-nav='bottom'] .home .project-list,
 html[data-nav='bottom'] .home-workflow-grid {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ==========================================================================
+   TV / Episodic Series Workspace (Episodes, Blocks, Cast Tiers, Cross-boarding)
+   ========================================================================== */
+
+.episodes-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.episodes-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.episodes-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.episodes-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-hairline);
+}
+
+.episodes-add-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  font-size: var(--density-font-small);
+}
+
+.episodes-list,
+.blocks-list,
+.series-cast-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.episode-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.episode-card.active {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+}
+
+.episode-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.episode-card-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.episode-code-pill,
+.strip-episode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  min-height: var(--space-5);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface));
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.episode-title-input {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+  font-weight: 700;
+}
+
+.episode-rev-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  min-height: var(--space-5);
+  border-radius: var(--radius-pill);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.episode-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.episode-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.episode-card-meta label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 8rem;
+  min-width: 7rem;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.episode-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: var(--density-font-small);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.blocks-add-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.blocks-add-form label {
+  flex: 1 1 auto;
+}
+
+.blocks-add-form input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+}
+
+.block-row p {
+  margin: 0;
+}
+
+.series-cast-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) minmax(7.5rem, auto) 4.2rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+}
+
+.series-cast-id {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-5);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.series-cast-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-cast-guarantee {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.episode-switcher-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.episode-switcher-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--density-font-small);
+  font-weight: 600;
+}
+
+.episode-manage-link {
+  font-size: var(--font-size-xs);
+  min-height: var(--density-row-tight);
+}
+
+.strip-day-episodes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+@media (max-width: 58rem) {
+  .episodes-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

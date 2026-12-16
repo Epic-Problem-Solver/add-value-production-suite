@@ -12,8 +12,13 @@ import {
 } from 'react'
 import { parseFountain } from '../import/fountain'
 import {
+  activeEpisode,
+  activeEpisodeScenes,
+  episodeLabel,
+  isEpisodicProject,
   isModuleVisible,
   newId,
+  projectEpisodes,
   revisionColors,
   type Command,
   type Project,
@@ -120,8 +125,15 @@ export function ScriptEditor({
     return resolveProjectRevision(project)
   }, [project, script?.revisionBaseSnapshotId, script?.revisionColor])
 
+  const episodic = isEpisodicProject(project)
+  const episodes = projectEpisodes(project)
+  const currentEpisode = activeEpisode(project)
+
   function startWriting() {
-    const starter = createStarterScript(project.title, project.settings.paper)
+    const starterTitle = currentEpisode
+      ? `${project.title} — ${episodeLabel(currentEpisode)}`
+      : project.title
+    const starter = createStarterScript(starterTitle, project.settings.paper)
     onCommand({
       type: 'batch',
       commands: [
@@ -131,12 +143,41 @@ export function ScriptEditor({
     })
   }
 
+  const episodeBar =
+    episodic && episodes.length > 0 ? (
+      <div className="episode-switcher-bar" role="region" aria-label={copy.episodeSwitcherLabel}>
+        <label className="episode-switcher-control">
+          <span>{copy.episodeSwitcherLabel}</span>
+          <select
+            aria-label={copy.episodeSwitcherLabel}
+            value={currentEpisode?.id ?? ''}
+            onChange={(event) => {
+              const nextId = event.target.value
+              if (nextId && nextId !== currentEpisode?.id) {
+                onCommand({ type: 'set-active-episode', episodeId: nextId })
+              }
+            }}
+          >
+            {episodes.map((episode) => (
+              <option key={episode.id} value={episode.id}>
+                {episodeLabel(episode)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <a className="button-link episode-manage-link" href="#/episodes">
+          {copy.episodesHeading} ({episodes.length})
+        </a>
+      </div>
+    ) : null
+
   if (!script) {
     const quickModules = (['ideas', 'mood-boards', 'storyboards', 'shot-lists', 'floor-plans'] as const).filter(
       (id) => isModuleVisible(project, id),
     )
     return (
       <section className="script-workspace script-start-hub">
+        {episodeBar}
         <div className="ui-card script-start-card">
           <div className="ui-card-head">
             <h2>{copy.editorHeading}</h2>
@@ -256,6 +297,7 @@ export function ScriptEditor({
     >
       <div className="editor-tabs-bar">
         {titleHeading}
+        {episodeBar}
         <div className="editor-tabs" role="tablist" aria-label={copy.editorHeading}>
           <button
             type="button"
@@ -2224,7 +2266,8 @@ function SnapshotsPane({
     const snapshot: Snapshot = {
       id: newId(),
       fountain,
-      sceneIds: project.scenes.map((scene) => scene.id),
+      sceneIds: activeEpisodeScenes(project).map((scene) => scene.id),
+      ...(activeEpisode(project)?.id ? { episodeId: activeEpisode(project)!.id } : {}),
       label: trimmed,
       createdAt: new Date().toISOString(),
     }

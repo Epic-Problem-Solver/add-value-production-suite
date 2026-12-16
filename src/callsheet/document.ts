@@ -1,5 +1,7 @@
+import { blockById, episodeById } from '../model/episodes'
 import type { CallSheet, Contact, Project } from '../model/types'
 import { shootDays } from '../schedule/days'
+import { formatEighths } from '../shoot/dpr'
 import { copy } from '../ui/copy'
 import { dayFill } from './fill'
 
@@ -39,6 +41,16 @@ export function callSheetView(
   pushText(blocks, 'heading', project.title.trim())
   pushText(blocks, 'heading', `Day ${day.number} of ${days.length}`)
   if (day.date) pushText(blocks, 'body', day.date)
+  if (fill.episodes.length > 0) {
+    const epSummaries = fill.episodes.map((entry) => {
+      const ep = episodeById(project, entry.episodeId)
+      const block = ep?.blockId ? blockById(project, ep.blockId) : undefined
+      const blockSuffix = block ? ` [${block.name}]` : ''
+      return `Ep ${entry.code} ${entry.title} (${formatEighths(entry.eighths)} pgs)${blockSuffix}`.trim()
+    })
+    pushText(blocks, 'heading', copy.callSheetEpisodesHeading)
+    for (const summary of epSummaries) pushText(blocks, 'body', summary)
+  }
   if (sheet.generalCall.trim()) {
     pushText(blocks, 'heading', copy.generalCall)
     pushText(blocks, 'call', sheet.generalCall.trim())

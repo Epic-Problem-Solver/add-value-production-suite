@@ -3,6 +3,7 @@ import { moduleKeys, type ModuleKey } from '../model'
 export const moduleLabels: Record<ModuleKey, string> = {
   script: 'Script',
   ideas: 'Ideas',
+  episodes: 'Episodes',
   'mood-boards': 'Mood boards',
   storyboards: 'Storyboards',
   'shot-lists': 'Shot lists',
@@ -34,7 +35,7 @@ export interface NavPhase {
 }
 
 export const navPhases: readonly NavPhase[] = [
-  { id: 'write', label: 'Write', shortLabel: 'W', items: ['ideas', 'script'] },
+  { id: 'write', label: 'Write', shortLabel: 'W', items: ['ideas', 'script', 'episodes'] },
   {
     id: 'visualize',
     label: 'Visualize',

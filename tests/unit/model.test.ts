@@ -2489,6 +2489,129 @@ describe('commands', () => {
       },
     },
     {
+      type: 'add-episode',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'add-episode',
+            episode: {
+              id: 'ep1',
+              code: '101',
+              title: 'Pilot',
+              seasonNumber: 1,
+              episodeNumber: 1,
+              status: 'draft',
+              script: null,
+              notes: '',
+            },
+          },
+          (next) => {
+            expect(next.episodes).toHaveLength(1)
+            expect(next.activeEpisodeId).toBe('ep1')
+          },
+        )
+      },
+    },
+    {
+      type: 'update-episode',
+      run: () => {
+        const start = apply(base(), {
+          type: 'add-episode',
+          episode: { id: 'ep1', code: '101', title: 'Pilot', script: null, notes: '' },
+        })
+        expectCommand(
+          start,
+          { type: 'update-episode', episodeId: 'ep1', patch: { title: 'Cold Open', status: 'prep', writer: 'Ada' } },
+          (next) => {
+            expect(next.episodes?.[0]?.title).toBe('Cold Open')
+            expect(next.episodes?.[0]?.status).toBe('prep')
+            expect(next.episodes?.[0]?.writer).toBe('Ada')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-episode',
+      run: () => {
+        let start = apply(base(), {
+          type: 'add-episode',
+          episode: { id: 'ep1', code: '101', title: 'Pilot', script: null, notes: '' },
+        })
+        start = apply(start, {
+          type: 'add-episode',
+          episode: { id: 'ep2', code: '102', title: 'Episode 2', script: null, notes: '' },
+        })
+        expectCommand(start, { type: 'remove-episode', episodeId: 'ep1' }, (next) => {
+          expect(next.episodes?.map((ep) => ep.id)).toEqual(['ep2'])
+          expect(next.activeEpisodeId).toBe('ep2')
+        })
+      },
+    },
+    {
+      type: 'set-active-episode',
+      run: () => {
+        let start = apply(base(), {
+          type: 'add-episode',
+          episode: { id: 'ep1', code: '101', title: 'Pilot', script: script(), notes: '' },
+        })
+        start = apply(start, {
+          type: 'add-episode',
+          episode: { id: 'ep2', code: '102', title: 'Episode 2', script: null, notes: '' },
+        })
+        expectCommand(start, { type: 'set-active-episode', episodeId: 'ep2' }, (next) => {
+          expect(next.activeEpisodeId).toBe('ep2')
+          expect(next.script).toBeNull()
+        })
+      },
+    },
+    {
+      type: 'add-block',
+      run: () => {
+        expectCommand(
+          base(),
+          { type: 'add-block', block: { id: 'blk1', name: 'Block 1', notes: '' } },
+          (next) => {
+            expect(next.blocks?.map((b) => b.name)).toEqual(['Block 1'])
+          },
+        )
+      },
+    },
+    {
+      type: 'update-block',
+      run: () => {
+        const start = apply(base(), {
+          type: 'add-block',
+          block: { id: 'blk1', name: 'Block 1', notes: '' },
+        })
+        expectCommand(
+          start,
+          { type: 'update-block', blockId: 'blk1', patch: { name: 'Block A', notes: 'Main stage' } },
+          (next) => {
+            expect(next.blocks?.[0]?.name).toBe('Block A')
+            expect(next.blocks?.[0]?.notes).toBe('Main stage')
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-block',
+      run: () => {
+        let start = apply(base(), {
+          type: 'add-block',
+          block: { id: 'blk1', name: 'Block 1', notes: '' },
+        })
+        start = apply(start, {
+          type: 'add-episode',
+          episode: { id: 'ep1', code: '101', title: 'Pilot', blockId: 'blk1', script: null, notes: '' },
+        })
+        expectCommand(start, { type: 'remove-block', blockId: 'blk1' }, (next) => {
+          expect(next.blocks).toEqual([])
+          expect(next.episodes?.[0]?.blockId).toBeUndefined()
+        })
+      },
+    },
+    {
       type: 'batch',
       run: () => {
         expectCommand(

@@ -1,7 +1,16 @@
 import type { PDFDocument, PDFFont, PDFPage, RGB } from 'pdf-lib'
-import type { Element, Project, Scene } from '../model'
+import {
+  episodeById,
+  episodeLabel,
+  formatSceneCode,
+  type Element,
+  type Episode,
+  type Project,
+  type Scene,
+} from '../model'
 import { layoutLines, type LayoutKind, type LayoutLine } from '../paginate/liner'
 import { profileForPaper } from '../paginate/profiles'
+import { revisionColorLabel } from '../script/revisions'
 import { castOnScene } from '../schedule/cast'
 import { shootDays } from '../schedule/days'
 import type { PdfRun } from './engine'
@@ -37,6 +46,7 @@ export type SidesPick =
   | { kind: 'scenes'; sceneIds: readonly string[] }
   | { kind: 'set'; set: string }
   | { kind: 'character'; elementId: string }
+  | { kind: 'episode'; episodeId: string }
 
 export interface SidesStrike {
   x1: number
@@ -93,9 +103,14 @@ export function chosenScenes(project: Project, pick: SidesPick): Scene[] {
 }
 
 export function coverLine(project: Project, pick: SidesPick, scenes: readonly Scene[]): string {
-  const numbers = scenes.map((scene) => scene.number).join(', ')
+  const numbers = scenes.map((scene) => formatSceneCode(project, scene)).join(', ')
   if (pick.kind === 'day') {
     const label = shootDays(project).find((day) => day.dayId === pick.dayId)?.label ?? ''
+    return label ? `${label}  ${numbers}` : numbers
+  }
+  if (pick.kind === 'episode') {
+    const ep = episodeById(project, pick.episodeId)
+    const label = ep ? episodeLabel(ep) : ''
     return label ? `${label}  ${numbers}` : numbers
   }
   if (pick.kind === 'character') {
@@ -109,14 +124,18 @@ export function coverLine(project: Project, pick: SidesPick, scenes: readonly Sc
   return numbers
 }
 
-/** Fountain, FDX, and text sides. Pages with no chosen scene are left out. */
-export function sidesPlan(project: Project, pick: SidesPick): SidesPagePlan[] {
-  const script = project.script
-  if (!script || script.source === 'pdf' || !script.fountain.trim()) return []
-  const chosen = chosenScenes(project, pick)
-  const chosenIndexes = new Set(chosen.map((scene) => project.scenes.indexOf(scene)))
-  const profile = profileForPaper(project.settings.paper)
-  const lines = layoutLines(script.fountain, profile)
+function buildScriptPages(
+  fountain: string,
+  allScenes: readonly Scene[],
+  chosen: readonly Scene[],
+  paper: Project['settings']['paper'],
+  episodeHeader?: string,
+): SidesPagePlan[] {
+  if (!fountain.trim() || chosen.length === 0) return []
+  const chosenIndexes = new Set(chosen.map((scene) => allScenes.indexOf(scene)).filter((idx) => idx >= 0))
+  if (chosenIndexes.size === 0) return []
+  const profile = profileForPaper(paper)
+  const lines = layoutLines(fountain, profile)
   const size = pageSize[profile.id]
   const pages: SidesPagePlan[] = []
   for (let start = 0; start < lines.length; start += profile.linesPerPage) {
@@ -124,6 +143,14 @@ export function sidesPlan(project: Project, pick: SidesPick): SidesPagePlan[] {
     if (!slice.some((line) => chosenIndexes.has(line.sceneIndex))) continue
     const scriptPage = Math.floor(start / profile.linesPerPage) + 1
     const runs: PdfRun[] = []
+    if (episodeHeader) {
+      runs.push({
+        text: episodeHeader,
+        x: sceneNumberX,
+        y: size.height - pageNumberTop,
+        size: printTokens.bodyPt,
+      })
+    }
     if (scriptPage > 1) runs.push(pageNumberRun(scriptPage, size.width, size.height))
     const strikes: SidesStrike[] = []
     let strikeStart: number | null = null
@@ -141,11 +168,65 @@ export function sidesPlan(project: Project, pick: SidesPick): SidesPagePlan[] {
         return
       }
       flush()
-      pushLine(runs, lines, start + index, line, index, size.width, size.height, project.scenes)
+      pushLine(runs, lines, start + index, line, index, size.width, size.height, allScenes)
     })
     flush()
     pages.push({ scriptPage, width: size.width, height: size.height, runs, strikes })
   }
+  return pages
+}
+
+function episodeHeaderStamp(episode: Episode): string {
+  const rev = episode.script?.revisionColor ? ` · ${revisionColorLabel(episode.script.revisionColor).toUpperCase()}` : ''
+  return `EP ${episode.code}${rev}`
+}
+
+/** Fountain, FDX, and text sides. Pages with no chosen scene are left out. Supports multi-episode cross-boarded packets. */
+export function sidesPlan(project: Project, pick: SidesPick): SidesPagePlan[] {
+  const chosen = chosenScenes(project, pick)
+  if (chosen.length === 0) return []
+  const profile = profileForPaper(project.settings.paper)
+  const size = pageSize[profile.id]
+
+  const hasEpisodicScenes =
+    (project.episodes?.length ?? 0) > 0 && chosen.some((scene) => Boolean(scene.episodeId))
+
+  if (hasEpisodicScenes) {
+    const episodeOrder: string[] = []
+    const byEpisode = new Map<string, Scene[]>()
+    for (const scene of chosen) {
+      if (!scene.episodeId) continue
+      const existing = byEpisode.get(scene.episodeId)
+      if (existing) existing.push(scene)
+      else {
+        episodeOrder.push(scene.episodeId)
+        byEpisode.set(scene.episodeId, [scene])
+      }
+    }
+    const pages: SidesPagePlan[] = []
+    for (const epId of episodeOrder) {
+      const ep = episodeById(project, epId)
+      const epScript = ep?.script
+      if (!ep || !epScript || epScript.source === 'pdf' || !epScript.fountain.trim()) continue
+      const epAllScenes = project.scenes.filter((scene) => scene.episodeId === epId)
+      const epChosen = byEpisode.get(epId) ?? []
+      pages.push(
+        ...buildScriptPages(
+          epScript.fountain,
+          epAllScenes,
+          epChosen,
+          project.settings.paper,
+          episodeHeaderStamp(ep),
+        ),
+      )
+    }
+    if (pages.length === 0) return []
+    return [coverPage(coverLine(project, pick, chosen), size.width, size.height), ...pages]
+  }
+
+  const script = project.script
+  if (!script || script.source === 'pdf' || !script.fountain.trim()) return []
+  const pages = buildScriptPages(script.fountain, project.scenes, chosen, project.settings.paper)
   if (pages.length === 0) return []
   return [coverPage(coverLine(project, pick, chosen), size.width, size.height), ...pages]
 }
@@ -168,6 +249,11 @@ function idsFor(project: Project, pick: SidesPick): string[] {
     const day = shootDays(project).find((item) => item.dayId === pick.dayId)
     if (!day) return []
     return day.items.filter((item) => item.kind === 'scene').map((item) => item.sceneId)
+  }
+  if (pick.kind === 'episode') {
+    return project.scenes
+      .filter((scene) => !scene.omitted && scene.episodeId === pick.episodeId)
+      .map((scene) => scene.id)
   }
   if (pick.kind === 'set') {
     const key = pick.set.trim().toLowerCase()

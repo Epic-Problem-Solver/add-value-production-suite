@@ -21,10 +21,15 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import {
+  episodeLabel,
+  episodesOnScenes,
   newId,
   nonShootDayKinds,
+  projectBlocks,
+  projectEpisodes,
   type AtomicCommand,
   type Command,
+  type DayEpisodeBreakdown,
   type Element,
   type Location,
   type NonShootDayKind,
@@ -120,6 +125,7 @@ export function Stripboard({
   const [sortKey2, setSortKey2] = useState<StripSortKey | ''>('')
   const [sortKey3, setSortKey3] = useState<StripSortKey | ''>('')
   const [filter, setFilter] = useState<StripFilter>(emptyStripFilter)
+  const [episodeFilterValue, setEpisodeFilterValue] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('highlight')
   const [splitView, setSplitView] = useState(false)
   const [rightPane, setRightPane] = useState<string>('boneyard')
@@ -666,6 +672,51 @@ export function Stripboard({
     [filter, filterActive],
   )
 
+  const episodes = useMemo(() => projectEpisodes(project), [project])
+  const blocks = useMemo(() => projectBlocks(project), [project])
+  const episodeCodeById = useMemo(
+    () => new Map(episodes.map((episode) => [episode.id, episode.code])),
+    [episodes],
+  )
+  const dayEpisodesByDayId = useMemo(() => {
+    const map = new Map<string, DayEpisodeBreakdown[]>()
+    if (!project || episodes.length === 0) return map
+    let currentDayId: string | null = null
+    let bucket: Scene[] = []
+    const flush = () => {
+      if (!currentDayId) return
+      map.set(currentDayId, episodesOnScenes(project, bucket))
+    }
+    for (const strip of strips) {
+      if (strip.kind === 'day') {
+        flush()
+        currentDayId = strip.id
+        bucket = []
+        continue
+      }
+      if (!currentDayId || strip.kind !== 'scene' || strip.dayId !== currentDayId) continue
+      const scene = project.scenes.find((item) => item.id === strip.sceneId)
+      if (scene) bucket.push(scene)
+    }
+    flush()
+    return map
+  }, [episodes.length, project, strips])
+
+  function onEpisodeFilterChange(value: string) {
+    setEpisodeFilterValue(value)
+    if (!value) {
+      setFilter((current) => ({ ...current, episodeId: '', blockEpisodeIds: undefined }))
+      return
+    }
+    if (value.startsWith('block:')) {
+      const blockId = value.slice('block:'.length)
+      const ids = episodes.filter((ep) => ep.blockId === blockId).map((ep) => ep.id)
+      setFilter((current) => ({ ...current, episodeId: '', blockEpisodeIds: ids }))
+      return
+    }
+    setFilter((current) => ({ ...current, episodeId: value, blockEpisodeIds: undefined }))
+  }
+
   const visibleList = useCallback(
     (list: Strip[]): Strip[] => {
       if (!filterActive || filterMode !== 'isolate') return list
@@ -833,7 +884,10 @@ export function Stripboard({
                         id: 'sb-clear-filters',
                         label: copy.clearFilters,
                         icon: 'filter' as const,
-                        onSelect: () => setFilter(emptyStripFilter),
+                        onSelect: () => {
+                          setFilter(emptyStripFilter)
+                          setEpisodeFilterValue('')
+                        },
                       },
                     ]
                   : []),
@@ -1110,6 +1164,28 @@ export function Stripboard({
           </div>
           {strips.length > 0 ? (
             <section className="strip-filter-bar" aria-label={copy.filterBarHeading}>
+              {episodes.length > 0 ? (
+                <label>
+                  {copy.stripboardEpisodeFilter}
+                  <select
+                    aria-label={copy.stripboardEpisodeFilter}
+                    value={episodeFilterValue}
+                    onChange={(event) => onEpisodeFilterChange(event.target.value)}
+                  >
+                    <option value="">{copy.stripboardAllEpisodes}</option>
+                    {blocks.map((block) => (
+                      <option key={`block:${block.id}`} value={`block:${block.id}`}>
+                        {block.name}
+                      </option>
+                    ))}
+                    {episodes.map((episode) => (
+                      <option key={episode.id} value={episode.id}>
+                        {episodeLabel(episode)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label>
                 {copy.filterCast}
                 <select
@@ -1217,7 +1293,13 @@ export function Stripboard({
                       total: String(filterCounts.total),
                     })}
                   </span>
-                  <button type="button" onClick={() => setFilter(emptyStripFilter)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter(emptyStripFilter)
+                      setEpisodeFilterValue('')
+                    }}
+                  >
                     {copy.clearFilters}
                   </button>
                 </>
@@ -1471,6 +1553,8 @@ export function Stripboard({
                                   dndId={strip.id}
                                   strip={strip}
                                   scene={scene}
+                                  episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
+                                  dayEpisodes={strip.kind === 'day' ? dayEpisodesByDayId.get(strip.id) : undefined}
                                   location={location}
                                   castMembers={castForStrip(strip, scene)}
                                   dayDate={strip.kind === 'day' ? analysis?.dateByDayId.get(strip.id) : undefined}
@@ -1518,6 +1602,7 @@ export function Stripboard({
                                     dndId={strip.id}
                                     strip={strip}
                                     scene={scene}
+                                    episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
                                     location={location}
                                     castMembers={castForStrip(strip, scene)}
                                     conflicts={[]}
@@ -1561,6 +1646,7 @@ export function Stripboard({
                                       dndId={strip.id}
                                       strip={strip}
                                       scene={scene}
+                                      episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
                                       location={location}
                                       castMembers={castForStrip(strip, scene)}
                                       conflicts={[]}
@@ -1606,6 +1692,7 @@ export function Stripboard({
                                       dndId={`${PANE_B_PREFIX}${strip.id}`}
                                       strip={strip}
                                       scene={scene}
+                                      episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
                                       location={location}
                                       castMembers={castForStrip(strip, scene)}
                                       dayDate={strip.kind === 'day' ? rightAnalysis?.dateByDayId.get(strip.id) : undefined}
@@ -1653,6 +1740,7 @@ export function Stripboard({
                                         dndId={`${PANE_B_PREFIX}${strip.id}`}
                                         strip={strip}
                                         scene={scene}
+                                        episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
                                         location={location}
                                         castMembers={castForStrip(strip, scene)}
                                         conflicts={[]}
@@ -1693,6 +1781,8 @@ export function Stripboard({
                                 dndId={strip.id}
                                 strip={strip}
                                 scene={scene}
+                                episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
+                                dayEpisodes={strip.kind === 'day' ? dayEpisodesByDayId.get(strip.id) : undefined}
                                 location={location}
                                 castMembers={castForStrip(strip, scene)}
                                 dayDate={strip.kind === 'day' ? analysis?.dateByDayId.get(strip.id) : undefined}
@@ -1728,6 +1818,8 @@ export function Stripboard({
                                 dndId={strip.id}
                                 strip={strip}
                                 scene={scene}
+                                episodeCode={scene?.episodeId ? episodeCodeById.get(scene.episodeId) : undefined}
+                                dayEpisodes={strip.kind === 'day' ? dayEpisodesByDayId.get(strip.id) : undefined}
                                 location={location}
                                 castMembers={castForStrip(strip, scene)}
                                 conflicts={[]}
@@ -1767,6 +1859,8 @@ const SortableStrip = memo(function SortableStrip({
   dndId,
   strip,
   scene,
+  episodeCode,
+  dayEpisodes,
   location,
   castMembers,
   dayDate,
@@ -1790,6 +1884,8 @@ const SortableStrip = memo(function SortableStrip({
   dndId: string
   strip: Strip
   scene: Scene | null
+  episodeCode?: string
+  dayEpisodes?: readonly DayEpisodeBreakdown[]
   location: Location | null
   castMembers: (Element & { castId: number })[]
   dayDate?: string
@@ -1954,6 +2050,7 @@ const SortableStrip = memo(function SortableStrip({
       {strip.kind === 'scene' && scene ? (
         <>
           <span className="strip-label">{stripLabel(scene.intExt, scene.timeOfDay)}</span>
+          {episodeCode ? <span className="strip-episode-pill">{episodeCode}</span> : null}
           <span>{scene.number}</span>
           <span>{scene.heading}</span>
           {castMembers.length > 0 ? (
@@ -2018,6 +2115,15 @@ const SortableStrip = memo(function SortableStrip({
         <>
           <span className="strip-label">{strip.label}</span>
           {dayDate ? <span className="strip-day-date">{dayDate}</span> : null}
+          {dayEpisodes && dayEpisodes.length > 0 ? (
+            <span className="strip-day-episodes">
+              {dayEpisodes.map((entry) => (
+                <span key={entry.episodeId} className="strip-episode-pill" title={entry.title}>
+                  Ep {entry.code}: {formatEighths(entry.eighths)}
+                </span>
+              ))}
+            </span>
+          ) : null}
           {conflicts.map((conflict) => (
             <span
               key={conflict.id}

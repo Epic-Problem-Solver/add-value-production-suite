@@ -12,9 +12,11 @@ import {
   castingRoleTypes,
   castingStages,
   castingUnionStatuses,
+  castTiers,
   doodCodes,
   elementSources,
   elementStatuses,
+  episodeStatuses,
   fieldIdeaKinds,
   floorPlanItemKinds,
   gearOwnerships,
@@ -184,6 +186,7 @@ const highlightSchema = z.strictObject({
 
 const sceneSchema = z.strictObject({
   id,
+  episodeId: id.optional(),
   number: z.string(),
   omitted: z.boolean(),
   intExt: z.enum(intExts),
@@ -217,6 +220,8 @@ const elementSchema = z.strictObject({
   name: text,
   categoryIds: z.array(id),
   castId: z.number().int().positive().optional(),
+  castTier: z.enum(castTiers).optional(),
+  episodeGuarantee: z.number().int().nonnegative().optional(),
   notes: z.string(),
   photo: id.optional(),
   prepStatus: z.enum(prepStatuses).optional(),
@@ -230,6 +235,7 @@ const elementSchema = z.strictObject({
 const continuityEntrySchema = z.strictObject({
   id,
   elementId: id,
+  episodeId: id.optional(),
   storyDay: text,
   lookLabel: z.string(),
   wardrobe: z.string(),
@@ -580,6 +586,7 @@ const floorPlanSchema = z.strictObject({
 })
 const snapshotSchema = z.strictObject({
   id,
+  episodeId: id.optional(),
   fountain: z.string(),
   sceneIds: z.array(id),
   label: text.optional(),
@@ -873,6 +880,27 @@ function checkStrips(strips: Strip[], sceneIds: Set<string>, ctx: z.RefinementCt
   })
 }
 
+const productionBlockSchema = z.strictObject({
+  id,
+  name: text,
+  directorContactId: id.optional(),
+  notes: z.string(),
+})
+
+const episodeSchema = z.strictObject({
+  id,
+  code: text,
+  title: text,
+  seasonNumber: z.number().int().positive().optional(),
+  episodeNumber: z.number().int().positive().optional(),
+  blockId: id.optional(),
+  directorContactId: id.optional(),
+  writer: z.string().optional(),
+  status: z.enum(episodeStatuses).optional(),
+  script: scriptSchema.nullable(),
+  notes: z.string(),
+})
+
 const projectWorkspaceSchema = z
   .strictObject({
     preset: z.enum(projectPresetIds),
@@ -896,6 +924,9 @@ export const projectSchema = z
     archived: z.boolean(),
     hiddenModules: z.array(z.enum(moduleKeys)),
     workspace: projectWorkspaceSchema.optional(),
+    episodes: z.array(episodeSchema).optional(),
+    activeEpisodeId: id.optional(),
+    blocks: z.array(productionBlockSchema).optional(),
     settings: settingsSchema,
     script: scriptSchema.nullable(),
     scenes: z.array(sceneSchema),
@@ -929,6 +960,32 @@ export const projectSchema = z
   })
   .superRefine((project, ctx) => {
     duplicate(project.hiddenModules, 'module', ctx, ['hiddenModules'])
+    if (project.episodes) {
+      duplicate(
+        project.episodes.map((episode) => episode.id),
+        'episode id',
+        ctx,
+        ['episodes'],
+      )
+      if (
+        project.activeEpisodeId &&
+        !project.episodes.some((episode) => episode.id === project.activeEpisodeId)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'activeEpisodeId does not match an episode.',
+          path: ['activeEpisodeId'],
+        })
+      }
+    }
+    if (project.blocks) {
+      duplicate(
+        project.blocks.map((block) => block.id),
+        'block id',
+        ctx,
+        ['blocks'],
+      )
+    }
     duplicate(
       project.scenes.map((scene) => scene.id),
       'scene id',
@@ -1238,6 +1295,7 @@ export const projectSchema = z
 
 const scenePatchSchema = z
   .strictObject({
+    episodeId: id.nullable().optional(),
     number: z.string().optional(),
     omitted: z.boolean().optional(),
     intExt: z.enum(intExts).optional(),
@@ -1273,6 +1331,8 @@ const elementPatchSchema = z
     name: text.optional(),
     categoryIds: z.array(id).optional(),
     castId: z.number().int().positive().nullable().optional(),
+    castTier: z.enum(castTiers).nullable().optional(),
+    episodeGuarantee: z.number().int().nonnegative().nullable().optional(),
     notes: z.string().optional(),
     photo: id.nullable().optional(),
     prepStatus: z.enum(prepStatuses).nullable().optional(),
@@ -1287,6 +1347,7 @@ const elementPatchSchema = z
 const continuityEntryPatchSchema = z
   .strictObject({
     elementId: id.optional(),
+    episodeId: id.nullable().optional(),
     storyDay: text.optional(),
     lookLabel: z.string().optional(),
     wardrobe: z.string().optional(),
@@ -1493,6 +1554,28 @@ const tagSchema = {
   occurrence: z.number().int().positive(),
 }
 
+const productionBlockPatchSchema = z
+  .strictObject({
+    name: text.optional(),
+    directorContactId: id.nullable().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
+const episodePatchSchema = z
+  .strictObject({
+    code: text.optional(),
+    title: text.optional(),
+    seasonNumber: z.number().int().positive().nullable().optional(),
+    episodeNumber: z.number().int().positive().nullable().optional(),
+    blockId: id.nullable().optional(),
+    directorContactId: id.nullable().optional(),
+    writer: z.string().nullable().optional(),
+    status: z.enum(episodeStatuses).nullable().optional(),
+    notes: z.string().optional(),
+  })
+  .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
+
 const atomicCommandOptions = [
   z.strictObject({ type: z.literal('rename-project'), title: z.string().min(1) }),
   z
@@ -1655,6 +1738,13 @@ const atomicCommandOptions = [
     candidateId: id,
     rank: castingRankSchema.nullable(),
   }),
+  z.strictObject({ type: z.literal('add-episode'), episode: episodeSchema }),
+  z.strictObject({ type: z.literal('update-episode'), episodeId: id, patch: episodePatchSchema }),
+  z.strictObject({ type: z.literal('remove-episode'), episodeId: id }),
+  z.strictObject({ type: z.literal('set-active-episode'), episodeId: id }),
+  z.strictObject({ type: z.literal('add-block'), block: productionBlockSchema }),
+  z.strictObject({ type: z.literal('update-block'), blockId: id, patch: productionBlockPatchSchema }),
+  z.strictObject({ type: z.literal('remove-block'), blockId: id }),
 ] as const
 
 const atomicCommandSchema = z.discriminatedUnion('type', atomicCommandOptions)

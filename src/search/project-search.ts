@@ -174,6 +174,33 @@ export function searchProject(
     return hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, limit)
   }
 
+  // TV Episodes
+  if (visible('episodes')) {
+    for (const ep of project.episodes ?? []) {
+      const score = matchTokens(
+        [
+          [ep.code, 10],
+          [ep.title, 9],
+          [ep.writer ?? '', 5],
+          [ep.status ?? '', 4],
+          [ep.notes, 3],
+        ],
+        tokens,
+      )
+      if (score > 0) {
+        hits.push({
+          id: `ep:${ep.id}`,
+          title: `Ep ${ep.code} · ${ep.title}`,
+          snippet: compact(ep.writer || ep.notes || ep.status || 'Episode'),
+          moduleId: 'episodes',
+          phaseLabel: phaseLabelFor('episodes'),
+          sectionLabel: sectionPath('episodes'),
+          score: score + 1,
+        })
+      }
+    }
+  }
+
   // Scenes (Script + Breakdown)
   for (const scene of project.scenes) {
     const score = matchTokens(

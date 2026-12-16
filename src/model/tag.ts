@@ -1,6 +1,7 @@
 import { parseFountain, splitLines } from '../import/fountain'
 import { paginate } from '../paginate/paginate'
 import { profileForPaper } from '../paginate/profiles'
+import { activeEpisodeScenes } from './episodes'
 import { newId } from './ids'
 import type { Highlight, Id, Project, Scene, Script } from './types'
 
@@ -193,6 +194,7 @@ function keepScene(previous: Scene, fresh: Scene, locked: boolean, text: string)
     elementIds: [...previous.elementIds],
     highlights: retargetHighlights(previous.highlights, text),
   }
+  if (previous.episodeId) next.episodeId = previous.episodeId
   if (previous.locationId) next.locationId = previous.locationId
   if (previous.storyDay) next.storyDay = previous.storyDay
   if (previous.estPrepMin !== undefined) next.estPrepMin = previous.estPrepMin
@@ -221,7 +223,7 @@ export function reviseScript(project: Project, fountain: string, ids: () => Id =
           }
         })
       : parsed.scenes
-  const pairs = matchScenes(project.scenes, measured, project.script.locked)
+  const pairs = matchScenes(activeEpisodeScenes(project), measured, project.script.locked)
   const scenes = measured.map((fresh, index) => {
     const previous = pairs.get(index)
     if (!previous) return fresh

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FILM_MODULE_KEYS,
   apply,
   buildWorkspaceForPreset,
   createProject,
@@ -20,8 +21,8 @@ describe('project workspace presets', () => {
     expect(legacy.workspace).toBeUndefined()
     expect(getProjectPreset(legacy).id).toBe('studio-feature')
     expect(getProjectFormat(legacy)).toBe('film')
-    expect(resolveVisibleModuleSet(legacy).size).toBe(moduleKeys.length)
-    expect(resolveHiddenModules(legacy)).toEqual([])
+    expect(resolveVisibleModuleSet(legacy).size).toBe(FILM_MODULE_KEYS.length)
+    expect(resolveHiddenModules(legacy)).toEqual(['episodes'])
     expect(isWorkspaceCustomized(legacy)).toBe(false)
   })
 

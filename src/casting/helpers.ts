@@ -55,6 +55,10 @@ export const castingUnionLabels: Record<CastingUnionStatus, string> = {
 export const castingRoleTypeLabels: Record<CastingRoleType, string> = {
   lead: 'Lead',
   supporting: 'Supporting',
+  'series-regular': 'Series regular',
+  recurring: 'Recurring',
+  'guest-star': 'Guest star',
+  'co-star': 'Co-star',
   'day-player': 'Day player',
   cameo: 'Cameo',
   voice: 'Voice / VO',

@@ -1,6 +1,7 @@
 export const moduleKeys = [
   'script',
   'ideas',
+  'episodes',
   'mood-boards',
   'storyboards',
   'shot-lists',
@@ -36,6 +37,57 @@ export const projectPresetIds = [
   'custom',
 ] as const
 export type ProjectPresetId = (typeof projectPresetIds)[number]
+
+export const episodeStatuses = ['outline', 'draft', 'prep', 'shooting', 'post', 'locked'] as const
+export type EpisodeStatus = (typeof episodeStatuses)[number]
+
+export const castTiers = [
+  'series-regular',
+  'recurring',
+  'guest-star',
+  'co-star',
+  'day-player',
+] as const
+export type CastTier = (typeof castTiers)[number]
+
+export interface ProductionBlock {
+  id: Id
+  name: string
+  directorContactId?: Id
+  notes: string
+}
+
+export interface ProductionBlockPatch {
+  name?: string
+  directorContactId?: Id | null
+  notes?: string
+}
+
+export interface Episode {
+  id: Id
+  code: string
+  title: string
+  seasonNumber?: number
+  episodeNumber?: number
+  blockId?: Id
+  directorContactId?: Id
+  writer?: string
+  status?: EpisodeStatus
+  script: Script | null
+  notes: string
+}
+
+export interface EpisodePatch {
+  code?: string
+  title?: string
+  seasonNumber?: number | null
+  episodeNumber?: number | null
+  blockId?: Id | null
+  directorContactId?: Id | null
+  writer?: string | null
+  status?: EpisodeStatus | null
+  notes?: string
+}
 
 export interface ProjectWorkspace {
   preset: ProjectPresetId
@@ -455,6 +507,13 @@ export const commandTypes = [
   'update-casting-consideration',
   'remove-casting-consideration',
   'set-casting-rank',
+  'add-episode',
+  'update-episode',
+  'remove-episode',
+  'set-active-episode',
+  'add-block',
+  'update-block',
+  'remove-block',
   'batch',
 ] as const
 
@@ -500,6 +559,7 @@ export interface Highlight {
 
 export interface Scene {
   id: Id
+  episodeId?: Id
   number: string
   omitted: boolean
   intExt: IntExt
@@ -533,6 +593,8 @@ export interface Element {
   name: string
   categoryIds: Id[]
   castId?: number
+  castTier?: CastTier
+  episodeGuarantee?: number
   notes: string
   photo?: string
   prepStatus?: PrepStatus
@@ -546,6 +608,7 @@ export interface Element {
 export interface ContinuityEntry {
   id: Id
   elementId: Id
+  episodeId?: Id
   storyDay: string
   lookLabel: string
   wardrobe: string
@@ -556,6 +619,7 @@ export interface ContinuityEntry {
 
 export interface ContinuityEntryPatch {
   elementId?: Id
+  episodeId?: Id | null
   storyDay?: string
   lookLabel?: string
   wardrobe?: string
@@ -865,6 +929,7 @@ export interface FloorPlanPatch {
 /** Stage 8. Script text plus the scene ids it was saved with. */
 export interface Snapshot {
   id: Id
+  episodeId?: Id
   fountain: string
   sceneIds: Id[]
   label?: string
@@ -1032,6 +1097,10 @@ export type CastingUnionStatus = (typeof castingUnionStatuses)[number]
 export const castingRoleTypes = [
   'lead',
   'supporting',
+  'series-regular',
+  'recurring',
+  'guest-star',
+  'co-star',
   'day-player',
   'cameo',
   'voice',
@@ -1166,6 +1235,10 @@ export interface Project {
   hiddenModules: ModuleKey[]
   /** Optional per-project tailored workflow preset & overrides. Format stays 1. */
   workspace?: ProjectWorkspace
+  /** Episodic TV episodes and production blocks. Absent on single-film files. Format stays 1. */
+  episodes?: Episode[]
+  activeEpisodeId?: Id
+  blocks?: ProductionBlock[]
   settings: ProjectSettings
   script: Script | null
   scenes: Scene[]
@@ -1213,6 +1286,7 @@ export interface Project {
 }
 
 export interface ScenePatch {
+  episodeId?: Id | null
   number?: string
   omitted?: boolean
   intExt?: IntExt
@@ -1244,6 +1318,8 @@ export interface ElementPatch {
   name?: string
   categoryIds?: Id[]
   castId?: number | null
+  castTier?: CastTier | null
+  episodeGuarantee?: number | null
   notes?: string
   photo?: string | null
   prepStatus?: PrepStatus | null
@@ -1400,6 +1476,13 @@ export type AtomicCommand =
   | { type: 'update-casting-consideration'; considerationId: Id; patch: CastingConsiderationPatch }
   | { type: 'remove-casting-consideration'; considerationId: Id }
   | { type: 'set-casting-rank'; elementId: Id; candidateId: Id; rank: CastingRank | null }
+  | { type: 'add-episode'; episode: Episode }
+  | { type: 'update-episode'; episodeId: Id; patch: EpisodePatch }
+  | { type: 'remove-episode'; episodeId: Id }
+  | { type: 'set-active-episode'; episodeId: Id }
+  | { type: 'add-block'; block: ProductionBlock }
+  | { type: 'update-block'; blockId: Id; patch: ProductionBlockPatch }
+  | { type: 'remove-block'; blockId: Id }
 
 export type Command = AtomicCommand | { type: 'batch'; commands: AtomicCommand[] }
 

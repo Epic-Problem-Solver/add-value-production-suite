@@ -121,7 +121,14 @@ export function Home({
     const trimmed = newProjectTitle.trim()
     if (!trimmed || creatingProject) return
     setCreatingProject(true)
-    const workspace = buildWorkspaceForPreset(newProjectPreset, { visibleModules: newProjectModules })
+    const format =
+      newProjectModules.includes('episodes') || presetById(newProjectPreset).format === 'episodic'
+        ? 'episodic'
+        : 'film'
+    const workspace = buildWorkspaceForPreset(newProjectPreset, {
+      format,
+      visibleModules: newProjectModules,
+    })
     const id = await library.create(trimmed, workspace)
     if (id) {
       closeNewProject(false)
