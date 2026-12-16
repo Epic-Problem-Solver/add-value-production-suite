@@ -391,18 +391,17 @@ test('new project keeps open state across reload and exposes Script, Ideas, Mood
   await expect(page.locator('.project-title')).toHaveText('First Film')
   await expect(page.getByRole('button', { name: copy.startWriting })).toBeVisible()
 
-  // Ideas stays usable after reload
+  // Ideas stays usable after reload (auto-saves borderless doc)
   await openSection(page, 'Ideas')
   await page.reload()
   await page.getByRole('textbox', { name: copy.captureIdeaTitle }).fill('Opening sunrise shot')
-  await page.getByRole('button', { name: copy.captureSaveIdea }).click()
-  await expect(page.locator('.capture-list')).toContainText('Opening sunrise shot')
+  await expect(page.getByRole('complementary', { name: 'Captured docs' })).toContainText('Opening sunrise shot')
 
   // Mood boards and Storyboards stay usable after reload and support 1-click creation
   await openSection(page, 'Mood boards')
   await page.reload()
   await page.getByRole('button', { name: copy.addMoodBoard }).click()
-  await expect(page.getByRole('combobox', { name: copy.selectMoodBoard })).toContainText('Mood board 1')
+  await expect(page.getByRole('list', { name: copy.selectMoodBoard })).toContainText('Mood board 1')
 
   await openSection(page, 'Storyboards')
   await page.reload()

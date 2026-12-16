@@ -222,13 +222,15 @@ export function Home({
       }}
     >
       <div className="home-hero ui-card">
-        <p className="home-lead">{copy.homeLead}</p>
+        <div className="home-hero-copy">
+          <span className="meta-pill meta-pill-accent">{copy.homeEyebrow}</span>
+          <p className="home-hero-title">{copy.homeHeroTitle}</p>
+          <p className="home-lead">{copy.homeLead}</p>
+        </div>
         <div className="home-actions">
-          <button type="button" className="primary" onClick={onImport}>
-            {copy.importScript}
-          </button>
           <button
             type="button"
+            className="primary"
             onClick={(event) => {
               newProjectTrigger.current = event.currentTarget
               setNewProjectTitle('')
@@ -236,6 +238,9 @@ export function Home({
             }}
           >
             {copy.newProject}
+          </button>
+          <button type="button" className="home-action-secondary" onClick={onImport}>
+            {copy.importScript}
           </button>
           <button
             type="button"
@@ -248,16 +253,6 @@ export function Home({
           <button type="button" onClick={() => void chooseProjectFile()}>
             {copy.openProjectFile}
           </button>
-          {archived.length > 0 ? (
-            <button
-              type="button"
-              className="btn-ghost"
-              aria-pressed={archivedOpen}
-              onClick={() => setArchivedOpen((open) => !open)}
-            >
-              {fill(copy.showArchived, { n: String(archived.length) })}
-            </button>
-          ) : null}
         </div>
       </div>
       <input
@@ -271,51 +266,108 @@ export function Home({
       />
       {openName ? <p className="file-name">{openName}</p> : null}
       {library.error ? <p className="error">{copy.projectsUnreadable}</p> : null}
-      {records !== null && records.length === 0 && !library.error ? <p>{copy.homeEmpty}</p> : null}
-      {shown.length > 0 ? (
-        <ul className="project-list">
-          {shown.map((row) => (
-            <ProjectRow
-              key={row.project.id}
-              row={row}
-              renaming={renamingId === row.project.id}
-              menuOpen={openMenuId === row.project.id}
-              onToggleMenu={() =>
-                setOpenMenuId((current) => (current === row.project.id ? null : row.project.id))
-              }
-              onCloseMenu={() => setOpenMenuId((current) => (current === row.project.id ? null : current))}
-              onOpen={() => onOpen(row.project.id)}
-              onRenameStart={() => {
-                setOpenMenuId(null)
-                setRenamingId(row.project.id)
-              }}
-              onRename={(title) => {
-                setRenamingId(null)
-                void library.change(row.project.id, { type: 'rename-project', title })
-              }}
-              onRenameCancel={() => setRenamingId(null)}
-              onGroup={(group) => {
-                void library.change(row.project.id, {
-                  type: 'set-project-meta',
-                  group: group.trim() ? group : null,
-                })
-              }}
-              onArchive={(archivedNow) => {
-                setOpenMenuId(null)
-                void library.change(row.project.id, { type: 'set-archived', archived: archivedNow })
-              }}
-              onHidden={(hiddenModules) => {
-                void library.change(row.project.id, { type: 'set-hidden-modules', hiddenModules })
-              }}
-              onDelete={(button) => {
-                setOpenMenuId(null)
-                deleteTrigger.current = button
-                setPendingDelete(row)
-              }}
-            />
-          ))}
-        </ul>
-      ) : null}
+
+      <section className="home-projects-section" aria-labelledby="home-projects-heading">
+        <div className="home-section-head">
+          <div className="home-section-title-row">
+            <h2 id="home-projects-heading">{copy.homeProjectsHeading}</h2>
+            {records !== null ? <span className="meta-pill">{active.length}</span> : null}
+          </div>
+          {archived.length > 0 ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-pressed={archivedOpen}
+              onClick={() => setArchivedOpen((open) => !open)}
+            >
+              {fill(copy.showArchived, { n: String(archived.length) })}
+            </button>
+          ) : null}
+        </div>
+        {records !== null && records.length === 0 && !library.error ? (
+          <div className="guided-empty-card home-empty-card">
+            <p>{copy.homeEmpty}</p>
+            <p className="help">{copy.homeEmptyHint}</p>
+          </div>
+        ) : null}
+        {shown.length > 0 ? (
+          <ul className="project-list">
+            {shown.map((row) => (
+              <ProjectRow
+                key={row.project.id}
+                row={row}
+                renaming={renamingId === row.project.id}
+                menuOpen={openMenuId === row.project.id}
+                onToggleMenu={() =>
+                  setOpenMenuId((current) => (current === row.project.id ? null : row.project.id))
+                }
+                onCloseMenu={() => setOpenMenuId((current) => (current === row.project.id ? null : current))}
+                onOpen={() => onOpen(row.project.id)}
+                onRenameStart={() => {
+                  setOpenMenuId(null)
+                  setRenamingId(row.project.id)
+                }}
+                onRename={(title) => {
+                  setRenamingId(null)
+                  void library.change(row.project.id, { type: 'rename-project', title })
+                }}
+                onRenameCancel={() => setRenamingId(null)}
+                onGroup={(group) => {
+                  void library.change(row.project.id, {
+                    type: 'set-project-meta',
+                    group: group.trim() ? group : null,
+                  })
+                }}
+                onArchive={(archivedNow) => {
+                  setOpenMenuId(null)
+                  void library.change(row.project.id, { type: 'set-archived', archived: archivedNow })
+                }}
+                onHidden={(hiddenModules) => {
+                  void library.change(row.project.id, { type: 'set-hidden-modules', hiddenModules })
+                }}
+                onDelete={(button) => {
+                  setOpenMenuId(null)
+                  deleteTrigger.current = button
+                  setPendingDelete(row)
+                }}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="home-workflow" aria-labelledby="home-workflow-heading">
+        <h2 id="home-workflow-heading" className="home-workflow-heading">
+          {copy.homeWorkflowHeading}
+        </h2>
+        <ol className="home-workflow-grid">
+          <li className="home-phase-card" data-phase="write">
+            <span className="home-phase-num">01</span>
+            <strong className="home-phase-name">Write</strong>
+            <span className="home-phase-desc">{copy.homePhaseWriteDesc}</span>
+          </li>
+          <li className="home-phase-card" data-phase="visualize">
+            <span className="home-phase-num">02</span>
+            <strong className="home-phase-name">Visualize</strong>
+            <span className="home-phase-desc">{copy.homePhaseVisualizeDesc}</span>
+          </li>
+          <li className="home-phase-card" data-phase="breakdown">
+            <span className="home-phase-num">03</span>
+            <strong className="home-phase-name">Breakdown</strong>
+            <span className="home-phase-desc">{copy.homePhaseBreakdownDesc}</span>
+          </li>
+          <li className="home-phase-card" data-phase="plan">
+            <span className="home-phase-num">04</span>
+            <strong className="home-phase-name">Plan</strong>
+            <span className="home-phase-desc">{copy.homePhasePlanDesc}</span>
+          </li>
+          <li className="home-phase-card" data-phase="shoot">
+            <span className="home-phase-num">05</span>
+            <strong className="home-phase-name">Shoot</strong>
+            <span className="home-phase-desc">{copy.homePhaseShootDesc}</span>
+          </li>
+        </ol>
+      </section>
       {newProjectOpen ? (
         <dialog
           ref={newProjectDialogRef}
@@ -568,106 +620,121 @@ function ProjectRow({
         })
       }}
     >
-      <div className="project-row-main">
-        {renaming ? (
-          <TitleField
-            id={`title-${project.id}`}
-            title={project.title}
-            onRename={onRename}
-            onCancel={onRenameCancel}
-          />
-        ) : (
-          <a
-            className="project-open-btn"
-            href="#/script"
-            data-tip="Open this project to edit its script, breakdown, schedule, and call sheets."
-            onClick={(event) => {
-              event.preventDefault()
-              onOpen()
-            }}
+      <div className="project-card-top">
+        <div className="project-row-main">
+          {renaming ? (
+            <TitleField
+              id={`title-${project.id}`}
+              title={project.title}
+              onRename={onRename}
+              onCancel={onRenameCancel}
+            />
+          ) : (
+            <a
+              className="project-open-btn"
+              href="#/script"
+              data-tip="Open this project to edit its script, breakdown, schedule, and call sheets."
+              onClick={(event) => {
+                event.preventDefault()
+                onOpen()
+              }}
+            >
+              {project.title}
+            </a>
+          )}
+        </div>
+
+        <div className="project-menu" ref={menuRef}>
+          <button
+            ref={triggerRef}
+            type="button"
+            className="project-menu-trigger btn-ghost"
+            aria-label={fill(copy.projectActionsFor, { title: project.title })}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={onToggleMenu}
           >
-            {project.title}
-          </a>
-        )}
-        <time dateTime={row.savedAt}>{formatSavedAt(row.savedAt, project.settings.timeZone)}</time>
-        {project.workspace &&
-        (project.workspace.preset !== DEFAULT_PRESET_ID || getProjectFormat(project) === 'episodic') ? (
-          <span className="project-preset-badge">{getProjectPreset(project).shortLabel}</span>
-        ) : null}
-        {project.group ? <span className="project-group-badge">{project.group}</span> : null}
+            <span aria-hidden="true">⋯</span>
+          </button>
+
+          {menuOpen ? (
+            <div className="project-menu-popover" role="region" aria-label={fill(copy.projectActionsFor, { title: project.title })}>
+              <div className="project-menu-actions">
+                {renaming ? null : (
+                  <button type="button" className="project-menu-item" onClick={onRenameStart}>
+                    {copy.renameProject}
+                  </button>
+                )}
+                <button type="button" className="project-menu-item" onClick={() => onArchive(!project.archived)}>
+                  {project.archived ? copy.restoreProject : copy.archiveProject}
+                </button>
+                <button
+                  type="button"
+                  className="project-menu-item"
+                  onClick={() => {
+                    if (triggerRef.current) onDelete(triggerRef.current)
+                  }}
+                >
+                  {copy.deleteProject}
+                </button>
+              </div>
+
+              <hr className="project-menu-divider" />
+
+              <label className="project-menu-group" htmlFor={`group-${project.id}`}>
+                {copy.group}
+                <input
+                  id={`group-${project.id}`}
+                  type="text"
+                  defaultValue={project.group ?? ''}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur()
+                  }}
+                  onBlur={(event) => {
+                    const next = event.target.value
+                    if (next !== (project.group ?? '')) onGroup(next)
+                  }}
+                />
+              </label>
+
+              <details className="hide-modules">
+                <summary>{copy.hideUnused}</summary>
+                <fieldset>
+                  <legend>{copy.hideUnused}</legend>
+                  {moduleKeys.map((key) => (
+                    <label key={key} className="check">
+                      <input
+                        type="checkbox"
+                        checked={!isModuleVisible(project, key)}
+                        onChange={(event) => onHidden(toggleHidden(project, key, event.target.checked))}
+                      />
+                      {moduleLabels[key]}
+                    </label>
+                  ))}
+                </fieldset>
+              </details>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="project-menu" ref={menuRef}>
-        <button
-          ref={triggerRef}
-          type="button"
-          className="project-menu-trigger"
-          aria-label={fill(copy.projectActionsFor, { title: project.title })}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={onToggleMenu}
-        >
-          <span aria-hidden="true">⋯</span>
-        </button>
+      <p className="project-card-stats">{projectSummary(project)}</p>
 
-        {menuOpen ? (
-          <div className="project-menu-popover" role="region" aria-label={fill(copy.projectActionsFor, { title: project.title })}>
-            <div className="project-menu-actions">
-              {renaming ? null : (
-                <button type="button" className="project-menu-item" onClick={onRenameStart}>
-                  {copy.renameProject}
-                </button>
-              )}
-              <button type="button" className="project-menu-item" onClick={() => onArchive(!project.archived)}>
-                {project.archived ? copy.restoreProject : copy.archiveProject}
-              </button>
-              <button
-                type="button"
-                className="project-menu-item"
-                onClick={() => {
-                  if (triggerRef.current) onDelete(triggerRef.current)
-                }}
-              >
-                {copy.deleteProject}
-              </button>
-            </div>
-
-            <hr className="project-menu-divider" />
-
-            <label className="project-menu-group" htmlFor={`group-${project.id}`}>
-              {copy.group}
-              <input
-                id={`group-${project.id}`}
-                type="text"
-                defaultValue={project.group ?? ''}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur()
-                }}
-                onBlur={(event) => {
-                  const next = event.target.value
-                  if (next !== (project.group ?? '')) onGroup(next)
-                }}
-              />
-            </label>
-
-            <details className="hide-modules">
-              <summary>{copy.hideUnused}</summary>
-              <fieldset>
-                <legend>{copy.hideUnused}</legend>
-                {moduleKeys.map((key) => (
-                  <label key={key} className="check">
-                    <input
-                      type="checkbox"
-                      checked={!isModuleVisible(project, key)}
-                      onChange={(event) => onHidden(toggleHidden(project, key, event.target.checked))}
-                    />
-                    {moduleLabels[key]}
-                  </label>
-                ))}
-              </fieldset>
-            </details>
-          </div>
-        ) : null}
+      <div className="project-card-footer">
+        <div className="project-card-badges">
+          {project.workspace &&
+          (project.workspace.preset !== DEFAULT_PRESET_ID || getProjectFormat(project) === 'episodic') ? (
+            <span className="project-preset-badge">{getProjectPreset(project).shortLabel}</span>
+          ) : null}
+          {project.group ? <span className="project-group-badge">{project.group}</span> : null}
+          {project.archived ? <span className="project-group-badge">{copy.homeArchivedBadge}</span> : null}
+        </div>
+        <div className="project-card-meta">
+          <time dateTime={row.savedAt}>{formatSavedAt(row.savedAt, project.settings.timeZone)}</time>
+          <span className="project-open-cue" aria-hidden="true">
+            {copy.homeOpenCue}
+          </span>
+        </div>
       </div>
     </li>
   )
@@ -726,6 +793,21 @@ function toggleHidden(project: Project, key: ModuleKey, hidden: boolean): Module
   const current = resolveHiddenModules(project)
   if (hidden) return current.includes(key) ? current : [...current, key]
   return current.filter((item) => item !== key)
+}
+
+function projectSummary(project: Project): string {
+  const parts: string[] = []
+  const activeScenes = project.scenes.filter((scene) => !scene.omitted).length
+  if (activeScenes > 0) parts.push(`${activeScenes} ${activeScenes === 1 ? 'scene' : 'scenes'}`)
+  const activeSchedule = project.schedules.find((sched) => sched.id === project.activeScheduleId) ?? project.schedules[0]
+  const shootDayCount = activeSchedule
+    ? activeSchedule.strips.filter((strip) => strip.kind === 'day').length
+    : 0
+  if (shootDayCount > 0) parts.push(`${shootDayCount} ${shootDayCount === 1 ? 'shoot day' : 'shoot days'}`)
+  const ideaCount = project.ideas?.length ?? 0
+  if (ideaCount > 0) parts.push(`${ideaCount} ${ideaCount === 1 ? 'idea' : 'ideas'}`)
+  if (parts.length === 0) return copy.homeNoScriptYet
+  return parts.join(' · ')
 }
 
 function formatSavedAt(iso: string, timeZone: string): string {

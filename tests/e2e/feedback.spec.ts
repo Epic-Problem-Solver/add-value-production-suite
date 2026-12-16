@@ -9,7 +9,7 @@ test('Feedback button appears next to Save/Download project file and submits via
   await page.goto('/')
 
   // Verify Feedback button is immediately next to Save/Download project file in the top bar
-  const topbarButtons = page.locator('.topbar > button')
+  const topbarButtons = page.locator('.topbar button')
   await expect(topbarButtons.filter({ hasText: copy.feedbackLabel })).toBeVisible()
   const labels = (await topbarButtons.allTextContents()).map((text) => text.trim())
   const feedbackIndex = labels.indexOf(copy.feedbackLabel)

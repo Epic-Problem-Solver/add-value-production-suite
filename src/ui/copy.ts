@@ -1530,6 +1530,19 @@ export const copy = {
   workspaceHiddenSearchSnippet: 'Hidden tool — enable & open {label}',
   workspaceShowAllTools: 'Show all tools',
   workspaceToolkitEmptyFilter: 'No tools match that filter.',
+  // Home landing clarity
+  homeEyebrow: 'Local-first · Offline-ready · One .avps file',
+  homeHeroTitle: 'From first draft to wrap, all in one place.',
+  homeEmptyHint: 'Pick a starting point above — or load the sample project to explore a full shoot.',
+  homeWorkflowHeading: 'How Production Suite works',
+  homePhaseWriteDesc: 'Screenplay, beat cards & field ideas',
+  homePhaseVisualizeDesc: 'Mood boards, storyboards & shot lists',
+  homePhaseBreakdownDesc: 'Tag cast, props, wardrobe & prep',
+  homePhasePlanDesc: 'Stripboard, DOOD, budget & locations',
+  homePhaseShootDesc: 'Call sheets, sides, set log & DPR',
+  homeArchivedBadge: 'Archived',
+  homeNoScriptYet: 'No script yet',
+  homeOpenCue: 'Open →',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {
