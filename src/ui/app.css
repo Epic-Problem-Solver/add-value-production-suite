@@ -10666,3 +10666,595 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   font-weight: 700;
   color: var(--color-success);
 }
+
+/* Obsidian-Style Idea Capture Workspace (Desktop Top Toolbar / Mobile Bottom Toolbar) */
+
+.app.app-ideas {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app.app-ideas .shell {
+  height: 100%;
+  min-height: 0;
+}
+
+.app.app-ideas .screen-ideas {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.screen-ideas .screen-header {
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.idea-workspace {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.idea-hidden-file {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.idea-sidebar {
+  width: 17.5rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.idea-sidebar[data-desktop-open='false'] {
+  display: none;
+}
+
+.idea-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.idea-sidebar-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.idea-sidebar-title-row h2 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.idea-count-badge {
+  font-size: var(--font-size-xs);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  border: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.idea-sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.idea-sidebar-new {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  font-weight: 700;
+}
+
+.idea-sidebar-close-mobile {
+  display: none;
+}
+
+.idea-sidebar-empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-3);
+  font-size: var(--density-font-small);
+  color: var(--color-text-muted);
+}
+
+.idea-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.idea-doc-item {
+  margin: 0;
+}
+
+.idea-doc-btn {
+  width: 100%;
+  min-height: var(--density-target);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid transparent;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.idea-doc-btn:hover {
+  background: var(--color-surface-2);
+  border-color: var(--color-border);
+}
+
+.idea-doc-item.active .idea-doc-btn {
+  background: var(--color-surface-2);
+  border-color: var(--color-accent);
+}
+
+.idea-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.idea-doc-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.idea-doc-snippet {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.idea-doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.idea-doc-tag {
+  color: var(--color-accent-text);
+}
+
+.idea-editor-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+
+.idea-toolbar {
+  order: 0;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  z-index: 20;
+}
+
+.idea-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.idea-toolbar-right {
+  margin-left: auto;
+}
+
+.idea-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.idea-tool-btn:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface-2);
+}
+
+.idea-tool-btn.active {
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.idea-tool-btn-icon {
+  min-width: 2.25rem;
+  padding: 0 var(--space-2);
+}
+
+.idea-tool-btn-danger:hover {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.idea-tool-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.idea-docs-toggle-mobile {
+  display: none;
+}
+
+.idea-save-pill {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  padding: 0 var(--space-1);
+}
+
+.idea-popover-wrap {
+  position: relative;
+}
+
+.idea-popover {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  min-width: 14rem;
+  max-width: min(19rem, calc(100vw - var(--space-4)));
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border-radius: var(--radius-panel);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  z-index: 45;
+}
+
+.idea-popover-item {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  justify-content: flex-start;
+}
+
+.idea-popover-item:hover,
+.idea-popover-item.active {
+  background: var(--color-surface-2);
+  color: var(--color-accent-text);
+}
+
+.idea-popover-divider {
+  padding: var(--space-1) var(--space-2) 0;
+  margin-top: var(--space-1);
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.idea-recording-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.idea-rec-dot {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.idea-rec-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.idea-rec-timer {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.idea-rec-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.idea-notice {
+  order: 1;
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  background: var(--color-surface-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.idea-canvas-scroll {
+  order: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.idea-page {
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+}
+
+.idea-header-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  box-shadow: none;
+}
+
+.idea-header-input:focus,
+.idea-header-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.idea-header-input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.65;
+}
+
+.idea-body-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.idea-body-textarea {
+  width: 100%;
+  border: 0;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-md);
+  line-height: 1.65;
+  resize: none;
+  overflow: hidden;
+  box-sizing: border-box;
+  box-shadow: none;
+}
+
+.idea-body-textarea:focus,
+.idea-body-textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.idea-body-textarea::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.65;
+}
+
+.idea-voice-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.idea-voice-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.idea-voice-card-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.idea-voice-card-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.idea-voice-card-meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.idea-voice-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.idea-voice-action-btn {
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.idea-voice-audio {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+}
+
+.idea-mobile-backdrop {
+  display: none;
+}
+
+/* Mobile (Phone Posture): Dock toolbar at the bottom, single-pane writing canvas, slide-over docs list */
+html[data-posture='phone'] .screen-ideas .screen-header {
+  padding: var(--space-2) var(--space-3);
+}
+
+html[data-posture='phone'] .idea-docs-toggle-desktop {
+  display: none;
+}
+
+html[data-posture='phone'] .idea-docs-toggle-mobile {
+  display: inline-flex;
+}
+
+html[data-posture='phone'] .idea-toolbar-format,
+html[data-posture='phone'] .idea-save-pill {
+  display: none;
+}
+
+html[data-posture='phone'] .idea-sidebar,
+html[data-posture='phone'] .idea-sidebar[data-desktop-open='false'] {
+  display: flex;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(20rem, 88vw);
+  z-index: 65;
+  transform: translateX(-105%);
+  transition: transform 0.2s ease;
+  box-shadow: var(--shadow-dialog);
+}
+
+html[data-posture='phone'] .idea-sidebar.open {
+  transform: translateX(0);
+}
+
+html[data-posture='phone'] .idea-sidebar-close-mobile {
+  display: inline-flex;
+}
+
+html[data-posture='phone'] .idea-mobile-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: var(--dialog-backdrop);
+  z-index: 60;
+}
+
+html[data-posture='phone'] .idea-toolbar {
+  order: 3;
+  border-bottom: 0;
+  border-top: var(--border-width) solid var(--color-border);
+  padding: var(--space-2);
+  gap: var(--space-1);
+  justify-content: space-between;
+}
+
+html[data-posture='phone'] .idea-tool-btn {
+  min-height: var(--density-target);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+html[data-posture='phone'] .idea-popover {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  left: auto;
+  right: 0;
+}
+
+html[data-posture='phone'] .idea-page {
+  padding: var(--space-4) var(--space-3) var(--space-5);
+}
+
+html[data-posture='phone'] .idea-header-input {
+  font-size: var(--font-size-xl);
+}

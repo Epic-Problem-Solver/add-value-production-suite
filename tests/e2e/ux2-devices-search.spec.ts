@@ -99,10 +99,14 @@ test('Stage UX2: phone posture uses off-screen drawers, bottom bar, and field ca
   await page.locator('.phone-bottom-bar').getByRole('link', { name: 'Ideas' }).click()
   await expect(page.getByRole('heading', { name: 'Ideas', level: 1 })).toBeVisible()
 
-  await page.getByRole('textbox', { name: copy.captureIdeaTitle }).fill('Rain on tin roof')
-  await page.getByRole('textbox', { name: copy.captureIdeaText }).fill('Record ambient rain before Mara enters.')
-  await page.getByRole('button', { name: copy.captureSaveIdea }).click()
+  const titleInput = page.getByRole('textbox', { name: copy.captureIdeaTitle })
+  const bodyInput = page.getByRole('textbox', { name: copy.captureIdeaText })
+  await titleInput.fill('Rain on tin roof')
+  await bodyInput.fill('Record ambient rain before Mara enters.')
+  await bodyInput.blur()
+  await page.locator('.idea-toolbar').getByRole('button', { name: /Docs/ }).click()
   await expect(page.locator('.capture-list')).toContainText('Rain on tin roof')
+  await page.locator('.idea-sidebar-close-mobile').click()
 
   // Off-screen left Sections drawer opens and navigates
   await page.locator('.phone-bottom-bar').getByRole('button', { name: copy.navSectionsLabel }).click()

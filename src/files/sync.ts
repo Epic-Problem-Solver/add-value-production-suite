@@ -95,6 +95,7 @@ export function buildProjectMerge(local: Project, incoming: Project): SyncMergeP
           sceneId: idea.sceneId ?? null,
           locationId: idea.locationId ?? null,
           mediaHash: idea.mediaHash ?? null,
+          voiceMemos: idea.voiceMemos ?? null,
           ...(idea.updatedAt ? { updatedAt: idea.updatedAt } : {}),
         },
       })

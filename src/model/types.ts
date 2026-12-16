@@ -857,6 +857,14 @@ export interface Snapshot {
 export const fieldIdeaKinds = ['note', 'voice', 'photo', 'previs'] as const
 export type FieldIdeaKind = (typeof fieldIdeaKinds)[number]
 
+export interface FieldVoiceMemo {
+  id: Id
+  mediaHash: Id
+  label?: string
+  durationSec?: number
+  createdAt: string
+}
+
 export interface FieldIdea {
   id: Id
   kind: FieldIdeaKind
@@ -865,6 +873,7 @@ export interface FieldIdea {
   sceneId?: Id
   locationId?: Id
   mediaHash?: Id
+  voiceMemos?: FieldVoiceMemo[]
   tags: string[]
   createdAt: string
   updatedAt?: string
@@ -877,6 +886,7 @@ export interface FieldIdeaPatch {
   sceneId?: Id | null
   locationId?: Id | null
   mediaHash?: Id | null
+  voiceMemos?: FieldVoiceMemo[] | null
   tags?: string[]
   updatedAt?: string
 }

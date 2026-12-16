@@ -103,6 +103,7 @@ export type {
   FieldIdea,
   FieldIdeaKind,
   FieldIdeaPatch,
+  FieldVoiceMemo,
   FloorPlan,
   FloorPlanItem,
   FloorPlanItemKind,

@@ -481,6 +481,7 @@ export function Shell() {
     view === 'home' ? undefined : navPhases.find((phase) => phase.items.includes(view))
   const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
   const isMoodBoardWorkspace = view === 'mood-boards' && Boolean(openProject)
+  const isIdeasWorkspace = view === 'ideas' && Boolean(openProject)
 
   function navigateTo(target: ViewId) {
     const hash = target === 'home' ? '#/home' : `#/${target}`
@@ -848,7 +849,13 @@ export function Shell() {
   return (
     <div
       className={
-        isScriptWorkspace ? 'app app-script' : isMoodBoardWorkspace ? 'app app-moodboard' : 'app'
+        isScriptWorkspace
+          ? 'app app-script'
+          : isMoodBoardWorkspace
+            ? 'app app-moodboard'
+            : isIdeasWorkspace
+              ? 'app app-ideas'
+              : 'app'
       }
       onContextMenu={handleRootContextMenu}
       onTouchStart={(event) => {
@@ -1256,7 +1263,9 @@ export function Shell() {
               ? 'screen screen-script'
               : isMoodBoardWorkspace
                 ? 'screen screen-moodboard'
-                : 'screen'
+                : isIdeasWorkspace
+                  ? 'screen screen-ideas'
+                  : 'screen'
           }
         >
           {!isScriptWorkspace && !isMoodBoardWorkspace ? (

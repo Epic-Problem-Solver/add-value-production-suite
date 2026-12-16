@@ -1585,6 +1585,13 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       const ideas = project.ideas ?? []
       assertNewId(ideas, command.idea.id, 'idea')
       assertText(command.idea.title, 'Idea title')
+      const voiceMemos = command.idea.voiceMemos?.map((memo) => ({
+        id: memo.id,
+        mediaHash: memo.mediaHash,
+        ...(memo.label?.trim() ? { label: memo.label.trim() } : {}),
+        ...(memo.durationSec !== undefined ? { durationSec: memo.durationSec } : {}),
+        createdAt: memo.createdAt,
+      }))
       const next: FieldIdea = {
         id: command.idea.id,
         kind: command.idea.kind,
@@ -1593,6 +1600,7 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
         ...(command.idea.sceneId ? { sceneId: command.idea.sceneId } : {}),
         ...(command.idea.locationId ? { locationId: command.idea.locationId } : {}),
         ...(command.idea.mediaHash ? { mediaHash: command.idea.mediaHash } : {}),
+        ...(voiceMemos && voiceMemos.length > 0 ? { voiceMemos } : {}),
         tags: uniqueInOrder(command.idea.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0)),
         createdAt: command.idea.createdAt,
         ...(command.idea.updatedAt ? { updatedAt: command.idea.updatedAt } : {}),
@@ -1612,6 +1620,19 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
         idea.tags = uniqueInOrder(command.patch.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0))
       }
       if (command.patch.updatedAt !== undefined) idea.updatedAt = command.patch.updatedAt
+      if (command.patch.voiceMemos !== undefined) {
+        if (command.patch.voiceMemos === null || command.patch.voiceMemos.length === 0) {
+          delete idea.voiceMemos
+        } else {
+          idea.voiceMemos = command.patch.voiceMemos.map((memo) => ({
+            id: memo.id,
+            mediaHash: memo.mediaHash,
+            ...(memo.label?.trim() ? { label: memo.label.trim() } : {}),
+            ...(memo.durationSec !== undefined ? { durationSec: memo.durationSec } : {}),
+            createdAt: memo.createdAt,
+          }))
+        }
+      }
       writeOptional(idea, 'sceneId', command.patch.sceneId)
       writeOptional(idea, 'locationId', command.patch.locationId)
       writeOptional(idea, 'mediaHash', command.patch.mediaHash)

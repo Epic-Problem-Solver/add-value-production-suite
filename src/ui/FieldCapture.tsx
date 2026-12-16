@@ -2,12 +2,28 @@ import { useRef, useState } from 'react'
 import { newId, type AtomicCommand, type Command, type FieldIdeaKind, type Project } from '../model'
 import { copy } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
+import { IdeaCapture } from './IdeaCapture'
 import { MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 
 export type CaptureMode = 'ideas' | 'scout' | 'previs'
 
 export function FieldCapture({
+  project,
+  mode,
+  onCommand,
+}: {
+  project: Project | undefined
+  mode: CaptureMode
+  onCommand: (command: Command) => void
+}) {
+  if (mode === 'ideas') {
+    return <IdeaCapture project={project} onCommand={onCommand} />
+  }
+  return <FieldCaptureForm project={project} mode={mode} onCommand={onCommand} />
+}
+
+function FieldCaptureForm({
   project,
   mode,
   onCommand,

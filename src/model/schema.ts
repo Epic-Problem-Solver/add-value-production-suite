@@ -586,6 +586,14 @@ const snapshotSchema = z.strictObject({
   revisionRound: z.number().int().min(1).optional(),
   revisionDate: z.string().optional(),
 })
+const fieldVoiceMemoSchema = z.strictObject({
+  id,
+  mediaHash: id,
+  label: z.string().optional(),
+  durationSec: z.number().finite().min(0).optional(),
+  createdAt: z.string(),
+})
+
 const fieldIdeaSchema = z.strictObject({
   id,
   kind: z.enum(fieldIdeaKinds),
@@ -594,6 +602,7 @@ const fieldIdeaSchema = z.strictObject({
   sceneId: id.optional(),
   locationId: id.optional(),
   mediaHash: id.optional(),
+  voiceMemos: z.array(fieldVoiceMemoSchema).optional(),
   tags: z.array(z.string()),
   createdAt: z.string(),
   updatedAt: z.string().optional(),
@@ -607,6 +616,7 @@ const fieldIdeaPatchSchema = z
     sceneId: id.nullable().optional(),
     locationId: id.nullable().optional(),
     mediaHash: id.nullable().optional(),
+    voiceMemos: z.array(fieldVoiceMemoSchema).nullable().optional(),
     tags: z.array(z.string()).optional(),
     updatedAt: z.string().optional(),
   })
