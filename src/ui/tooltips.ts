@@ -47,7 +47,7 @@ const navTips: Record<string, string> = {
 }
 
 const labelTips: Record<string, string> = {
-  [copy.newProject]: 'Create a blank project saved on this device.',
+  [copy.newProject]: 'Name and open a new blank project saved on this device.',
   [copy.importScript]: 'Import a Fountain, Final Draft (.fdx), plain text, or text-layer PDF screenplay into a new project.',
   [copy.openSample]: 'Open the built-in Harvest Moon sample project to explore the suite.',
   [copy.openProjectFile]: 'Open a .avps project archive file from disk.',

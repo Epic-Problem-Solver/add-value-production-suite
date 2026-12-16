@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
 import { unpackArchive } from '../../src/files/archive'
 import { copy } from '../../src/ui/copy'
+import { createNewProject } from './helpers/nav'
 
 test('a format 1 file opens and a newer file is refused', async ({ page }) => {
   await page.goto('/')
@@ -44,8 +45,7 @@ test('save writes in place and Ctrl+S uses the stored handle', async ({ page }) 
     }
   })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
   await page.getByRole('button', { name: copy.saveProjectFile }).click()
   await expect(page.getByRole('status')).toHaveText(copy.projectFileSaved)

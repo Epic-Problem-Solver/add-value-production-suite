@@ -1,6 +1,6 @@
 import { fountainRegex } from '../import/fountain'
 import { profileForPaper } from '../paginate/profiles'
-import type { ScriptElementKind } from './smart-typing'
+import { isStandaloneCharacterCue, type ScriptElementKind } from './smart-typing'
 
 export interface FormattedLine {
   index: number
@@ -22,32 +22,26 @@ export interface FocusRequest {
 
 export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): FormattedLine[] {
   const rawLines = fountain.split('\n')
-  const lineStarts: number[] = []
-  let offset = 0
-  for (const line of rawLines) {
-    lineStarts.push(offset)
-    offset += line.length + 1
-  }
+  const rawCount = rawLines.length
 
   // Skip leading Fountain title-page block (edited on the Title page tab).
   let bodyStartIdx = 0
   let firstNonBlank = 0
-  while (firstNonBlank < rawLines.length && (rawLines[firstNonBlank] ?? '').trim().length === 0) {
+  while (firstNonBlank < rawCount && (rawLines[firstNonBlank] ?? '').trim().length === 0) {
     firstNonBlank += 1
   }
-  if (firstNonBlank < rawLines.length && fountainRegex.titleKey.test(rawLines[firstNonBlank] ?? '')) {
+  if (firstNonBlank < rawCount && fountainRegex.titleKey.test(rawLines[firstNonBlank] ?? '')) {
     let idx = firstNonBlank
-    while (idx < rawLines.length && (rawLines[idx] ?? '').trim().length > 0) idx += 1
-    while (idx < rawLines.length && (rawLines[idx] ?? '').trim().length === 0) idx += 1
+    while (idx < rawCount && (rawLines[idx] ?? '').trim().length > 0) idx += 1
+    while (idx < rawCount && (rawLines[idx] ?? '').trim().length === 0) idx += 1
     bodyStartIdx = idx
   }
 
-  const bodyLines = rawLines.slice(bodyStartIdx)
-  if (bodyLines.length === 0) {
+  if (bodyStartIdx >= rawCount) {
     return [
       {
         index: 0,
-        sourceLine: rawLines.length,
+        sourceLine: rawCount,
         charStart: fountain.length,
         charEnd: fountain.length,
         text: '',
@@ -56,22 +50,30 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
     ]
   }
 
+  let offset = 0
+  for (let i = 0; i < bodyStartIdx; i += 1) {
+    offset += (rawLines[i]?.length ?? 0) + 1
+  }
+
   const profile = profileForPaper(paper)
   const linesPerPage = profile.linesPerPage
-  const out: FormattedLine[] = []
+  const bodyCount = rawCount - bodyStartIdx
+  const out: FormattedLine[] = new Array<FormattedLine>(bodyCount)
   let inDialogue = false
   let sceneIndex = 0
   let consumedLines = 0
   let page = 1
+  let prevTrimmed = ''
+  let currTrimmed = (rawLines[bodyStartIdx] ?? '').trim()
 
-  for (let i = 0; i < bodyLines.length; i += 1) {
+  for (let i = 0; i < bodyCount; i += 1) {
     const rawIdx = bodyStartIdx + i
-    const text = bodyLines[i] ?? ''
-    const trimmed = text.trim()
-    const charStart = lineStarts[rawIdx] ?? 0
+    const text = rawLines[rawIdx] ?? ''
+    const trimmed = currTrimmed
+    const nextTrimmed = i + 1 < bodyCount ? (rawLines[rawIdx + 1] ?? '').trim() : ''
+    const charStart = offset
     const charEnd = charStart + text.length
-    const prevTrimmed = i > 0 ? (bodyLines[i - 1] ?? '').trim() : ''
-    const nextTrimmed = (bodyLines[i + 1] ?? '').trim()
+    offset = charEnd + 1
 
     let kind: FormattedLine['kind'] = 'action'
     let currentSceneIdx: number | undefined
@@ -79,17 +81,17 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
     if (!trimmed) {
       kind = 'blank'
       inDialogue = false
-    } else if (/^\[\[.*\]\]$/.test(trimmed)) {
+    } else if (trimmed.startsWith('[[') && trimmed.endsWith(']]')) {
       kind = 'note'
     } else if (fountainRegex.pageBreak.test(trimmed)) {
       kind = 'page-break'
       inDialogue = false
-    } else if (fountainRegex.section.test(trimmed)) {
+    } else if (trimmed.charCodeAt(0) === 35 && fountainRegex.section.test(trimmed)) {
       kind = 'section'
       inDialogue = false
-    } else if (fountainRegex.synopsis.test(trimmed)) {
+    } else if (trimmed.charCodeAt(0) === 61 && fountainRegex.synopsis.test(trimmed)) {
       kind = 'synopsis'
-    } else if (fountainRegex.centered.test(trimmed)) {
+    } else if (trimmed.charCodeAt(0) === 62 && fountainRegex.centered.test(trimmed)) {
       kind = 'centered'
       inDialogue = false
     } else if (fountainRegex.sceneHeading.test(trimmed)) {
@@ -97,11 +99,14 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
       inDialogue = false
       currentSceneIdx = sceneIndex
       sceneIndex += 1
-    } else if (fountainRegex.forcedTransition.test(trimmed) || fountainRegex.transition.test(trimmed)) {
+    } else if (
+      (trimmed.charCodeAt(0) === 62 && fountainRegex.forcedTransition.test(trimmed)) ||
+      fountainRegex.transition.test(trimmed)
+    ) {
       kind = 'transition'
       inDialogue = false
     } else if (inDialogue) {
-      if (fountainRegex.parenthetical.test(trimmed) || (trimmed.startsWith('(') && trimmed.endsWith(')'))) {
+      if (trimmed.charCodeAt(0) === 40 && (trimmed.endsWith(')') || fountainRegex.parenthetical.test(trimmed))) {
         kind = 'parenthetical'
       } else {
         kind = 'dialogue'
@@ -109,7 +114,7 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
     } else if (
       !prevTrimmed &&
       fountainRegex.character.test(trimmed) &&
-      (nextTrimmed.length > 0 || trimmed === trimmed.toUpperCase())
+      (nextTrimmed.length > 0 || isStandaloneCharacterCue(trimmed))
     ) {
       kind = 'character'
       inDialogue = true
@@ -133,7 +138,7 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
       consumedLines += cost
     }
 
-    out.push({
+    out[i] = {
       index: i,
       sourceLine: rawIdx + 1,
       charStart,
@@ -142,7 +147,10 @@ export function buildFormattedLines(fountain: string, paper: 'letter' | 'a4'): F
       kind,
       ...(currentSceneIdx !== undefined ? { sceneIndex: currentSceneIdx } : {}),
       ...(pageMarkerBefore !== undefined ? { pageMarkerBefore } : {}),
-    })
+    }
+
+    prevTrimmed = trimmed
+    currTrimmed = nextTrimmed
   }
 
   return out

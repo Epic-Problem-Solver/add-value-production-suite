@@ -1,5 +1,7 @@
 import {
+  memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -8,6 +10,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
+import { parseFountain } from '../import/fountain'
 import { newId, revisionColors, type Command, type Project, type RevisionColor, type Snapshot } from '../model'
 import { reviseScript } from '../model/tag'
 import { diffScriptLines } from '../script/diff'
@@ -39,6 +42,7 @@ import {
 import { buildPreviewBlocks, parseEmphasis, type DialogueBlock, type PreviewBlock } from '../script/preview'
 import {
   applyAutocomplete,
+  buildAutocompleteContext,
   classifyCursorLine,
   convertLineElement,
   getAutocompleteSuggestions,
@@ -58,23 +62,37 @@ type EditorTab = 'write' | 'cards' | 'title-page' | 'snapshots'
 type LayoutMode = 'formatted' | 'split' | 'page' | 'preview' | 'focus'
 type InspectorTab = 'format' | 'notes' | 'draft'
 
-const elementButtons: ReadonlyArray<{ kind: ConvertibleElementKind; label: string }> = [
-  { kind: 'scene-heading', label: copy.elementHeading },
-  { kind: 'action', label: copy.elementAction },
-  { kind: 'character', label: copy.elementCharacter },
-  { kind: 'parenthetical', label: copy.elementParenthetical },
-  { kind: 'dialogue', label: copy.elementDialogue },
-  { kind: 'transition', label: copy.elementTransition },
+const elementButtons: ReadonlyArray<{ kind: ConvertibleElementKind; label: string; shortcut: string }> = [
+  { kind: 'scene-heading', label: copy.elementHeading, shortcut: 'Alt+1' },
+  { kind: 'action', label: copy.elementAction, shortcut: 'Alt+2' },
+  { kind: 'character', label: copy.elementCharacter, shortcut: 'Alt+3' },
+  { kind: 'dialogue', label: copy.elementDialogue, shortcut: 'Alt+4' },
+  { kind: 'parenthetical', label: copy.elementParenthetical, shortcut: 'Alt+5' },
+  { kind: 'transition', label: copy.elementTransition, shortcut: 'Alt+6' },
 ]
+
+const layoutOptions: ReadonlyArray<{ mode: LayoutMode; label: string; detail: string }> = [
+  { mode: 'formatted', label: copy.layoutFormatted, detail: 'Styled screenplay page' },
+  { mode: 'split', label: copy.layoutSplit, detail: 'Fountain + live preview' },
+  { mode: 'page', label: copy.layoutFountain, detail: 'Plain Fountain text' },
+  { mode: 'preview', label: copy.layoutPreview, detail: 'Read-only preview' },
+  { mode: 'focus', label: copy.layoutFocus, detail: 'Distraction-free fullscreen' },
+]
+
+function layoutLabel(mode: LayoutMode): string {
+  return layoutOptions.find((item) => item.mode === mode)?.label ?? copy.layoutFormatted
+}
 
 export function ScriptEditor({
   project,
   scriptInk,
+  titleHeading,
   onCommand,
   settingsMenu,
 }: {
   project: Project
   scriptInk: ScriptInkMode
+  titleHeading?: ReactNode
   onCommand: (command: Command) => void
   settingsMenu?: ReactNode
 }) {
@@ -85,7 +103,12 @@ export function ScriptEditor({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('format')
   const [pendingJumpOffset, setPendingJumpOffset] = useState<number | null>(null)
   const script = project.script
-  const activeRevision = useMemo(() => resolveProjectRevision(project), [project])
+  const activeRevision = useMemo(() => {
+    if (!script?.revisionColor && !script?.revisionBaseSnapshotId) {
+      return { baselineSnapshot: null, comparison: null } as ActiveRevisionInfo
+    }
+    return resolveProjectRevision(project)
+  }, [project, script?.revisionBaseSnapshotId, script?.revisionColor])
 
   function startWriting() {
     const starter = createStarterScript(project.title, project.settings.paper)
@@ -112,6 +135,7 @@ export function ScriptEditor({
   return (
     <section className="script-workspace" aria-label={copy.editorHeading}>
       <div className="editor-tabs-bar">
+        {titleHeading}
         <div className="editor-tabs" role="tablist" aria-label={copy.editorHeading}>
           <button
             type="button"
@@ -154,18 +178,20 @@ export function ScriptEditor({
             {`${copy.snapshotsTab} (${project.snapshots.length})`}
           </button>
         </div>
-        {settingsMenu}
-        {activeRevision.color || activeRevision.baselineSnapshot ? (
-          <button
-            type="button"
-            className="revision-pill revision-header-pill"
-            data-rev-color={activeRevision.color ?? 'white'}
-            data-testid="editor-revision-pill"
-            onClick={() => setTab('snapshots')}
-          >
-            {formatRevisionBadgeText(activeRevision)}
-          </button>
-        ) : null}
+        <div className="editor-tabs-actions">
+          {activeRevision.color || activeRevision.baselineSnapshot ? (
+            <button
+              type="button"
+              className="revision-pill revision-header-pill"
+              data-rev-color={activeRevision.color ?? 'white'}
+              data-testid="editor-revision-pill"
+              onClick={() => setTab('snapshots')}
+            >
+              {formatRevisionBadgeText(activeRevision)}
+            </button>
+          ) : null}
+          {settingsMenu}
+        </div>
       </div>
       {script.locked ? <p className="scene-note">{copy.scriptLocked}</p> : null}
       {tab === 'write' ? (
@@ -255,13 +281,15 @@ function WritePane({
   onCommand: (command: Command) => void
 }) {
   const [draft, setDraft] = useState(fountain)
+  const [settledDraft, setSettledDraft] = useState(fountain)
   const [lastProp, setLastProp] = useState(fountain)
-  const [lastCommitted, setLastCommitted] = useState(fountain)
+  const [committedRing, setCommittedRing] = useState<string[]>([fountain])
   if (fountain !== lastProp) {
     setLastProp(fountain)
-    if (fountain !== lastCommitted) {
-      setLastCommitted(fountain)
+    if (!committedRing.includes(fountain)) {
+      setCommittedRing([fountain])
       setDraft(fountain)
+      setSettledDraft(fountain)
     }
   }
 
@@ -275,7 +303,9 @@ function WritePane({
   const previewRef = useRef<HTMLDivElement>(null)
   const findInputRef = useRef<HTMLInputElement>(null)
   const timerRef = useRef<number | null>(null)
+  const settleTimerRef = useRef<number | null>(null)
   const scrollLockRef = useRef<'editor' | 'preview' | null>(null)
+  const scrollRafRef = useRef<number | null>(null)
   const latestDraftRef = useRef(draft)
   const latestProjectRef = useRef(project)
   const lastTypingStampRef = useRef(0)
@@ -292,7 +322,8 @@ function WritePane({
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([])
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([])
   const [cursorPos, setCursorPos] = useState(0)
-  const [cursorEnd, setCursorEnd] = useState(0)
+  const cursorPosRef = useRef(0)
+  const cursorEndRef = useRef(0)
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
   const focusSeqRef = useRef(0)
   const [findQuery, setFindQuery] = useState('')
@@ -308,16 +339,27 @@ function WritePane({
   const [acIndex, setAcIndex] = useState(0)
   const [dragSceneIdx, setDragSceneIdx] = useState<number | null>(null)
 
+  const setCursorRange = useCallback((start: number, end: number) => {
+    cursorPosRef.current = start
+    cursorEndRef.current = end
+    setCursorPos(start)
+  }, [])
+
   const commitText = useCallback(
     (nextText: string) => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
+      setSettledDraft(nextText)
       const current = latestProjectRef.current
       if (!current.script || current.script.locked) return
       if (nextText === current.script.fountain) return
-      setLastCommitted(nextText)
+      setCommittedRing((ring) => (ring.includes(nextText) ? ring : [...ring.slice(-9), nextText]))
       const revised = reviseScript(current, nextText)
       onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
     },
@@ -326,12 +368,21 @@ function WritePane({
 
   useEffect(() => {
     return () => {
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current)
+        scrollRafRef.current = null
+      }
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current)
         timerRef.current = null
+        commitText(latestDraftRef.current)
       }
     }
-  }, [])
+  }, [commitText])
 
   const scheduleCommit = useCallback(
     (nextText: string) => {
@@ -339,19 +390,26 @@ function WritePane({
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null
         commitText(nextText)
-      }, 400)
+      }, 550)
+      if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = window.setTimeout(() => {
+        settleTimerRef.current = null
+        setSettledDraft(nextText)
+      }, 180)
     },
     [commitText],
   )
 
   const lastAppliedRawSeqRef = useRef(0)
 
-  const focusEditorAt = useCallback((start: number, end = start, scrollToOffset = false) => {
-    setCursorPos(start)
-    setCursorEnd(end)
-    focusSeqRef.current += 1
-    setFocusRequest({ start, end, seq: focusSeqRef.current, scroll: scrollToOffset })
-  }, [setCursorPos, setCursorEnd])
+  const focusEditorAt = useCallback(
+    (start: number, end = start, scrollToOffset = false) => {
+      setCursorRange(start, end)
+      focusSeqRef.current += 1
+      setFocusRequest({ start, end, seq: focusSeqRef.current, scroll: scrollToOffset })
+    },
+    [setCursorRange],
+  )
 
   useLayoutEffect(() => {
     if (!focusRequest || focusRequest.seq === lastAppliedRawSeqRef.current) return
@@ -398,8 +456,8 @@ function WritePane({
 
   function currentEntry(): HistoryEntry {
     const el = textareaRef.current
-    const start = el ? el.selectionStart : cursorPos
-    const end = el ? el.selectionEnd : cursorEnd
+    const start = el ? el.selectionStart : cursorPosRef.current
+    const end = el ? el.selectionEnd : cursorEndRef.current
     return { text: latestDraftRef.current, start, end }
   }
 
@@ -415,8 +473,12 @@ function WritePane({
   function updateDraft(nextText: string, immediate = false) {
     setDraft(nextText)
     latestDraftRef.current = nextText
-    if (immediate) commitText(nextText)
-    else scheduleCommit(nextText)
+    if (immediate) {
+      setSettledDraft(nextText)
+      commitText(nextText)
+    } else {
+      scheduleCommit(nextText)
+    }
   }
 
   function rememberLineCase(text: string, pos: number) {
@@ -482,15 +544,15 @@ function WritePane({
   function insertSnippet(kind: HelperSnippetKind) {
     if (locked) return
     const el = textareaRef.current
-    const start = el ? el.selectionStart : cursorPos || draft.length
-    const end = el ? el.selectionEnd : cursorEnd || start
+    const start = el ? el.selectionStart : cursorPosRef.current || draft.length
+    const end = el ? el.selectionEnd : cursorEndRef.current || start
     applyEditResult(insertHelperSnippet(draft, start, end, kind), true)
   }
 
   function convertCurrent(kind: ConvertibleElementKind) {
     if (locked) return
     const el = textareaRef.current
-    const pos = el ? el.selectionStart : cursorPos
+    const pos = el ? el.selectionStart : cursorPosRef.current
     if (kind === 'character' || kind === 'scene-heading' || kind === 'transition') {
       rememberLineCase(draft, pos)
     }
@@ -501,16 +563,16 @@ function WritePane({
   function applyEmphasis(kind: 'bold' | 'italic' | 'underline') {
     if (locked) return
     const el = textareaRef.current
-    const start = el ? el.selectionStart : cursorPos
-    const end = el ? el.selectionEnd : cursorEnd
+    const start = el ? el.selectionStart : cursorPosRef.current
+    const end = el ? el.selectionEnd : cursorEndRef.current
     applyEditResult(wrapSelectionEmphasis(draft, start, end, kind), false)
   }
 
   function addNoteAtCursor(noteText = '') {
     if (locked) return
     const el = textareaRef.current
-    const start = el ? el.selectionStart : cursorPos || draft.length
-    const end = el ? el.selectionEnd : cursorEnd || start
+    const start = el ? el.selectionStart : cursorPosRef.current || draft.length
+    const end = el ? el.selectionEnd : cursorEndRef.current || start
     applyEditResult(insertInlineNote(draft, start, end, noteText), true)
     setQuickNote('')
   }
@@ -524,25 +586,64 @@ function WritePane({
     }
   }
 
+  const showFormattedEditor = layout === 'formatted' || layout === 'focus'
+  const showSourceEditor = layout === 'split' || layout === 'page'
+  const showPreview = layout === 'split' || layout === 'preview'
+  const showSidebar = showScenes && layout !== 'focus'
+  const showRightInspector = showInspector && layout !== 'focus'
+
   const paper = project.settings.paper
-  const matches = useMemo(() => findTextMatches(draft, findQuery, matchCase), [draft, findQuery, matchCase])
-  const previewBlocks = useMemo(
-    () => buildPreviewBlocks(draft, { paper, includePageMarkers: true }),
-    [draft, paper],
+  const deferredDraft = useDeferredValue(draft)
+  const parsedSettled = useMemo(() => parseFountain(settledDraft), [settledDraft])
+
+  const matches = useMemo(
+    () => (findQuery.length > 0 ? findTextMatches(draft, findQuery, matchCase) : []),
+    [draft, findQuery, matchCase],
   )
-  const outline = useMemo(() => extractSceneOutline(draft, paper), [draft, paper])
-  const notes = useMemo(() => extractInlineNotes(draft), [draft])
-  const stats = useMemo(() => computeScriptStats(draft, paper), [draft, paper])
+  const previewBlocks = useMemo(
+    () => (showPreview ? buildPreviewBlocks(deferredDraft, { paper, includePageMarkers: true }) : []),
+    [deferredDraft, paper, showPreview],
+  )
+  const outline = useMemo(
+    () => (showSidebar ? extractSceneOutline(settledDraft, paper, parsedSettled) : []),
+    [paper, parsedSettled, settledDraft, showSidebar],
+  )
+  const notes = useMemo(() => extractInlineNotes(settledDraft, parsedSettled), [parsedSettled, settledDraft])
+  const stats = useMemo(
+    () => computeScriptStats(settledDraft, paper, parsedSettled),
+    [paper, parsedSettled, settledDraft],
+  )
   const cursorInfo = useMemo(() => classifyCursorLine(draft, cursorPos), [draft, cursorPos])
-  const liveRevision = useMemo(() => resolveProjectRevision(project, draft), [project, draft])
+  const hasRevisionTracking = Boolean(project.script?.revisionColor || project.script?.revisionBaseSnapshotId)
+  const liveRevision = useMemo(
+    () =>
+      hasRevisionTracking
+        ? resolveProjectRevision(project, settledDraft)
+        : ({ baselineSnapshot: null, comparison: null } as ActiveRevisionInfo),
+    [hasRevisionTracking, project, settledDraft],
+  )
   const changedLines = liveRevision.comparison?.changedLines
+
+  const autocompleteContext = useMemo(
+    () => buildAutocompleteContext(settledDraft, project, parsedSettled),
+    [parsedSettled, project, settledDraft],
+  )
 
   const autocomplete = useMemo(() => {
     if (locked || acDismissedAt === cursorPos) return null
-    return getAutocompleteSuggestions(draft, cursorPos, project)
-  }, [acDismissedAt, cursorPos, draft, locked, project])
+    return getAutocompleteSuggestions(draft, cursorPos, project, autocompleteContext)
+  }, [acDismissedAt, autocompleteContext, cursorPos, draft, locked, project])
 
   const activeAcIndex = autocomplete ? Math.min(acIndex, autocomplete.items.length - 1) : 0
+
+  const activeElementKind: ConvertibleElementKind =
+    cursorInfo.kind === 'blank'
+      ? cursorInfo.inDialogue
+        ? 'dialogue'
+        : 'action'
+      : elementButtons.some((item) => item.kind === cursorInfo.kind)
+        ? (cursorInfo.kind as ConvertibleElementKind)
+        : 'action'
 
   function acceptAutocomplete(item: AutocompleteItem) {
     if (locked) return
@@ -623,6 +724,24 @@ function WritePane({
       }
     }
 
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const idx = Number.parseInt(event.key, 10) - 1
+      const targetBtn = idx >= 0 && idx < elementButtons.length ? elementButtons[idx] : undefined
+      if (targetBtn) {
+        event.preventDefault()
+        if (
+          targetBtn.kind === 'character' ||
+          targetBtn.kind === 'scene-heading' ||
+          targetBtn.kind === 'transition'
+        ) {
+          rememberLineCase(draft, start)
+        }
+        const recalled = targetBtn.kind === 'action' ? recalledLineCase(draft, start) : undefined
+        applyEditResult(convertLineElement(draft, start, targetBtn.kind, recalled), false)
+        return true
+      }
+    }
+
     if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
       rememberLineCase(draft, start)
@@ -649,31 +768,39 @@ function WritePane({
 
   function syncScrollFromEditor() {
     if (layout !== 'split' || scrollLockRef.current === 'preview') return
-    const editor = textareaRef.current
-    const preview = previewRef.current
-    if (!editor || !preview) return
-    const maxEditor = editor.scrollHeight - editor.clientHeight
-    const maxPreview = preview.scrollHeight - preview.clientHeight
-    if (maxEditor <= 0 || maxPreview <= 0) return
-    scrollLockRef.current = 'editor'
-    preview.scrollTop = (editor.scrollTop / maxEditor) * maxPreview
-    window.requestAnimationFrame(() => {
-      if (scrollLockRef.current === 'editor') scrollLockRef.current = null
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      const editor = textareaRef.current
+      const preview = previewRef.current
+      if (!editor || !preview) return
+      const maxEditor = editor.scrollHeight - editor.clientHeight
+      const maxPreview = preview.scrollHeight - preview.clientHeight
+      if (maxEditor <= 0 || maxPreview <= 0) return
+      scrollLockRef.current = 'editor'
+      preview.scrollTop = (editor.scrollTop / maxEditor) * maxPreview
+      window.requestAnimationFrame(() => {
+        if (scrollLockRef.current === 'editor') scrollLockRef.current = null
+      })
     })
   }
 
   function syncScrollFromPreview() {
     if (layout !== 'split' || scrollLockRef.current === 'editor') return
-    const editor = textareaRef.current
-    const preview = previewRef.current
-    if (!editor || !preview) return
-    const maxEditor = editor.scrollHeight - editor.clientHeight
-    const maxPreview = preview.scrollHeight - preview.clientHeight
-    if (maxEditor <= 0 || maxPreview <= 0) return
-    scrollLockRef.current = 'preview'
-    editor.scrollTop = (preview.scrollTop / maxPreview) * maxEditor
-    window.requestAnimationFrame(() => {
-      if (scrollLockRef.current === 'preview') scrollLockRef.current = null
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      const editor = textareaRef.current
+      const preview = previewRef.current
+      if (!editor || !preview) return
+      const maxEditor = editor.scrollHeight - editor.clientHeight
+      const maxPreview = preview.scrollHeight - preview.clientHeight
+      if (maxEditor <= 0 || maxPreview <= 0) return
+      scrollLockRef.current = 'preview'
+      editor.scrollTop = (preview.scrollTop / maxPreview) * maxEditor
+      window.requestAnimationFrame(() => {
+        if (scrollLockRef.current === 'preview') scrollLockRef.current = null
+      })
     })
   }
 
@@ -727,12 +854,6 @@ function WritePane({
     setNotice(fill(copy.renamedCount, { count: String(result.count) }))
   }
 
-  const showFormattedEditor = layout === 'formatted' || layout === 'focus'
-  const showSourceEditor = layout === 'split' || layout === 'page'
-  const showPreview = layout === 'split' || layout === 'preview'
-  const showSidebar = showScenes && layout !== 'focus'
-  const showRightInspector = showInspector && layout !== 'focus'
-
   return (
     <div
       id="panel-write"
@@ -740,107 +861,107 @@ function WritePane({
       aria-labelledby="tab-write"
       className={layout === 'focus' ? 'editor-pane editor-focus-mode' : 'editor-pane'}
     >
-      {layout === 'focus' ? (
-        <div className="focus-bar">
-          <span className="editor-stats">{formatStats(stats)}</span>
-          <button type="button" onClick={() => setLayout('formatted')}>
-            {copy.exitFocus}
-          </button>
-        </div>
-      ) : null}
-
       <div className="editor-toolbar editor-toolbar-slim" role="toolbar" aria-label={copy.editorHeading}>
-        <div className="editor-toolbar-group" role="group" aria-label="History">
-          <button
-            type="button"
-            disabled={locked || undoStack.length === 0}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={editorUndo}
-          >
-            {copy.undo}
-          </button>
-          <button
-            type="button"
-            disabled={locked || redoStack.length === 0}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={editorRedo}
-          >
-            {copy.redo}
-          </button>
-        </div>
-
-        <label className="toolbar-element-select">
-          <span className="visually-hidden">Element type</span>
-          <select
-            aria-label="Element type"
-            data-testid="cursor-element"
-            disabled={locked}
-            value={
-              elementButtons.some((item) => item.kind === cursorInfo.kind)
-                ? cursorInfo.kind
-                : 'action'
-            }
-            onChange={(event) => convertCurrent(event.target.value as ConvertibleElementKind)}
-          >
-            {elementButtons.map((item) => (
-              <option key={item.kind} value={item.kind}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {layout !== 'focus' ? (
-          <div className="editor-toolbar-group" role="group" aria-label={copy.inspectorLayoutLabel}>
-            <button type="button" aria-pressed={layout === 'formatted'} onClick={() => setLayout('formatted')}>
-              {copy.layoutFormatted}
-            </button>
-            <button type="button" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>
-              {copy.layoutSplit}
-            </button>
-            <button type="button" aria-pressed={layout === 'page'} onClick={() => setLayout('page')}>
-              {copy.layoutFountain}
-            </button>
-            <button type="button" aria-pressed={false} onClick={() => setLayout('focus')}>
-              {copy.layoutFocus}
-            </button>
-          </div>
-        ) : null}
-
-        {layout !== 'focus' ? (
-          <div className="editor-toolbar-group" role="group" aria-label="Panels">
+        <div className="editor-toolbar-slot editor-toolbar-left">
+          {layout !== 'focus' ? (
             <button
               type="button"
+              className="editor-ghost-btn"
               aria-pressed={showScenes}
               onClick={() => setShowScenes((open) => !open)}
             >
               {copy.sceneNavigatorToggle}
             </button>
+          ) : (
+            <button type="button" className="editor-ghost-btn" onClick={() => setLayout('formatted')}>
+              {copy.exitFocus}
+            </button>
+          )}
+        </div>
+
+        <div className="editor-toolbar-slot editor-toolbar-center">
+          <div className="editor-history-pair" role="group" aria-label="History">
             <button
               type="button"
-              aria-pressed={showRightInspector && inspectorTab === 'notes'}
-              onClick={() => {
-                if (showInspector && inspectorTab === 'notes') {
-                  setShowInspector(false)
-                } else {
-                  setShowInspector(true)
-                  setInspectorTab('notes')
-                }
-              }}
+              className="editor-icon-btn"
+              aria-label={copy.undo}
+              title={`${copy.undo} (Ctrl+Z)`}
+              disabled={locked || undoStack.length === 0}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={editorUndo}
             >
-              {`${copy.inlineNotesToggle} (${notes.length})`}
+              <UndoIcon />
             </button>
             <button
               type="button"
-              aria-pressed={showInspector}
-              onClick={() => setShowInspector((open) => !open)}
+              className="editor-icon-btn"
+              aria-label={copy.redo}
+              title={`${copy.redo} (Ctrl+Y)`}
+              disabled={locked || redoStack.length === 0}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={editorRedo}
             >
-              {copy.detailsDrawerToggle}
+              <RedoIcon />
             </button>
           </div>
-        ) : null}
 
-        {layout !== 'focus' ? <span className="editor-stats">{formatStats(stats)}</span> : null}
+          <div className="element-segmented" role="group" aria-label="Element type">
+            {elementButtons.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className="element-seg-btn"
+                title={`${item.label} (${item.shortcut})`}
+                disabled={locked}
+                aria-pressed={activeElementKind === item.kind}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => convertCurrent(item.kind)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="toolbar-element-select toolbar-element-mobile">
+            <span className="visually-hidden">Element type</span>
+            <select
+              aria-label="Element type"
+              data-testid="cursor-element"
+              disabled={locked}
+              value={activeElementKind}
+              onChange={(event) => convertCurrent(event.target.value as ConvertibleElementKind)}
+            >
+              {elementButtons.map((item) => (
+                <option key={item.kind} value={item.kind}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="editor-toolbar-slot editor-toolbar-right">
+          {layout !== 'focus' ? (
+            <>
+              <ViewModeMenu layout={layout} onSelect={setLayout} />
+              <button
+                type="button"
+                className="editor-ghost-btn"
+                aria-pressed={showInspector}
+                onClick={() => setShowInspector((open) => !open)}
+              >
+                {copy.detailsDrawerToggle}
+                {notes.length > 0 ? (
+                  <span className="toolbar-count-badge" aria-hidden="true">
+                    {notes.length}
+                  </span>
+                ) : null}
+              </button>
+            </>
+          ) : (
+            <span className="editor-stats">{formatStats(stats)}</span>
+          )}
+        </div>
       </div>
 
       {notice ? (
@@ -934,10 +1055,7 @@ function WritePane({
                 autocomplete={autocomplete}
                 activeAcIndex={activeAcIndex}
                 onAcceptAutocomplete={acceptAutocomplete}
-                onCursorChange={(start, end) => {
-                  setCursorPos(start)
-                  setCursorEnd(end)
-                }}
+                onCursorChange={setCursorRange}
                 onDraftChange={(nextDraft, nextCursor, isTyping) => {
                   const now = Date.now()
                   const prevText = latestDraftRef.current
@@ -945,8 +1063,8 @@ function WritePane({
                   if (!isTyping || now - lastTypingStampRef.current > 600 || delta > 1 || nextDraft.endsWith('\n')) {
                     pushUndoCheckpoint({
                       text: prevText,
-                      start: Math.min(cursorPos, prevText.length),
-                      end: Math.min(cursorEnd, prevText.length),
+                      start: Math.min(cursorPosRef.current, prevText.length),
+                      end: Math.min(cursorEndRef.current, prevText.length),
                     })
                   }
                   lastTypingStampRef.current = isTyping ? now : 0
@@ -956,8 +1074,7 @@ function WritePane({
                   if (!isTyping) {
                     focusEditorAt(nextCursor, nextCursor, false)
                   } else {
-                    setCursorPos(nextCursor)
-                    setCursorEnd(nextCursor)
+                    setCursorRange(nextCursor, nextCursor)
                   }
                 }}
                 onKeyCommand={handleEditorKeyCommand}
@@ -1009,16 +1126,7 @@ function WritePane({
                 value={draft}
                 onKeyDown={onTextareaKeyDown}
                 onSelect={(event) => {
-                  setCursorPos(event.currentTarget.selectionStart)
-                  setCursorEnd(event.currentTarget.selectionEnd)
-                }}
-                onClick={(event) => {
-                  setCursorPos(event.currentTarget.selectionStart)
-                  setCursorEnd(event.currentTarget.selectionEnd)
-                }}
-                onKeyUp={(event) => {
-                  setCursorPos(event.currentTarget.selectionStart)
-                  setCursorEnd(event.currentTarget.selectionEnd)
+                  setCursorRange(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
                 }}
                 onScroll={syncScrollFromEditor}
                 onChange={(event) => {
@@ -1029,13 +1137,12 @@ function WritePane({
                   if (now - lastTypingStampRef.current > 600 || delta > 1 || nextText.endsWith('\n')) {
                     pushUndoCheckpoint({
                       text: prevText,
-                      start: Math.min(cursorPos, prevText.length),
-                      end: Math.min(cursorEnd, prevText.length),
+                      start: Math.min(cursorPosRef.current, prevText.length),
+                      end: Math.min(cursorEndRef.current, prevText.length),
                     })
                   }
                   lastTypingStampRef.current = now
-                  setCursorPos(event.target.selectionStart)
-                  setCursorEnd(event.target.selectionEnd)
+                  setCursorRange(event.target.selectionStart, event.target.selectionEnd)
                   setAcDismissedAt(null)
                   setAcIndex(0)
                   updateDraft(nextText)
@@ -1101,25 +1208,6 @@ function WritePane({
 
             {inspectorTab === 'format' ? (
               <div className="inspector-body">
-                <div className="inspector-group" role="group" aria-label="Element type">
-                  <span className="inspector-label">Element</span>
-                  <div className="inspector-grid">
-                    {elementButtons.map((item) => (
-                      <button
-                        key={item.kind}
-                        type="button"
-                        className="element-type-btn"
-                        disabled={locked}
-                        aria-pressed={cursorInfo.kind === item.kind}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => convertCurrent(item.kind)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 <div className="inspector-group" role="group" aria-label="Emphasis">
                   <span className="inspector-label">Style</span>
                   <div className="inspector-row">
@@ -1174,25 +1262,26 @@ function WritePane({
                   </label>
                 </div>
 
-                <div className="inspector-group" role="group" aria-label={copy.inspectorLayoutLabel}>
-                  <span className="inspector-label">{copy.inspectorLayoutLabel}</span>
-                  <div className="inspector-grid">
-                    <button type="button" aria-pressed={layout === 'formatted'} onClick={() => setLayout('formatted')}>
-                      {copy.layoutFormatted}
-                    </button>
-                    <button type="button" aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>
-                      {copy.layoutSplit}
-                    </button>
-                    <button type="button" aria-pressed={layout === 'page'} onClick={() => setLayout('page')}>
-                      {copy.layoutFountain}
-                    </button>
-                    <button type="button" aria-pressed={layout === 'preview'} onClick={() => setLayout('preview')}>
-                      {copy.layoutPreview}
-                    </button>
-                    <button type="button" aria-pressed={false} onClick={() => setLayout('focus')}>
-                      {copy.layoutFocus}
-                    </button>
-                  </div>
+                <div className="inspector-group">
+                  <span className="inspector-label">Quick keys</span>
+                  <dl className="inspector-shortcuts">
+                    <div>
+                      <dt>Tab</dt>
+                      <dd>Cycle element / paren</dd>
+                    </div>
+                    <div>
+                      <dt>Alt+1–6</dt>
+                      <dd>Set line element</dd>
+                    </div>
+                    <div>
+                      <dt>Ctrl+B / I / U</dt>
+                      <dd>Bold, italic, underline</dd>
+                    </div>
+                    <div>
+                      <dt>Ctrl+F</dt>
+                      <dd>Find &amp; replace</dd>
+                    </div>
+                  </dl>
                 </div>
               </div>
             ) : null}
@@ -1376,7 +1465,121 @@ function WritePane({
           </section>
         ) : null}
       </div>
+
+      {layout !== 'focus' ? (
+        <div className="editor-statusbar">
+          <span className="editor-status-hint">
+            {`${elementKindLabel(cursorInfo.kind)} · Tab to cycle · Ctrl+F to find`}
+          </span>
+          <span className="editor-stats">{formatStats(stats)}</span>
+          <button
+            type="button"
+            className="editor-status-btn"
+            onClick={() => setLayout('focus')}
+          >
+            {copy.layoutFocus}
+          </button>
+        </div>
+      ) : null}
     </div>
+  )
+}
+
+function ViewModeMenu({
+  layout,
+  onSelect,
+}: {
+  layout: LayoutMode
+  onSelect: (next: LayoutMode) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
+  return (
+    <div className="editor-view-menu" ref={menuRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="editor-ghost-btn editor-view-trigger"
+        aria-label={`${copy.inspectorLayoutLabel}: ${layoutLabel(layout)}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="editor-view-trigger"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span>{layoutLabel(layout)}</span>
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div className="editor-view-popover" role="menu" aria-label={copy.inspectorLayoutLabel}>
+          {layoutOptions.map((option) => (
+            <button
+              key={option.mode}
+              type="button"
+              role="menuitemradio"
+              aria-checked={layout === option.mode}
+              className="editor-view-option"
+              onClick={() => {
+                setOpen(false)
+                onSelect(option.mode)
+              }}
+            >
+              <span className="editor-view-option-label">{option.label}</span>
+              <span className="editor-view-option-detail">{option.detail}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function UndoIcon() {
+  return (
+    <svg className="editor-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M5.5 4.5 2.5 7.5l3 3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3 7.5h6.5a3.5 3.5 0 1 1 0 7H7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function RedoIcon() {
+  return (
+    <svg className="editor-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="m10.5 4.5 3 3-3 3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M13 7.5H6.5a3.5 3.5 0 1 0 0 7H9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg className="editor-btn-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="m2.5 4.5 3.5 3.5 3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 
@@ -1922,7 +2125,7 @@ function SnapshotsPane({
   )
 }
 
-function ScreenplayPreview({
+const ScreenplayPreview = memo(function ScreenplayPreview({
   blocks,
   ink,
   changedLines,
@@ -2011,7 +2214,7 @@ function ScreenplayPreview({
       })}
     </div>
   )
-}
+})
 
 function ChangeBar() {
   return (

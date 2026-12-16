@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { pickProjectFile } from '../files/save'
 import { moduleKeys, type ModuleKey, type Project } from '../model'
 import type { StoredProject } from '../store/db'
@@ -23,17 +23,33 @@ export function Home({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
+  const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const [newProjectTitle, setNewProjectTitle] = useState('')
+  const [creatingProject, setCreatingProject] = useState(false)
   const [openName, setOpenName] = useState('')
   const openRef = useRef<HTMLInputElement>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
+  const newProjectTrigger = useRef<HTMLButtonElement | null>(null)
+  const newProjectDialogRef = useRef<HTMLDialogElement>(null)
+  const newProjectInputRef = useRef<HTMLInputElement>(null)
 
   const closeDelete = useCallback(() => {
     setPendingDelete(null)
     const trigger = deleteTrigger.current
     deleteTrigger.current = null
     trigger?.focus()
+  }, [])
+
+  const closeNewProject = useCallback((restoreFocus = true) => {
+    if (newProjectDialogRef.current?.open) newProjectDialogRef.current.close()
+    setNewProjectOpen(false)
+    setNewProjectTitle('')
+    setCreatingProject(false)
+    const trigger = newProjectTrigger.current
+    newProjectTrigger.current = null
+    if (restoreFocus) trigger?.focus()
   }, [])
 
   useEffect(() => {
@@ -51,6 +67,36 @@ export function Home({
       if (dialog.open) dialog.close()
     }
   }, [closeDelete, pendingDelete])
+
+  useEffect(() => {
+    const dialog = newProjectDialogRef.current
+    if (!newProjectOpen || !dialog) return
+    if (!dialog.open) dialog.showModal()
+    newProjectInputRef.current?.focus()
+    const onCancel = (event: Event) => {
+      event.preventDefault()
+      closeNewProject()
+    }
+    dialog.addEventListener('cancel', onCancel)
+    return () => {
+      dialog.removeEventListener('cancel', onCancel)
+      if (dialog.open) dialog.close()
+    }
+  }, [closeNewProject, newProjectOpen])
+
+  async function submitNewProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmed = newProjectTitle.trim()
+    if (!trimmed || creatingProject) return
+    setCreatingProject(true)
+    const id = await library.create(trimmed)
+    if (id) {
+      closeNewProject(false)
+      onOpen(id)
+    } else {
+      setCreatingProject(false)
+    }
+  }
 
   const records = library.records
   const active = records?.filter((row) => !row.project.archived) ?? []
@@ -86,7 +132,14 @@ export function Home({
   return (
     <div className="home">
       <div className="home-actions">
-        <button type="button" onClick={() => void library.create()}>
+        <button
+          type="button"
+          onClick={(event) => {
+            newProjectTrigger.current = event.currentTarget
+            setNewProjectTitle('')
+            setNewProjectOpen(true)
+          }}
+        >
           {copy.newProject}
         </button>
         <button type="button" className="primary" onClick={onImport}>
@@ -168,6 +221,33 @@ export function Home({
             />
           ))}
         </ul>
+      ) : null}
+      {newProjectOpen ? (
+        <dialog ref={newProjectDialogRef} aria-labelledby="new-project-title">
+          <h2 id="new-project-title">{copy.newProject}</h2>
+          <form className="dialog-form" onSubmit={(event) => void submitNewProject(event)}>
+            <label htmlFor="new-project-name">
+              {copy.projectTitle}
+              <input
+                ref={newProjectInputRef}
+                id="new-project-name"
+                type="text"
+                value={newProjectTitle}
+                placeholder={copy.newProjectPlaceholder}
+                onChange={(event) => setNewProjectTitle(event.target.value)}
+                disabled={creatingProject}
+              />
+            </label>
+            <div className="dialog-actions">
+              <button type="submit" className="primary" disabled={!newProjectTitle.trim() || creatingProject}>
+                {copy.createProject}
+              </button>
+              <button type="button" onClick={() => closeNewProject()} disabled={creatingProject}>
+                {copy.cancel}
+              </button>
+            </div>
+          </form>
+        </dialog>
       ) : null}
       {pendingDelete ? (
         <dialog ref={dialogRef} aria-labelledby="delete-title">

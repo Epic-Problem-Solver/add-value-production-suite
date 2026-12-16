@@ -118,6 +118,7 @@ export function Shell() {
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
   const pickRef = useRef<() => void>(() => {})
+  const expandImportRef = useRef<() => void>(() => {})
   const library = useProjectLibrary(setStatus)
   const { undo, redo } = library
   const openProject = library.records?.find((row) => row.project.id === openId)?.project
@@ -303,6 +304,10 @@ export function Shell() {
     pickRef.current = pick
   }, [])
 
+  const registerExpandImport = useCallback((expand: () => void) => {
+    expandImportRef.current = expand
+  }, [])
+
   function pickScript() {
     const hash = '#/script'
     if (window.location.hash === hash) setView('script')
@@ -391,10 +396,11 @@ export function Shell() {
   }
 
   const activePhase = visiblePhases.find((phase) => phase.id === activePhaseId) ?? visiblePhases[0]
+  const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
 
   return (
     <div
-      className="app"
+      className={isScriptWorkspace ? 'app app-script' : 'app'}
       onTouchStart={(event) => {
         if (posture !== 'phone' || view === 'home') return
         const touch = event.touches[0]
@@ -635,10 +641,12 @@ export function Shell() {
             ) : null}
           </nav>
         )}
-        <main className="screen">
-          <h1 ref={headingRef} tabIndex={-1}>
-            {viewLabel(view)}
-          </h1>
+        <main className={isScriptWorkspace ? 'screen screen-script' : 'screen'}>
+          {!isScriptWorkspace ? (
+            <h1 ref={headingRef} tabIndex={-1}>
+              {viewLabel(view)}
+            </h1>
+          ) : null}
           {view === 'home' ? (
             <Home
               library={library}
@@ -650,8 +658,10 @@ export function Shell() {
           <ImportScreen
             visible={view === 'script'}
             hasScript={Boolean(openProject?.script)}
+            externalTrigger={isScriptWorkspace}
             project={openProject}
             registerPick={registerPick}
+            registerExpand={registerExpandImport}
             onAccept={acceptImport}
             onMerge={mergeImport}
             onReplace={replaceImport}
@@ -661,6 +671,13 @@ export function Shell() {
               <ScriptEditor
                 project={openProject}
                 scriptInk={scriptInk}
+                titleHeading={
+                  isScriptWorkspace ? (
+                    <h1 ref={headingRef} tabIndex={-1} className="script-page-title">
+                      {viewLabel(view)}
+                    </h1>
+                  ) : undefined
+                }
                 onCommand={(command) => {
                   void changeOpenProject(openProject.id, command)
                 }}
@@ -671,6 +688,7 @@ export function Shell() {
                       onLock={(locked) => {
                         void changeOpenProject(openProject.id, { type: 'set-script-locked', locked })
                       }}
+                      onOpenImport={() => expandImportRef.current()}
                     >
                       <Suspense fallback={null}>
                         <ExportScript project={openProject} />

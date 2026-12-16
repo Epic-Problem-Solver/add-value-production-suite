@@ -8,7 +8,7 @@
       name="description"
       content="Open-source, local-first production suite for film, commercial, documentary, and video teams. Write, visualize, break down, schedule, and run on-set production — no account, no subscription, no cloud."
     />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#0f0d0b" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Add Value Production Suite (+VPS)" />
     <meta
@@ -151,53 +151,46 @@
                 <span>+ No account or subscription</span>
                 <span>+ StudioBinder CSV &amp; Final Draft import</span>
               </p>
-            </div>
 
-            <aside class="hero-monolith" aria-label="Release technical specifications">
-              <div class="monolith-logo-box">
-                <span class="monolith-corner tl" aria-hidden="true">+</span>
-                <span class="monolith-corner tr" aria-hidden="true">+</span>
-                <span class="monolith-corner bl" aria-hidden="true">+</span>
-                <span class="monolith-corner br" aria-hidden="true">+</span>
-                <svg
-                  class="monolith-mark"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 860 274"
-                  role="img"
-                  aria-label="+VPS logo"
-                >
-                  <g transform="translate(0 42)">
-                    <path d="M96 -42h53v274H96zM0 67h245v53H0z" />
-                    <path d="M264 0h48l50 161L412 0h48l-74 220h-48z" />
-                    <path
-                      fill-rule="evenodd"
-                      d="M474 0h106c51 0 80 25 80 69s-29 69-80 69h-58v82h-48zM522 38v62h50c27 0 40-11 40-31s-13-31-40-31z"
-                    />
-                    <path
-                      d="M803 65h46c-2-45-33-69-83-69c-50 0-81 23-81 62c0 35 24 54 71 64l22 5c27 6 35 15 35 30c0 19-16 30-42 30c-28 0-44-14-45-41h-46c1 50 34 77 91 77c57 0 89-27 89-69c0-40-24-58-71-68l-23-5c-25-6-35-14-35-27c0-15 14-24 35-24c24 0 36 13 37 35z"
-                    />
-                  </g>
-                </svg>
+              <div class="hero-swatch-bar" aria-label="Jump to production phase">
+                <button class="swatch-jump" data-jump-phase="write" type="button">
+                  <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <path d="M4 15.5L5 11.5L13.5 3L16.5 6L8 14.5L4 15.5Z" />
+                    <path d="M11.5 5L14.5 8" />
+                  </svg>
+                  <span>01 Write</span>
+                </button>
+                <button class="swatch-jump" data-jump-phase="visualize" type="button">
+                  <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                    <circle cx="8" cy="9" r="1.5" />
+                    <path d="M4 14L8.5 10.5L12 13L14.5 11L16.5 14" />
+                  </svg>
+                  <span>02 Visualize</span>
+                </button>
+                <button class="swatch-jump" data-jump-phase="breakdown" type="button">
+                  <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <path d="M4 6H16M4 10H12M4 14H15" />
+                    <circle cx="15" cy="10" r="1.5" />
+                  </svg>
+                  <span>03 Breakdown</span>
+                </button>
+                <button class="swatch-jump" data-jump-phase="plan" type="button">
+                  <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                    <path d="M3 8H17M8 8V16" />
+                  </svg>
+                  <span>04 Plan</span>
+                </button>
+                <button class="swatch-jump" data-jump-phase="shoot" type="button">
+                  <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <rect x="3" y="6" width="10" height="8" rx="1.5" />
+                    <path d="M13 8.5L17 6.5V13.5L13 11.5" />
+                  </svg>
+                  <span>05 Shoot</span>
+                </button>
               </div>
-              <div class="monolith-specs">
-                <div class="spec-row">
-                  <span class="spec-key">Access</span>
-                  <span class="spec-val">Browser PWA + Local Launcher</span>
-                </div>
-                <div class="spec-row">
-                  <span class="spec-key">Project Format</span>
-                  <span class="spec-val">.AVPS (Portable Zip)</span>
-                </div>
-                <div class="spec-row">
-                  <span class="spec-key">AI Integration</span>
-                  <span class="spec-val">Local MCP (avps-mcp)</span>
-                </div>
-                <div class="spec-row">
-                  <span class="spec-key">Licence</span>
-                  <span class="spec-val">AGPL-3.0-or-later</span>
-                </div>
-              </div>
-            </aside>
+            </div>
           </div>
 
           <div class="spec-strip">
@@ -251,7 +244,13 @@
               data-phase="write"
               type="button"
             >
-              <span class="phase-tab-num">PHASE 01</span>
+              <span class="phase-tab-top">
+                <span class="phase-tab-num">PHASE 01</span>
+                <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <path d="M4 15.5L5 11.5L13.5 3L16.5 6L8 14.5L4 15.5Z" />
+                  <path d="M11.5 5L14.5 8" />
+                </svg>
+              </span>
               <span class="phase-tab-label">Write</span>
               <span class="phase-tab-meta">Ideas · Script</span>
             </button>
@@ -264,7 +263,14 @@
               data-phase="visualize"
               type="button"
             >
-              <span class="phase-tab-num">PHASE 02</span>
+              <span class="phase-tab-top">
+                <span class="phase-tab-num">PHASE 02</span>
+                <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                  <circle cx="8" cy="9" r="1.5" />
+                  <path d="M4 14L8.5 10.5L12 13L14.5 11L16.5 14" />
+                </svg>
+              </span>
               <span class="phase-tab-label">Visualize</span>
               <span class="phase-tab-meta">Shots · Boards · Pre-vis</span>
             </button>
@@ -277,7 +283,13 @@
               data-phase="breakdown"
               type="button"
             >
-              <span class="phase-tab-num">PHASE 03</span>
+              <span class="phase-tab-top">
+                <span class="phase-tab-num">PHASE 03</span>
+                <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <path d="M4 6H16M4 10H12M4 14H15" />
+                  <circle cx="15" cy="10" r="1.5" />
+                </svg>
+              </span>
               <span class="phase-tab-label">Breakdown</span>
               <span class="phase-tab-meta">Tags · Rules Reader</span>
             </button>
@@ -290,7 +302,13 @@
               data-phase="plan"
               type="button"
             >
-              <span class="phase-tab-num">PHASE 04</span>
+              <span class="phase-tab-top">
+                <span class="phase-tab-num">PHASE 04</span>
+                <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                  <path d="M3 8H17M8 8V16" />
+                </svg>
+              </span>
               <span class="phase-tab-label">Plan</span>
               <span class="phase-tab-meta">Stripboard · DOOD · Budget</span>
             </button>
@@ -303,14 +321,20 @@
               data-phase="shoot"
               type="button"
             >
-              <span class="phase-tab-num">PHASE 05</span>
+              <span class="phase-tab-top">
+                <span class="phase-tab-num">PHASE 05</span>
+                <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <rect x="3" y="6" width="10" height="8" rx="1.5" />
+                  <path d="M13 8.5L17 6.5V13.5L13 11.5" />
+                </svg>
+              </span>
               <span class="phase-tab-label">Shoot</span>
               <span class="phase-tab-meta">Call Sheets · Sides · DPR</span>
             </button>
           </div>
 
           <div class="workspace-stage">
-            <div class="app-window">
+            <div class="app-window" id="app-window" data-active-phase="write">
               <div class="app-topbar">
                 <div class="app-topbar-left">
                   <span class="app-window-dots" aria-hidden="true">
@@ -327,25 +351,41 @@
               </div>
 
               <div class="app-shell">
-                <div class="app-rail" aria-hidden="true">
-                  <button class="app-rail-item active" data-rail-phase="write" type="button">
-                    <span class="app-rail-code">W</span>
+                <div class="app-rail" role="navigation" aria-label="Demo workspace phases">
+                  <button class="app-rail-item active" data-rail-phase="write" type="button" aria-label="Write phase">
+                    <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                      <path d="M4 15.5L5 11.5L13.5 3L16.5 6L8 14.5L4 15.5Z" />
+                      <path d="M11.5 5L14.5 8" />
+                    </svg>
                     <span>Write</span>
                   </button>
-                  <button class="app-rail-item" data-rail-phase="visualize" type="button">
-                    <span class="app-rail-code">V</span>
+                  <button class="app-rail-item" data-rail-phase="visualize" type="button" aria-label="Visualize phase">
+                    <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                      <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                      <circle cx="8" cy="9" r="1.5" />
+                      <path d="M4 14L8.5 10.5L12 13L14.5 11L16.5 14" />
+                    </svg>
                     <span>Visual</span>
                   </button>
-                  <button class="app-rail-item" data-rail-phase="breakdown" type="button">
-                    <span class="app-rail-code">B</span>
+                  <button class="app-rail-item" data-rail-phase="breakdown" type="button" aria-label="Breakdown phase">
+                    <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                      <path d="M4 6H16M4 10H12M4 14H15" />
+                      <circle cx="15" cy="10" r="1.5" />
+                    </svg>
                     <span>Break</span>
                   </button>
-                  <button class="app-rail-item" data-rail-phase="plan" type="button">
-                    <span class="app-rail-code">P</span>
+                  <button class="app-rail-item" data-rail-phase="plan" type="button" aria-label="Plan phase">
+                    <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                      <rect x="3" y="4" width="14" height="12" rx="1.5" />
+                      <path d="M3 8H17M8 8V16" />
+                    </svg>
                     <span>Plan</span>
                   </button>
-                  <button class="app-rail-item" data-rail-phase="shoot" type="button">
-                    <span class="app-rail-code">S</span>
+                  <button class="app-rail-item" data-rail-phase="shoot" type="button" aria-label="Shoot phase">
+                    <svg class="phase-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                      <rect x="3" y="6" width="10" height="8" rx="1.5" />
+                      <path d="M13 8.5L17 6.5V13.5L13 11.5" />
+                    </svg>
                     <span>Shoot</span>
                   </button>
                 </div>

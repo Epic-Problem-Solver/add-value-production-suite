@@ -1,4 +1,4 @@
-import { fountainRegex, parseFountain, splitLines } from '../import/fountain'
+import { fountainRegex, parseFountain, splitLines, type FountainParse } from '../import/fountain'
 import { paginate } from '../paginate/paginate'
 import { profileForPaper } from '../paginate/profiles'
 import type { EditResult } from './helpers'
@@ -40,18 +40,32 @@ export interface ScriptStats {
 }
 
 /** Build a scene-by-scene outline with character offsets, pagination, synopses, and note counts. */
-export function extractSceneOutline(fountain: string, paper: 'letter' | 'a4'): SceneOutlineItem[] {
-  const parsed = parseFountain(fountain)
+export function extractSceneOutline(
+  fountain: string,
+  paper: 'letter' | 'a4',
+  preParsed?: FountainParse,
+): SceneOutlineItem[] {
+  const parsed = preParsed ?? parseFountain(fountain)
   const map = paginate(fountain, profileForPaper(paper))
   const lineStarts = computeLineStartOffsets(fountain)
-  const notes = extractInlineNotes(fountain)
+  const notes = extractInlineNotes(fountain, parsed)
 
+  let noteCursor = 0
   return parsed.scenes.map((scene, index) => {
     const measured = map.scenes[index]
     const charStart = lineStarts[scene.lineStart - 1] ?? 0
     const nextScene = parsed.scenes[index + 1]
     const charEnd = nextScene ? (lineStarts[nextScene.lineStart - 1] ?? fountain.length) : fountain.length
-    const noteCount = notes.filter((note) => note.line >= scene.lineStart && note.line <= scene.lineEnd).length
+    let noteCount = 0
+    while (noteCursor < notes.length && notes[noteCursor]!.line < scene.lineStart) {
+      noteCursor += 1
+    }
+    let scan = noteCursor
+    while (scan < notes.length && notes[scan]!.line <= scene.lineEnd) {
+      noteCount += 1
+      scan += 1
+    }
+    noteCursor = scan
 
     return {
       index,
@@ -164,8 +178,9 @@ export function updateSceneSynopsisInFountain(
 }
 
 /** Extract all Fountain inline `[[notes]]` with exact character offsets and scene context. */
-export function extractInlineNotes(fountain: string): ScriptNoteItem[] {
-  const parsed = parseFountain(fountain)
+export function extractInlineNotes(fountain: string, preParsed?: FountainParse): ScriptNoteItem[] {
+  if (!fountain.includes('[[')) return []
+  const parsed = preParsed ?? parseFountain(fountain)
   const lineStarts = computeLineStartOffsets(fountain)
   const notes: ScriptNoteItem[] = []
   const pattern = /\[\[(?!\[)([\s\S]+?)\]\]/g
@@ -209,15 +224,30 @@ export function insertInlineNote(
 }
 
 /** Compute live script metrics: pages, estimated runtime (~1 min/page), body words, scenes, and speaking characters. */
-export function computeScriptStats(fountain: string, paper: 'letter' | 'a4'): ScriptStats {
-  const parsed = parseFountain(fountain)
+export function computeScriptStats(
+  fountain: string,
+  paper: 'letter' | 'a4',
+  preParsed?: FountainParse,
+): ScriptStats {
+  const parsed = preParsed ?? parseFountain(fountain)
   const map = paginate(fountain, profileForPaper(paper))
   const { body } = readTitlePage(fountain)
-  const strippedBody = body.replace(/\[\[[\s\S]*?\]\]/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
-  const words = strippedBody
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.length > 0).length
+  const strippedBody =
+    body.includes('[[') || body.includes('/*')
+      ? body.replace(/\[\[[\s\S]*?\]\]/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
+      : body
+  let words = 0
+  let inWord = false
+  for (let i = 0; i < strippedBody.length; i += 1) {
+    const code = strippedBody.charCodeAt(i)
+    const isSpace = code <= 32 || code === 160
+    if (isSpace) {
+      inWord = false
+    } else if (!inWord) {
+      inWord = true
+      words += 1
+    }
+  }
 
   return {
     scenes: parsed.scenes.length,

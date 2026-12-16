@@ -1,4 +1,4 @@
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection, switchScriptView } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, fill } from '../../src/ui/copy'
@@ -62,10 +62,9 @@ test('Stage W2: revision colors, live change bars, revised-pages-only PDF, and n
   })
 
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await page.getByRole('button', { name: copy.startWriting }).click()
-  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
+  await switchScriptView(page, copy.layoutSplit)
 
   // Write a 2-page script so we can test page-level revision tracking and revised-pages-only PDF.
   const page1Lines = Array.from({ length: 50 }, (_, idx) => `Beat line ${idx + 1} inside the barn.`).join('\n')
@@ -175,8 +174,9 @@ test('Stage W2: revision colors, live change bars, revised-pages-only PDF, and n
   await page.keyboard.press('Space')
   await expect(page.getByRole('heading', { name: 'Boneyard (1)' })).toBeVisible()
 
-  // Return to Script and import a newer Fountain revision draft!
+  // Return to Script and import a newer Fountain revision draft via Script settings!
   await openSection(page, 'Script')
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
   await page.getByRole('button', { name: copy.importReplaceScript }).click()
 
   const draftV2 = [
@@ -239,6 +239,7 @@ test('Stage W2: revision colors, live change bars, revised-pages-only PDF, and n
 
   // Replace script option also works cleanly on a project that already has a script.
   await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
   await page.getByRole('button', { name: copy.importReplaceScript }).click()
   await page
     .locator('input[accept*=".fountain"]')

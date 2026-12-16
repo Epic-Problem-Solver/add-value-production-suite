@@ -1,4 +1,4 @@
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -80,7 +80,9 @@ test('UX1 modular phase navigation collapses phases and hides empty phases when 
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
   await page.getByRole('button', { name: `Project actions for ${copy.newProject}` }).click()
   await page.locator('summary', { hasText: copy.hideUnused }).click()
   // Hide both Breakdown and Elements so the Breakdown phase header disappears

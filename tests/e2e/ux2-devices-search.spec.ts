@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
+import { createNewProject, switchScriptView } from './helpers/nav'
 
 async function axe(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).analyze()
@@ -14,13 +15,12 @@ test('Stage UX2: full-project search with section locations, desktop phase rail,
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await expect(page.locator('html')).toHaveAttribute('data-posture', 'desktop')
 
   // Start writing script
   await page.getByRole('button', { name: copy.startWriting }).click()
-  await page.getByRole('button', { name: copy.layoutFountain, exact: true }).click()
+  await switchScriptView(page, copy.layoutFountain)
   const editor = page.getByRole('textbox', { name: copy.fountainScript })
   await editor.fill('INT. OLD MILL BARN - NIGHT\n\nMARA\nWatch the lantern.\n')
   await editor.blur()
@@ -64,12 +64,11 @@ test('Stage UX2: full-project search with section locations, desktop phase rail,
 test('Stage UX2: tablet posture keeps rail slim and supports on-set Sides reader', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1024 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await expect(page.locator('html')).toHaveAttribute('data-posture', 'tablet')
 
   await page.getByRole('button', { name: copy.startWriting }).click()
-  await page.getByRole('button', { name: copy.layoutFountain, exact: true }).click()
+  await switchScriptView(page, copy.layoutFountain)
   const editor = page.getByRole('textbox', { name: copy.fountainScript })
   await editor.fill('INT. BARN - NIGHT\n\nMARA\nWe haul the crates at dawn.\n')
   await editor.blur()
@@ -93,8 +92,7 @@ test('Stage UX2: phone posture uses off-screen drawers, bottom bar, and field ca
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await expect(page.locator('html')).toHaveAttribute('data-posture', 'phone')
 
   // Bottom bar opens Ideas directly

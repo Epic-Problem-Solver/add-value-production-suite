@@ -1,4 +1,4 @@
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection, switchScriptView } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, fill } from '../../src/ui/copy'
@@ -16,14 +16,13 @@ test('write a script from scratch with live preview, formatting helpers, title p
   await page.goto('/')
 
   // Start from a brand-new project with no imported script.
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await expect(page.getByRole('heading', { name: 'Script', level: 1 })).toBeVisible()
 
   // Start writing creates a Fountain script in the default Formatted central editor.
   await page.getByRole('button', { name: copy.startWriting }).click()
   await expect(page.locator('.formatted-page-sheet')).toBeVisible()
-  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
+  await switchScriptView(page, copy.layoutSplit)
   await page.getByRole('button', { name: copy.detailsDrawerToggle, exact: true }).click()
   const editor = page.getByRole('textbox', { name: copy.fountainScript })
   await expect(editor).toBeVisible()

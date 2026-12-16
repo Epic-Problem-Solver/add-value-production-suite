@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { copy } from '../../../src/ui/copy'
 
 const phaseForSection: Record<string, string> = {
   Script: 'Write',
@@ -47,4 +48,16 @@ export async function openSection(page: Page, sectionName: string) {
   }
   await selectPhase(page, sectionName)
   await page.getByRole('link', { name: sectionName }).click()
+}
+
+export async function createNewProject(page: Page, title: string = copy.newProject) {
+  await page.getByRole('button', { name: copy.newProject }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(copy.projectTitle).fill(title)
+  await dialog.getByRole('button', { name: copy.createProject }).click()
+}
+
+export async function switchScriptView(page: Page, viewLabel: string) {
+  await page.getByTestId('editor-view-trigger').click()
+  await page.getByRole('menuitemradio', { name: new RegExp(`^${viewLabel}`) }).click()
 }

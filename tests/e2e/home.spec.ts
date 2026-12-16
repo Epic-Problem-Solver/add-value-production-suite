@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, deleteProjectConfirm, fill } from '../../src/ui/copy'
-import { openSection, selectPhase } from './helpers/nav'
+import { createNewProject, openSection, selectPhase } from './helpers/nav'
 
 const themes = [
   { width: 1280, scheme: 'dark' as const },
@@ -64,10 +64,57 @@ test('a failed read shows the unreadable sentence', async ({ page }) => {
   }
 })
 
+test('creating a new project prompts for a name and opens directly', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+
+  const newBtn = page.getByRole('button', { name: copy.newProject })
+  await newBtn.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: copy.newProject })).toBeVisible()
+  const titleInput = dialog.getByLabel(copy.projectTitle)
+  await expect(titleInput).toBeFocused()
+  const createBtn = dialog.getByRole('button', { name: copy.createProject })
+  await expect(createBtn).toBeDisabled()
+  await axe(page, 'new project dialog')
+
+  // Whitespace-only input keeps Create disabled; Escape cancels without creating
+  await titleInput.fill('   ')
+  await expect(createBtn).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(newBtn).toBeFocused()
+  await expect(page.getByText(copy.homeEmpty)).toBeVisible()
+
+  // Cancel button also closes without creating
+  await newBtn.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel(copy.projectTitle).fill('Temporary')
+  await dialog.getByRole('button', { name: copy.cancel }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(copy.homeEmpty)).toBeVisible()
+
+  // Submitting a valid name creates the project and opens it directly
+  await newBtn.click()
+  await dialog.getByLabel(copy.projectTitle).fill('Midnight Sun')
+  await dialog.getByLabel(copy.projectTitle).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await expect(page.locator('.project-title')).toHaveText('Midnight Sun')
+  await expect(page.getByRole('status')).toHaveText(copy.saved)
+
+  // Returning to Home shows the created project in the list
+  await page.getByRole('link', { name: copy.appName }).click()
+  await expect(page.getByRole('heading', { name: copy.homeHeading })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Midnight Sun' })).toBeVisible()
+})
+
 test('home lists, renames, groups, archives, and restores a deleted project', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
   await expect(page.getByRole('link', { name: copy.newProject })).toBeVisible()
   await expect(page.getByRole('status')).toHaveText(copy.saved)
   await expect(page.locator('time')).not.toHaveText('')
@@ -140,12 +187,9 @@ test('home lists, renames, groups, archives, and restores a deleted project', as
 
 test('a saved list and an archived row can be shot in both themes', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await openMenu(page, copy.newProject)
-  await page.getByRole('button', { name: copy.renameProject }).click()
-  const titleField = page.getByLabel(copy.projectTitle)
-  await titleField.fill('Harvest Road')
-  await titleField.press('Enter')
+  await createNewProject(page, 'Harvest Road')
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
   await openMenu(page, 'Harvest Road')
   await page.getByLabel(copy.group).fill('Features')
   await page.getByLabel(copy.group).press('Tab')
@@ -191,7 +235,9 @@ test('the sample project opens the script and does not duplicate', async ({ page
 
 test('hiding Reports removes it from the nav and keeps Settings', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
   await openMenu(page, copy.newProject)
   await page.locator('summary', { hasText: copy.hideUnused }).click()
   await page.getByRole('checkbox', { name: 'Reports' }).check()
@@ -209,7 +255,9 @@ test('hiding Reports removes it from the nav and keeps Settings', async ({ page 
 
 test('six saves keep only five backups', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
   for (let index = 1; index <= 6; index += 1) {
     const currentTitle = index === 1 ? copy.newProject : `Cut ${index - 1}`
     await openMenu(page, currentTitle)
@@ -269,9 +317,9 @@ test('a denied storage persist warns on Settings', async ({ page }) => {
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
   await expect(page.getByRole('status')).toHaveText(copy.saved)
-  await page.getByRole('link', { name: copy.newProject }).click()
   await openSection(page, 'Settings')
   await expect(page.getByText(copy.storageMayClear)).toBeVisible()
   for (const item of themes) {
@@ -285,7 +333,9 @@ test('a denied storage persist warns on Settings', async ({ page }) => {
 test('project titles look like buttons, 3-dot menu works, and help tooltips toggle on hover', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
+  await createNewProject(page)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
 
   const titleBtn = page.getByRole('link', { name: copy.newProject })
   await expect(titleBtn).toHaveClass(/project-open-btn/)

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection } from './helpers/nav'
 
 // Valid 1x1 red PNG
 const redPng = Buffer.from([
@@ -65,8 +65,7 @@ test('Nonlinear Pre-vis Editor: multi-track editing, razor split, transitions, m
   await mockSavePicker(page)
 
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
 
   await openSection(page, 'Pre-vis')
   await expect(page.getByRole('heading', { name: 'Pre-vis', level: 1 })).toBeVisible()

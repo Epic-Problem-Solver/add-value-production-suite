@@ -1,4 +1,4 @@
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
@@ -14,8 +14,7 @@ const script = ['INT. BARN - DAY', '', 'She waits.', '', 'EXT. ROAD - NIGHT', ''
 test('a schedule with no script can add a strip by hand', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await openSection(page, 'Stripboard')
   await expect(page.getByText(copy.stripsEmpty)).toBeVisible()
   await page.getByRole('textbox', { name: copy.stripTitle }).fill('Pickup')

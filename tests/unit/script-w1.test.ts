@@ -18,11 +18,13 @@ import {
 import { buildPreviewBlocks } from '../../src/script/preview'
 import {
   applyAutocomplete,
+  buildAutocompleteContext,
   classifyCursorLine,
   convertLineElement,
   getAutocompleteSuggestions,
   handleSmartEnter,
   handleSmartTab,
+  isStandaloneCharacterCue,
   toSentenceCase,
   wrapSelectionEmphasis,
 } from '../../src/script/smart-typing'
@@ -255,5 +257,63 @@ describe('Stage W1.2–W1.4: Scene outline, Beat cards sync, Inline notes, Page 
       'blank',
       'transition',
     ])
+  })
+
+  it('prevents jarring character jumps on single capital letters and partial heading prefixes', () => {
+    expect(isStandaloneCharacterCue('A')).toBe(false)
+    expect(isStandaloneCharacterCue('I')).toBe(false)
+    expect(isStandaloneCharacterCue('T')).toBe(false)
+    expect(isStandaloneCharacterCue('IN')).toBe(false)
+    expect(isStandaloneCharacterCue('INT')).toBe(false)
+    expect(isStandaloneCharacterCue('INT.')).toBe(false)
+    expect(isStandaloneCharacterCue('EXT')).toBe(false)
+    expect(isStandaloneCharacterCue('EXT.')).toBe(false)
+    expect(isStandaloneCharacterCue('CLARA')).toBe(true)
+    expect(isStandaloneCharacterCue('AL')).toBe(true)
+    expect(isStandaloneCharacterCue('@McDonald')).toBe(true)
+
+    const partialSentence = 'INT. BARN - DAY\n\nA'
+    expect(classifyCursorLine(partialSentence, partialSentence.length).kind).toBe('action')
+    expect(buildFormattedLines(partialSentence, 'letter').at(-1)?.kind).toBe('action')
+
+    const partialHeading = 'INT. BARN - DAY\n\nINT.'
+    expect(classifyCursorLine(partialHeading, partialHeading.length).kind).toBe('action')
+    expect(buildFormattedLines(partialHeading, 'letter').at(-1)?.kind).toBe('action')
+  })
+
+  it('maintains sub-millisecond typing hot paths on a 200-scene feature screenplay', () => {
+    const parts: string[] = ['Title: Feature Perf', 'Author: Test', '']
+    for (let i = 1; i <= 200; i += 1) {
+      parts.push(`INT. ROOM ${i} - DAY`)
+      parts.push('')
+      parts.push(`Clara checks the desk and opens drawer ${i} slowly.`)
+      parts.push('')
+      parts.push('CLARA')
+      parts.push(`Line ${i} of dialogue spoken with steady pacing.`)
+      parts.push('')
+    }
+    const feature = parts.join('\n')
+    const project = createProject({ id: 'p-perf', title: 'Feature Perf' })
+    const acCtx = buildAutocompleteContext(feature, project)
+
+    const classifyStart = performance.now()
+    for (let i = 0; i < 100; i += 1) {
+      const pos = Math.floor((feature.length * i) / 100)
+      classifyCursorLine(feature, pos)
+    }
+    expect(performance.now() - classifyStart).toBeLessThan(40)
+
+    const acStart = performance.now()
+    const typingDraft = `${feature}\nCL`
+    for (let i = 0; i < 100; i += 1) {
+      const res = getAutocompleteSuggestions(typingDraft, typingDraft.length, project, acCtx)
+      expect(res?.items[0]?.label).toBe('CLARA')
+    }
+    expect(performance.now() - acStart).toBeLessThan(40)
+
+    const buildStart = performance.now()
+    const lines = buildFormattedLines(feature, 'letter')
+    expect(lines.length).toBeGreaterThan(1000)
+    expect(performance.now() - buildStart).toBeLessThan(60)
   })
 })

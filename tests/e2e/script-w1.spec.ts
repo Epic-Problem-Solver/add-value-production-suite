@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../../src/ui/copy'
+import { createNewProject, switchScriptView } from './helpers/nav'
 
 async function axe(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).analyze()
@@ -15,15 +16,15 @@ test('Stage W1: smart typing, autocomplete, Scene Navigator, Beat Cards, Inline 
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
 
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
 
   // Before a script exists, the full import drop zone is visible.
   await expect(page.getByTestId('drop-zone')).toBeVisible()
 
-  // Start writing -> drop zone collapses into a compact toggle button.
+  // Start writing -> drop zone collapses and Import/replace moves cleanly inside Script settings.
   await page.getByRole('button', { name: copy.startWriting }).click()
   await expect(page.getByTestId('drop-zone')).toHaveCount(0)
+  await page.getByRole('button', { name: copy.scriptSettings }).click()
   await expect(page.getByRole('button', { name: copy.importReplaceScript })).toBeVisible()
   await page.getByRole('button', { name: copy.importReplaceScript }).click()
   await expect(page.getByTestId('drop-zone')).toBeVisible()
@@ -31,7 +32,7 @@ test('Stage W1: smart typing, autocomplete, Scene Navigator, Beat Cards, Inline 
   await expect(page.getByTestId('drop-zone')).toHaveCount(0)
 
   // Switch to Split + Scene list for Fountain/Split verification.
-  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
+  await switchScriptView(page, copy.layoutSplit)
   await page.getByRole('button', { name: copy.sceneNavigatorToggle, exact: true }).click()
   const editor = page.getByRole('textbox', { name: copy.fountainScript })
   await editor.fill(
@@ -63,8 +64,9 @@ test('Stage W1: smart typing, autocomplete, Scene Navigator, Beat Cards, Inline 
   await nav.getByRole('button', { name: `${copy.moveSceneEarlier}: EXT. HIGHWAY - DAWN` }).click()
   await expect(page.locator('.screenplay-preview .sp-heading').first()).toContainText('EXT. HIGHWAY - DAWN')
 
-  // Inline [[notes]] panel lists existing notes and inserts a new note cleanly.
-  await page.getByRole('button', { name: /Notes \(1\)/ }).click()
+  // Inline [[notes]] panel inside Tools lists existing notes and inserts a new note cleanly.
+  await page.getByRole('button', { name: copy.detailsDrawerToggle, exact: true }).click()
+  await page.getByRole('tab', { name: /Notes & Find \(1\)/ }).click()
   const notesPanel = page.getByRole('complementary', { name: copy.inlineNotesHeading })
   await expect(notesPanel).toContainText('Check neon reflection')
   await notesPanel.getByRole('textbox', { name: copy.insertInlineNote }).fill('Verify rain sound')
@@ -91,17 +93,16 @@ test('Stage W1: smart typing, autocomplete, Scene Navigator, Beat Cards, Inline 
 
   await axe(page, 'W1 write tab with panels open')
 
-  // Layout switcher: Fountain, Preview, Focus (and Escape / Exit focus) inside the Format inspector tab.
-  await page.getByRole('tab', { name: copy.inspectorTabFormat, exact: true }).click()
-  await page.getByRole('button', { name: copy.layoutFountain, exact: true }).first().click()
+  // Layout switcher via the compact View menu: Fountain, Preview, Focus (and Exit focus), Split.
+  await switchScriptView(page, copy.layoutFountain)
   await expect(page.locator('.editor-preview-panel')).toHaveCount(0)
-  await page.getByRole('button', { name: copy.layoutPreview, exact: true }).click()
+  await switchScriptView(page, copy.layoutPreview)
   await expect(page.locator('.editor-preview-panel')).toBeVisible()
-  await page.getByRole('button', { name: copy.layoutFocus, exact: true }).first().click()
+  await switchScriptView(page, copy.layoutFocus)
   await expect(page.getByRole('button', { name: copy.exitFocus })).toBeVisible()
   await page.getByRole('button', { name: copy.exitFocus }).click()
   await expect(page.getByRole('button', { name: copy.exitFocus })).toHaveCount(0)
-  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).first().click()
+  await switchScriptView(page, copy.layoutSplit)
 
   // Beat Cards tab: edit synopsis, sync to Fountain, reorder, and jump back to Write.
   await page.getByRole('tab', { name: copy.beatCardsTab }).click()
@@ -131,11 +132,9 @@ test('switching Action to Character keeps editor focused, undoes cleanly with Ct
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await page.getByRole('button', { name: copy.startWriting }).click()
-  await page.getByRole('button', { name: copy.layoutSplit, exact: true }).click()
-  await page.getByRole('button', { name: copy.detailsDrawerToggle, exact: true }).click()
+  await switchScriptView(page, copy.layoutSplit)
 
   const editor = page.getByRole('textbox', { name: copy.fountainScript })
   const original = 'INT. HALLWAY - NIGHT\n\nMae runs down the hall. She grabs the keys.'
@@ -166,8 +165,7 @@ test('central formatted editor default, centered character/dialogue, inline Titl
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await page.getByRole('button', { name: copy.startWriting }).click()
 
   // 1. Central formatted editor is the default — no crowded sidebars open by default!
@@ -243,8 +241,7 @@ test('formatted editor Backspace, line merges, mid-line edits, Delete, and Ctrl+
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await page.getByRole('button', { name: copy.startWriting }).click()
 
   const sheet = page.locator('.formatted-page-sheet')
@@ -317,4 +314,53 @@ test('formatted editor Backspace, line merges, mid-line edits, Delete, and Ctrl+
   // 6. Ctrl+Z undoes the Delete merge cleanly!
   await page.keyboard.press('Control+z')
   await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('Stay.')
+})
+
+test('full-height tall canvas, calm non-jumping typing, click-margin focus, and 1-click primary element bar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await createNewProject(page)
+  await page.getByRole('button', { name: copy.startWriting }).click()
+
+  // 1. Tall writing viewport: writing stage fills remaining height cleanly (well over 520px on 800p!).
+  const wrapBox = await page.locator('.formatted-editor-wrap').boundingBox()
+  expect(wrapBox).toBeTruthy()
+  expect(wrapBox!.height).toBeGreaterThan(520)
+
+  // 2. Typing a normal capital-letter action sentence or partial "INT." does NOT jump to center!
+  const sheet = page.locator('.formatted-page-sheet')
+  const lastInput = sheet.locator('textarea.fe-input').last()
+  await lastInput.click()
+  await page.keyboard.type('A')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'action')
+  await page.keyboard.type(' rainstorm rattles the barn.')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'action')
+
+  // Typing "INT." stays left-aligned until completed as a scene heading.
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('INT.')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'action')
+  await page.keyboard.type(' CAFE - NIGHT')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'scene-heading')
+
+  // 3. 1-click Element switching is directly in the primary writing bar (no Tools drawer needed!).
+  await expect(page.locator('.editor-inspector')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('clara')
+  await page.getByRole('button', { name: copy.elementCharacter, exact: true }).click()
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('CLARA')
+
+  // Alt+2 switches cleanly back to Action via keyboard!
+  await page.keyboard.press('Alt+2')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'action')
+
+  // 4. Fountain & Split text windows also fill the full viewport height!
+  await switchScriptView(page, copy.layoutFountain)
+  const fountainBox = await page.getByRole('textbox', { name: copy.fountainScript }).boundingBox()
+  expect(fountainBox).toBeTruthy()
+  expect(fountainBox!.height).toBeGreaterThan(500)
 })

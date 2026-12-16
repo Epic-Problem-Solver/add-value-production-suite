@@ -1,4 +1,4 @@
-import { openSection } from './helpers/nav'
+import { createNewProject, openSection } from './helpers/nav'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { copy, fill } from '../../src/ui/copy'
@@ -22,8 +22,7 @@ test('call sheets need a shoot day', async ({ page }) => {
 test('a new day with no scenes says so', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await openSection(page, 'Call sheets')
   await expect(page.getByText(copy.callSheetsEmpty, { exact: true })).toBeVisible()
   await openSection(page, 'Stripboard')
@@ -236,8 +235,7 @@ test('preview tabs and the call sheet PDF save', async ({ page }) => {
     }
   })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await openSection(page, 'Stripboard')
   await page.getByRole('button', { name: copy.addDayBreak }).click()
   await openSection(page, 'Call sheets')
@@ -283,8 +281,7 @@ test('the phone call sheet is one HTML file with no requests', async ({ page }) 
     }
   })
   await page.goto('/')
-  await page.getByRole('button', { name: copy.newProject }).click()
-  await page.getByRole('link', { name: copy.newProject }).click()
+  await createNewProject(page)
   await openSection(page, 'Stripboard')
   await page.getByRole('button', { name: copy.addDayBreak }).click()
   await openSection(page, 'Call sheets')

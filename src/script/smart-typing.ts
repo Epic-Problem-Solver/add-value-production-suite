@@ -1,4 +1,4 @@
-import { fountainRegex, parseFountain, splitLines } from '../import/fountain'
+import { fountainRegex, parseFountain, type FountainParse } from '../import/fountain'
 import type { Project } from '../model'
 import type { EditResult } from './helpers'
 
@@ -43,54 +43,132 @@ export interface AutocompleteState {
   items: AutocompleteItem[]
 }
 
+export interface AutocompleteContext {
+  knownCharacters: readonly string[]
+  knownSets: readonly string[]
+}
+
 const HEADING_PREFIXES = ['INT. ', 'EXT. ', 'INT./EXT. ', 'EXT./INT. ', 'I/E. ']
 const TIMES_OF_DAY = ['DAY', 'NIGHT', 'CONTINUOUS', 'LATER', 'DAWN', 'DUSK', 'MOMENTS LATER', 'SAME']
 const EXTENSIONS = ['(V.O.)', '(O.S.)', "(CONT'D)", '(O.C.)', '(PRE-LAP)']
+const PARTIAL_HEADING_PREFIX_RE =
+  /^(?:I|IN|INT\.?|E|EX|EXT\.?|ES|EST\.?|I\/|I\/E\.?|INT\.?\/(?:E|EX|EXT\.?)?|EXT\.?\/(?:I|IN|INT\.?)?)$/i
 
-/** Locate line boundaries (character offsets) and classify the Fountain element at `cursor`. */
+/**
+ * Determine whether a standalone uppercase line (with no dialogue below it yet)
+ * should be treated as a Character cue. Avoids jarring jumps to center on the
+ * first capital letter of an action sentence ("A", "I", "T") or while typing
+ * a scene heading prefix ("IN", "INT", "INT.", "EX", "EXT", "EXT.").
+ */
+export function isStandaloneCharacterCue(trimmed: string): boolean {
+  if (!trimmed) return false
+  if (trimmed.startsWith('@')) return true
+  if (trimmed !== trimmed.toUpperCase()) return false
+  if (PARTIAL_HEADING_PREFIX_RE.test(trimmed)) return false
+  const upperLetters = trimmed.match(/\p{Lu}/gu)
+  return (upperLetters?.length ?? 0) >= 2
+}
+
+/** Precompute known character names and sets from a Fountain draft + project for O(1) autocomplete lookups. */
+export function buildAutocompleteContext(
+  fountain: string,
+  project: Project,
+  preParsed?: FountainParse,
+): AutocompleteContext {
+  const parsed = preParsed ?? parseFountain(fountain)
+  return {
+    knownCharacters: collectKnownCharacters(parsed.characters, project),
+    knownSets: collectKnownSets(
+      parsed.scenes.map((scene) => scene.set),
+      project.scenes.map((scene) => scene.set),
+    ),
+  }
+}
+
+function readLineBoundsAt(text: string, pos: number): { start: number; end: number; trimmed: string } {
+  const start = pos <= 0 ? 0 : text.lastIndexOf('\n', pos - 1) + 1
+  const nextNl = text.indexOf('\n', pos)
+  const end = nextNl < 0 ? text.length : nextNl
+  return { start, end, trimmed: text.slice(start, end).trim() }
+}
+
+function readPrevLineBounds(text: string, currentLineStart: number): { start: number; end: number; trimmed: string } | null {
+  if (currentLineStart <= 0) return null
+  const end = currentLineStart - 1
+  const start = end <= 0 ? 0 : text.lastIndexOf('\n', end - 1) + 1
+  return { start, end, trimmed: text.slice(start, end).trim() }
+}
+
+function readNextLineTrimmed(text: string, currentLineEnd: number): string {
+  if (currentLineEnd >= text.length) return ''
+  const nextStart = currentLineEnd + 1
+  const nextNl = text.indexOf('\n', nextStart)
+  const nextEnd = nextNl < 0 ? text.length : nextNl
+  return text.slice(nextStart, nextEnd).trim()
+}
+
+function findTitlePageEndOffset(text: string): number {
+  let pos = 0
+  const len = text.length
+  while (pos < len) {
+    const nl = text.indexOf('\n', pos)
+    const end = nl < 0 ? len : nl
+    const line = text.slice(pos, end)
+    if (line.trim().length > 0) {
+      if (!fountainRegex.titleKey.test(line)) return -1
+      let scanPos = nl < 0 ? len : nl + 1
+      let blockEnd = end
+      while (scanPos < len) {
+        const nextNl = text.indexOf('\n', scanPos)
+        const nextEnd = nextNl < 0 ? len : nextNl
+        if (text.slice(scanPos, nextEnd).trim().length === 0) break
+        blockEnd = nextEnd
+        if (nextNl < 0) break
+        scanPos = nextNl + 1
+      }
+      return blockEnd
+    }
+    if (nl < 0) break
+    pos = nl + 1
+  }
+  return -1
+}
+
+/** Locate line boundaries (character offsets) and classify the Fountain element at `cursor` without splitting the entire script. */
 export function classifyCursorLine(text: string, cursor: number): CursorLineInfo {
   const safeCursor = Math.max(0, Math.min(cursor, text.length))
-  const lineStart = text.lastIndexOf('\n', safeCursor - 1) + 1
+  const lineStart = safeCursor <= 0 ? 0 : text.lastIndexOf('\n', safeCursor - 1) + 1
   const nextNewline = text.indexOf('\n', safeCursor)
   const lineEnd = nextNewline < 0 ? text.length : nextNewline
   const lineText = text.slice(lineStart, lineEnd)
 
-  const before = text.slice(0, lineStart)
-  const lineIndex = before.length === 0 ? 0 : before.split('\n').length - 1
-  const lines = splitLines(text)
-
-  // Determine whether the cursor is in the leading title-page header block.
-  let titleEndLine = -1
-  let firstNonBlank = 0
-  while (firstNonBlank < lines.length && (lines[firstNonBlank] ?? '').trim().length === 0) {
-    firstNonBlank += 1
-  }
-  if (firstNonBlank < lines.length && fountainRegex.titleKey.test(lines[firstNonBlank] ?? '')) {
-    let idx = firstNonBlank
-    while (idx < lines.length && (lines[idx] ?? '').trim().length > 0) idx += 1
-    titleEndLine = idx - 1
+  let lineIndex = 0
+  for (let i = 0; i < lineStart; i += 1) {
+    if (text.charCodeAt(i) === 10) lineIndex += 1
   }
 
-  if (titleEndLine >= 0 && lineIndex <= titleEndLine) {
+  // Determine whether the cursor is in the leading title-page header block (scans only the top header).
+  const titleEndOffset = findTitlePageEndOffset(text)
+  if (titleEndOffset >= 0 && lineStart <= titleEndOffset) {
     return { kind: 'title-page', lineIndex, lineStart, lineEnd, lineText, inDialogue: false }
   }
 
-  // Walk preceding lines from the previous blank line to detect active dialogue context.
-  let prevIdx = lineIndex - 1
+  // Walk preceding lines backwards ONLY until the previous blank line to detect active dialogue context.
   let sawCharacterAbove = false
-  while (prevIdx >= 0) {
-    const prev = (lines[prevIdx] ?? '').trim()
-    if (!prev) break
-    if (fountainRegex.sceneHeading.test(prev) || fountainRegex.transition.test(prev)) {
+  let prev = readPrevLineBounds(text, lineStart)
+  const prevLineTrimmed = prev ? prev.trimmed : ''
+  while (prev) {
+    if (!prev.trimmed) break
+    if (fountainRegex.sceneHeading.test(prev.trimmed) || fountainRegex.transition.test(prev.trimmed)) {
       sawCharacterAbove = false
       break
     }
-    const above = prevIdx > 0 ? (lines[prevIdx - 1] ?? '').trim() : ''
-    if (!above && fountainRegex.character.test(prev)) {
+    const above = readPrevLineBounds(text, prev.start)
+    if ((!above || !above.trimmed) && fountainRegex.character.test(prev.trimmed)) {
       sawCharacterAbove = true
       break
     }
-    prevIdx -= 1
+    prev = above
   }
 
   const trimmed = lineText.trim()
@@ -112,9 +190,12 @@ export function classifyCursorLine(text: string, cursor: number): CursorLineInfo
     }
     return { kind: 'dialogue', lineIndex, lineStart, lineEnd, lineText, inDialogue: true }
   }
-  const prevLineTrimmed = lineIndex > 0 ? (lines[lineIndex - 1] ?? '').trim() : ''
-  const nextLineTrimmed = (lines[lineIndex + 1] ?? '').trim()
-  if (!prevLineTrimmed && fountainRegex.character.test(trimmed) && (nextLineTrimmed.length > 0 || trimmed === trimmed.toUpperCase())) {
+  const nextLineTrimmed = readNextLineTrimmed(text, lineEnd)
+  if (
+    !prevLineTrimmed &&
+    fountainRegex.character.test(trimmed) &&
+    (nextLineTrimmed.length > 0 || isStandaloneCharacterCue(trimmed))
+  ) {
     return { kind: 'character', lineIndex, lineStart, lineEnd, lineText, inDialogue: false }
   }
   return { kind: 'action', lineIndex, lineStart, lineEnd, lineText, inDialogue: false }
@@ -320,18 +401,19 @@ export function getAutocompleteSuggestions(
   text: string,
   cursor: number,
   project: Project,
+  context?: AutocompleteContext,
 ): AutocompleteState | null {
-  const info = classifyCursorLine(text, cursor)
-  if (info.kind === 'title-page' || info.kind === 'note') return null
-
-  const typed = text.slice(info.lineStart, cursor)
+  const safeCursor = Math.max(0, Math.min(cursor, text.length))
+  const local = readLineBoundsAt(text, safeCursor)
+  const typed = text.slice(local.start, safeCursor)
   const trimmed = typed.trimStart()
-  const leadSpaces = typed.length - trimmed.length
-  const replaceBase = info.lineStart + leadSpaces
-
   if (trimmed.length === 0) return null
 
-  const parsed = parseFountain(text)
+  const info = classifyCursorLine(text, safeCursor)
+  if (info.kind === 'title-page' || info.kind === 'note') return null
+
+  const leadSpaces = typed.length - trimmed.length
+  const replaceBase = info.lineStart + leadSpaces
 
   // 1. Character extension after "(" on a character-like line (e.g., "MAE (V").
   const extMatch = /^([A-Z0-9 .'-]+)\s+(\([^)]*)$/.exec(trimmed)
@@ -343,7 +425,7 @@ export function getAutocompleteSuggestions(
       detail: 'Extension',
       insertText: ext,
       replaceStart: extStart,
-      replaceEnd: cursor,
+      replaceEnd: safeCursor,
     }))
     return items.length > 0 ? { category: 'extension', items } : null
   }
@@ -365,14 +447,19 @@ export function getAutocompleteSuggestions(
         detail: 'Time of day',
         insertText: tod,
         replaceStart: timeStart,
-        replaceEnd: cursor,
+        replaceEnd: safeCursor,
       }))
       return items.length > 0 ? { category: 'time-of-day', items } : null
     }
 
     // 3. Known sets after INT. / EXT.
     const setPrefix = afterPrefix.toUpperCase()
-    const knownSets = collectKnownSets(parsed.scenes.map((s) => s.set), project.scenes.map((s) => s.set))
+    const knownSets =
+      context?.knownSets ??
+      collectKnownSets(
+        parseFountain(text).scenes.map((s) => s.set),
+        project.scenes.map((s) => s.set),
+      )
     const setStart = replaceBase + (trimmed.length - afterPrefix.length)
     const items = knownSets
       .filter((set) => set.toUpperCase().startsWith(setPrefix) && set.toUpperCase() !== setPrefix)
@@ -382,20 +469,20 @@ export function getAutocompleteSuggestions(
         detail: 'Set',
         insertText: `${set} - `,
         replaceStart: setStart,
-        replaceEnd: cursor,
+        replaceEnd: safeCursor,
       }))
     return items.length > 0 ? { category: 'set', items } : null
   }
 
   // 4. Scene heading prefix ("I", "IN", "INT", "E", "EX", "EXT") when on a fresh paragraph line.
-  const lines = splitLines(text)
-  const prevLine = info.lineIndex > 0 ? (lines[info.lineIndex - 1] ?? '').trim() : ''
+  const prevLine = readPrevLineBounds(text, info.lineStart)?.trimmed ?? ''
   const upperTyped = trimmed.toUpperCase()
   if (!info.inDialogue && !prevLine && upperTyped.length <= 9) {
     const matchingPrefixes = HEADING_PREFIXES.filter(
       (prefix) => prefix.startsWith(upperTyped) && prefix.trim() !== upperTyped,
     )
-    const knownCharacters = collectKnownCharacters(parsed.characters, project)
+    const knownCharacters =
+      context?.knownCharacters ?? collectKnownCharacters(parseFountain(text).characters, project)
     const matchingChars = knownCharacters
       .filter((name) => name.toUpperCase().startsWith(upperTyped) && name.toUpperCase() !== upperTyped)
       .slice(0, 6)
@@ -407,14 +494,14 @@ export function getAutocompleteSuggestions(
           detail: 'Scene heading',
           insertText: prefix,
           replaceStart: replaceBase,
-          replaceEnd: cursor,
+          replaceEnd: safeCursor,
         })),
         ...matchingChars.map((name) => ({
           label: name,
           detail: 'Character',
           insertText: name,
           replaceStart: replaceBase,
-          replaceEnd: cursor,
+          replaceEnd: safeCursor,
         })),
       ].slice(0, 8)
       return items.length > 0 ? { category: 'heading-prefix', items } : null
@@ -429,7 +516,7 @@ export function getAutocompleteSuggestions(
           detail: 'Character',
           insertText: name,
           replaceStart: replaceBase,
-          replaceEnd: cursor,
+          replaceEnd: safeCursor,
         })),
       }
     }

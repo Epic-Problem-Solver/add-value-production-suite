@@ -230,35 +230,41 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     [refuse, run, saveOne, setStatus, whenLoaded],
   )
 
-  const create = useCallback(() => {
-    return run(async () => {
-      await whenLoaded()
-      const current = recordsRef.current
-      if (!readable.current || !current) {
-        if (!readable.current) refuse()
-        return
-      }
-      const created = createProject({ title: copy.newProject })
-      const rev = revision.current
-      try {
-        setStatus(copy.saving)
-        const saved = await putStoredProject(created)
-        past.current = [...past.current, current].slice(-HISTORY_LIMIT)
-        future.current = []
-        if (revision.current === rev) {
-          const nextRows = upsertRow(current, saved)
-          recordsRef.current = nextRows
-          setRecords(nextRows)
+  const create = useCallback(
+    (title?: string) => {
+      return run(async (): Promise<string | null> => {
+        await whenLoaded()
+        const current = recordsRef.current
+        if (!readable.current || !current) {
+          if (!readable.current) refuse()
+          return null
         }
-        setError(false)
-        setStatus(copy.saved)
-        const granted = await persistDeviceStorage()
-        setPersistenceDenied(granted === false)
-      } catch {
-        refuse()
-      }
-    })
-  }, [refuse, run, setStatus, whenLoaded])
+        const cleanTitle = title?.trim() || copy.newProject
+        const created = createProject({ title: cleanTitle })
+        const rev = revision.current
+        try {
+          setStatus(copy.saving)
+          const saved = await putStoredProject(created)
+          past.current = [...past.current, current].slice(-HISTORY_LIMIT)
+          future.current = []
+          if (revision.current === rev) {
+            const nextRows = upsertRow(current, saved)
+            recordsRef.current = nextRows
+            setRecords(nextRows)
+          }
+          setError(false)
+          setStatus(copy.saved)
+          const granted = await persistDeviceStorage()
+          setPersistenceDenied(granted === false)
+          return created.id
+        } catch {
+          refuse()
+          return null
+        }
+      })
+    },
+    [refuse, run, setStatus, whenLoaded],
+  )
 
   const ensureSample = useCallback(() => {
     return run(async () => {

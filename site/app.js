@@ -59,7 +59,7 @@
       themeToggleLabel.textContent = theme === 'dark' ? 'LIGHT' : 'DARK';
     }
     if (themeMeta) {
-      themeMeta.setAttribute('content', theme === 'dark' ? '#000000' : '#ffffff');
+      themeMeta.setAttribute('content', theme === 'dark' ? '#0f0d0b' : '#faf6ee');
     }
   }
 
@@ -122,6 +122,9 @@
 
   const phaseTabs = Array.from(document.querySelectorAll('[data-phase]'));
   const railButtons = Array.from(document.querySelectorAll('[data-rail-phase]'));
+  const swatchJumpButtons = Array.from(document.querySelectorAll('[data-jump-phase]'));
+  const appWindow = document.getElementById('app-window');
+  const workflowSection = document.getElementById('workflow');
   const phasePanels = Array.from(document.querySelectorAll('.phase-panel'));
   const sidebarTitle = document.getElementById('sidebar-phase-title');
   const sidebarModules = document.getElementById('sidebar-modules');
@@ -129,6 +132,10 @@
 
   function activatePhase(phaseKey) {
     if (!PHASE_SIDEBAR[phaseKey]) return;
+
+    if (appWindow) {
+      appWindow.setAttribute('data-active-phase', phaseKey);
+    }
 
     phaseTabs.forEach((tab) => {
       const isSelected = tab.getAttribute('data-phase') === phaseKey;
@@ -175,6 +182,16 @@
   railButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       activatePhase(btn.getAttribute('data-rail-phase'));
+    });
+  });
+
+  swatchJumpButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const phaseKey = btn.getAttribute('data-jump-phase');
+      activatePhase(phaseKey);
+      if (workflowSection) {
+        workflowSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   });
 

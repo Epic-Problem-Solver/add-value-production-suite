@@ -11,16 +11,20 @@ import { ScriptTagger } from './ScriptTagger'
 export function ImportScreen({
   visible,
   hasScript = false,
+  externalTrigger = false,
   project,
   registerPick,
+  registerExpand,
   onAccept,
   onMerge,
   onReplace,
 }: {
   visible: boolean
   hasScript?: boolean
+  externalTrigger?: boolean
   project?: Project
   registerPick: (pick: () => void) => void
+  registerExpand?: (expand: () => void) => void
   onAccept: (result: ImportedScript, title: string) => Promise<void>
   onMerge?: (result: ImportedScript) => Promise<void>
   onReplace?: (result: ImportedScript, title: string) => Promise<void>
@@ -42,6 +46,10 @@ export function ImportScreen({
   useEffect(() => {
     registerPick(() => inputRef.current?.click())
   }, [registerPick])
+
+  useEffect(() => {
+    registerExpand?.(() => setExpanded(true))
+  }, [registerExpand])
 
   useEffect(() => {
     if (result) reportRef.current?.focus()
@@ -130,7 +138,7 @@ export function ImportScreen({
         accept=".fountain,.fdx,.txt,.pdf,text/plain"
         onChange={onFile}
       />
-      {visible ? (
+      {visible && (!hasScript || showDropZone || !externalTrigger) ? (
     <div className="import">
       {hasScript && !showDropZone ? (
         <div className="import-collapsed">
@@ -328,10 +336,12 @@ function sourceLines(source: string): string[] {
 export function ScriptSettings({
   locked,
   onLock,
+  onOpenImport,
   children,
 }: {
   locked: boolean
   onLock: (locked: boolean) => void
+  onOpenImport?: () => void
   children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -379,6 +389,17 @@ export function ScriptSettings({
             <button type="button" onClick={() => onLock(!locked)}>
               {locked ? copy.unlockScript : copy.lockScript}
             </button>
+            {onOpenImport ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  onOpenImport()
+                }}
+              >
+                {copy.importReplaceScript}
+              </button>
+            ) : null}
             {children ? <hr className="project-menu-divider" /> : null}
             {children}
           </div>
