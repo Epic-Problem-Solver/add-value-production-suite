@@ -16,6 +16,7 @@ export default tseslint.config(
       'scripts/**',
       'launcher/**',
       'release-dist/**',
+      'site/**',
     ],
   },
   eslint.configs.recommended,

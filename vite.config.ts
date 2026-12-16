@@ -2,20 +2,27 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const rawBase = process.env.AVPS_BASE_PATH ?? '/'
+const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`
+
 export default defineConfig({
+  base,
   define: {
     __BUILD_ID__: JSON.stringify(process.env.AVPS_BUILD_ID ?? 'dev'),
   },
   plugins: [
     react(),
     VitePWA({
+      base,
+      scope: base,
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['fonts/*.woff2', 'fonts/OFL.txt', 'favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'Add Value Production Suite',
         short_name: 'Production Suite',
-        start_url: '/',
+        start_url: base,
+        scope: base,
         display: 'standalone',
         theme_color: '#0c0c0d',
         background_color: '#0c0c0d',
@@ -27,7 +34,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2,txt,mjs,wasm,ttf}'],
-        navigateFallback: 'index.html',
+        navigateFallback: `${base}index.html`,
       },
       devOptions: { enabled: false },
     }),

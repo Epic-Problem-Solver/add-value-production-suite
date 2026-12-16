@@ -1,0 +1,1464 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Add Value Production Suite (+VPS) — Local-First Film &amp; Video Production</title>
+    <meta
+      name="description"
+      content="Open-source, local-first production suite for film, commercial, documentary, and video teams. Write, visualize, break down, schedule, and run on-set production — no account, no subscription, no cloud."
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Add Value Production Suite (+VPS)" />
+    <meta
+      property="og:description"
+      content="Open-source, local-first production suite for film & video teams. Script to wrap — call sheets, sides, set logs, DPRs, and NLE handoff in one portable .avps file."
+    />
+    <meta property="og:image" content="./assets/logo-black-bg.svg" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Add Value Production Suite (+VPS)" />
+    <meta
+      name="twitter:description"
+      content="Local-first, offline-capable film & video production suite — from development and prep through on-set operations. Free, open-source (AGPL-3.0), zero telemetry."
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <!-- ====================================================================
+         Sticky Architectural Header
+         ==================================================================== -->
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand-link" href="#top" aria-label="Add Value Production Suite Home">
+          <svg
+            class="brand-mark"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 860 274"
+            aria-hidden="true"
+          >
+            <g transform="translate(0 42)">
+              <path d="M96 -42h53v274H96zM0 67h245v53H0z" />
+              <path d="M264 0h48l50 161L412 0h48l-74 220h-48z" />
+              <path
+                fill-rule="evenodd"
+                d="M474 0h106c51 0 80 25 80 69s-29 69-80 69h-58v82h-48zM522 38v62h50c27 0 40-11 40-31s-13-31-40-31z"
+              />
+              <path
+                d="M803 65h46c-2-45-33-69-83-69c-50 0-81 23-81 62c0 35 24 54 71 64l22 5c27 6 35 15 35 30c0 19-16 30-42 30c-28 0-44-14-45-41h-46c1 50 34 77 91 77c57 0 89-27 89-69c0-40-24-58-71-68l-23-5c-25-6-35-14-35-27c0-15 14-24 35-24c24 0 36 13 37 35z"
+              />
+            </g>
+          </svg>
+          <span class="brand-name">Add Value Production Suite</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Primary">
+          <a href="#workflow">Workflow</a>
+          <a href="#compare">Why Local</a>
+          <a href="#capabilities">Architecture</a>
+          <a href="#mcp">AI / MCP</a>
+          <a href="#download">Download</a>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            class="theme-toggle"
+            id="theme-toggle"
+            type="button"
+            aria-label="Toggle light and dark theme"
+          >
+            <span id="theme-toggle-label">LIGHT</span>
+          </button>
+          <a
+            class="header-github"
+            href="https://github.com/Epic-Problem-Solver/add-value-production-suite"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.16c-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.73.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .3.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a class="header-cta" href="./app/">
+            <span>Launch App</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ==================================================================
+           HERO: Clarity + OS-Detected Download + Brand Monolith
+           ================================================================== -->
+      <section class="hero" id="top">
+        <div class="container">
+          <div class="hero-main">
+            <div class="hero-copy">
+              <div class="hero-status-bar">
+                <span class="hero-status-pill">
+                  <span>RELEASE</span>
+                  <span data-release-tag>v0.1.0</span>
+                </span>
+                <span>OPEN SOURCE · AGPL-3.0</span>
+                <span>BROWSER PWA + DESKTOP LAUNCHER</span>
+              </div>
+
+              <h1 class="hero-title">
+                Production.
+                <span class="hero-title-outline">Without the cloud.</span>
+              </h1>
+
+              <p class="hero-subtitle">
+                Write, storyboard, break down, schedule, and run set operations — from first draft
+                through call sheets, sides, set logs, Daily Production Reports, and NLE handoff.
+                Launch instantly in your browser on Mac, Windows, Linux, or tablet — or download the
+                local launcher. Everything stays in one portable <code>.avps</code> file on your
+                own device.
+              </p>
+
+              <div class="hero-cta-group">
+                <a class="btn btn-primary hero-primary-btn" href="./app/">
+                  <span>Launch Web App</span>
+                  <span class="btn-meta">NO INSTALL · ALL OS</span>
+                  <span aria-hidden="true">→</span>
+                </a>
+
+                <a
+                  id="hero-download-btn"
+                  class="btn btn-secondary hero-primary-btn"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-windows-x64.zip"
+                >
+                  <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" />
+                  </svg>
+                  <span id="hero-download-label">Download Windows (x64)</span>
+                  <span class="btn-meta" id="hero-download-meta">v0.1.0 · 6.2 MB</span>
+                </a>
+              </div>
+
+              <p class="hero-reassurance">
+                <span>+ Runs 100% locally in your browser</span>
+                <span>+ Works offline</span>
+                <span>+ No account or subscription</span>
+                <span>+ StudioBinder CSV &amp; Final Draft import</span>
+              </p>
+            </div>
+
+            <aside class="hero-monolith" aria-label="Release technical specifications">
+              <div class="monolith-logo-box">
+                <span class="monolith-corner tl" aria-hidden="true">+</span>
+                <span class="monolith-corner tr" aria-hidden="true">+</span>
+                <span class="monolith-corner bl" aria-hidden="true">+</span>
+                <span class="monolith-corner br" aria-hidden="true">+</span>
+                <svg
+                  class="monolith-mark"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 860 274"
+                  role="img"
+                  aria-label="+VPS logo"
+                >
+                  <g transform="translate(0 42)">
+                    <path d="M96 -42h53v274H96zM0 67h245v53H0z" />
+                    <path d="M264 0h48l50 161L412 0h48l-74 220h-48z" />
+                    <path
+                      fill-rule="evenodd"
+                      d="M474 0h106c51 0 80 25 80 69s-29 69-80 69h-58v82h-48zM522 38v62h50c27 0 40-11 40-31s-13-31-40-31z"
+                    />
+                    <path
+                      d="M803 65h46c-2-45-33-69-83-69c-50 0-81 23-81 62c0 35 24 54 71 64l22 5c27 6 35 15 35 30c0 19-16 30-42 30c-28 0-44-14-45-41h-46c1 50 34 77 91 77c57 0 89-27 89-69c0-40-24-58-71-68l-23-5c-25-6-35-14-35-27c0-15 14-24 35-24c24 0 36 13 37 35z"
+                    />
+                  </g>
+                </svg>
+              </div>
+              <div class="monolith-specs">
+                <div class="spec-row">
+                  <span class="spec-key">Access</span>
+                  <span class="spec-val">Browser PWA + Local Launcher</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-key">Project Format</span>
+                  <span class="spec-val">.AVPS (Portable Zip)</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-key">AI Integration</span>
+                  <span class="spec-val">Local MCP (avps-mcp)</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-key">Licence</span>
+                  <span class="spec-val">AGPL-3.0-or-later</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <div class="spec-strip">
+            <div class="spec-cell">
+              <span class="spec-num">01 / COST</span>
+              <strong class="spec-headline">$0 Forever</strong>
+              <p class="spec-desc">No per-seat fees, watermarks, or project caps. Free &amp; open source.</p>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-num">02 / SCOPE</span>
+              <strong class="spec-headline">21 Modules</strong>
+              <p class="spec-desc">Five connected phases from script &amp; prep through on-set wrap.</p>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-num">03 / PORTABILITY</span>
+              <strong class="spec-headline">One .AVPS File</strong>
+              <p class="spec-desc">Script, breakdown, schedule, and media packed in one archive.</p>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-num">04 / PRIVACY</span>
+              <strong class="spec-headline">Zero Telemetry</strong>
+              <p class="spec-desc">Works completely offline on location. No servers, no tracking.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           INTERACTIVE 5-PHASE WORKFLOW CONSOLE (Show, Don't Tell)
+           ================================================================== -->
+      <section class="section" id="workflow">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> INTERACTIVE WALKTHROUGH</p>
+              <h2 class="section-title">Five phases.<br />One workspace.</h2>
+            </div>
+            <p class="section-lead">
+              Every module reads from the same validated project document. Lock a scene, rename a
+              prop, or move a strip — call sheets, sides, and reports stay in sync.
+            </p>
+          </div>
+
+          <div class="phase-tabs" role="tablist" aria-label="Production workflow phases">
+            <button
+              class="phase-tab"
+              role="tab"
+              id="tab-write"
+              aria-selected="true"
+              aria-controls="panel-write"
+              data-phase="write"
+              type="button"
+            >
+              <span class="phase-tab-num">PHASE 01</span>
+              <span class="phase-tab-label">Write</span>
+              <span class="phase-tab-meta">Ideas · Script</span>
+            </button>
+            <button
+              class="phase-tab"
+              role="tab"
+              id="tab-visualize"
+              aria-selected="false"
+              aria-controls="panel-visualize"
+              data-phase="visualize"
+              type="button"
+            >
+              <span class="phase-tab-num">PHASE 02</span>
+              <span class="phase-tab-label">Visualize</span>
+              <span class="phase-tab-meta">Shots · Boards · Pre-vis</span>
+            </button>
+            <button
+              class="phase-tab"
+              role="tab"
+              id="tab-breakdown"
+              aria-selected="false"
+              aria-controls="panel-breakdown"
+              data-phase="breakdown"
+              type="button"
+            >
+              <span class="phase-tab-num">PHASE 03</span>
+              <span class="phase-tab-label">Breakdown</span>
+              <span class="phase-tab-meta">Tags · Rules Reader</span>
+            </button>
+            <button
+              class="phase-tab"
+              role="tab"
+              id="tab-plan"
+              aria-selected="false"
+              aria-controls="panel-plan"
+              data-phase="plan"
+              type="button"
+            >
+              <span class="phase-tab-num">PHASE 04</span>
+              <span class="phase-tab-label">Plan</span>
+              <span class="phase-tab-meta">Stripboard · DOOD · Budget</span>
+            </button>
+            <button
+              class="phase-tab"
+              role="tab"
+              id="tab-shoot"
+              aria-selected="false"
+              aria-controls="panel-shoot"
+              data-phase="shoot"
+              type="button"
+            >
+              <span class="phase-tab-num">PHASE 05</span>
+              <span class="phase-tab-label">Shoot</span>
+              <span class="phase-tab-meta">Call Sheets · Sides · DPR</span>
+            </button>
+          </div>
+
+          <div class="workspace-stage">
+            <div class="app-window">
+              <div class="app-topbar">
+                <div class="app-topbar-left">
+                  <span class="app-window-dots" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span class="app-topbar-file">NIGHT_SHIFT_PROD.avps</span>
+                  <span class="badge">OFFLINE · LOCALHOST:8742</span>
+                </div>
+                <div class="app-topbar-right">
+                  <span>Search <span class="kbd">Ctrl+K</span></span>
+                  <span>Save <span class="kbd">Ctrl+S</span></span>
+                  <a class="app-topbar-launch" href="./app/">Open Live App ↗</a>
+                </div>
+              </div>
+
+              <div class="app-shell">
+                <div class="app-rail" aria-hidden="true">
+                  <button class="app-rail-item active" data-rail-phase="write" type="button">
+                    <span class="app-rail-code">W</span>
+                    <span>Write</span>
+                  </button>
+                  <button class="app-rail-item" data-rail-phase="visualize" type="button">
+                    <span class="app-rail-code">V</span>
+                    <span>Visual</span>
+                  </button>
+                  <button class="app-rail-item" data-rail-phase="breakdown" type="button">
+                    <span class="app-rail-code">B</span>
+                    <span>Break</span>
+                  </button>
+                  <button class="app-rail-item" data-rail-phase="plan" type="button">
+                    <span class="app-rail-code">P</span>
+                    <span>Plan</span>
+                  </button>
+                  <button class="app-rail-item" data-rail-phase="shoot" type="button">
+                    <span class="app-rail-code">S</span>
+                    <span>Shoot</span>
+                  </button>
+                </div>
+
+                <aside class="app-sidebar" id="app-sidebar" aria-label="Phase modules">
+                  <div>
+                    <p class="app-sidebar-heading" id="sidebar-phase-title">WRITE</p>
+                    <ul class="app-module-list" id="sidebar-modules">
+                      <li>Ideas</li>
+                      <li class="current">Script</li>
+                    </ul>
+                  </div>
+                  <p class="app-sidebar-note" id="sidebar-note">
+                    Imports .fountain, Final Draft (.fdx), text-layer PDF, and plain text.
+                  </p>
+                </aside>
+
+                <div class="app-canvas">
+                  <!-- PANEL 01: WRITE -->
+                  <div
+                    class="phase-panel"
+                    id="panel-write"
+                    role="tabpanel"
+                    aria-labelledby="tab-write"
+                  >
+                    <div class="canvas-head">
+                      <h3 class="canvas-title">Formatted Fountain Screenplay</h3>
+                      <div class="canvas-badges">
+                        <span class="badge badge-solid">LOCKED · BLUE REV</span>
+                        <span class="badge">SCENE 14A</span>
+                        <span class="badge">LETTER · 2 3/8 PGS</span>
+                      </div>
+                    </div>
+
+                    <div class="script-page">
+                      <div class="script-slug">
+                        <span>14A &nbsp; INT. CORNER LAUNDROMAT - NIGHT</span>
+                        <span>14A</span>
+                      </div>
+                      <p class="script-action">
+                        Rows of steel washers spin in dull white light. A lone fluorescent tube
+                        buzzes overhead. MARA (30s) counts quarters from a dented tin box onto the
+                        folding table.
+                      </p>
+                      <p class="script-char">MARA</p>
+                      <p class="script-paren">(without looking up)</p>
+                      <p class="script-dialogue">
+                        Last wash locked ten minutes ago. Unless you brought exact change.
+                      </p>
+                      <p class="script-action">
+                        The glass door chimes. DEVON steps in holding a soaked canvas duffle.
+                      </p>
+                    </div>
+
+                    <div class="canvas-footer">
+                      <span>Imports: .fountain · .fdx · text-layer .pdf · .txt</span>
+                      <span>Exports: Paginated Letter / A4 PDF · Fountain</span>
+                    </div>
+                  </div>
+
+                  <!-- PANEL 02: VISUALIZE -->
+                  <div
+                    class="phase-panel"
+                    id="panel-visualize"
+                    role="tabpanel"
+                    aria-labelledby="tab-visualize"
+                    hidden
+                  >
+                    <div class="canvas-head">
+                      <h3 class="canvas-title">Storyboards, Shot Lists &amp; Pre-vis</h3>
+                      <div class="canvas-badges">
+                        <span class="badge badge-solid">2.39:1 SCOPE</span>
+                        <span class="badge">NLE: FCPXML / EDL / OTIO</span>
+                      </div>
+                    </div>
+
+                    <div class="vis-grid">
+                      <div class="storyboard-frame">
+                        <div class="storyboard-viewport">
+                          <svg
+                            class="storyboard-svg"
+                            viewBox="0 0 400 225"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                            aria-label="Monochrome storyboard frame wireframe for Shot 14A"
+                          >
+                            <line x1="133" y1="0" x2="133" y2="225" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
+                            <line x1="266" y1="0" x2="266" y2="225" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
+                            <line x1="0" y1="75" x2="400" y2="75" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
+                            <line x1="0" y1="150" x2="400" y2="150" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
+                            <!-- Perspective laundromat lines -->
+                            <rect x="24" y="42" width="118" height="140" stroke="currentColor" stroke-width="1.5" />
+                            <circle cx="83" cy="112" r="36" stroke="currentColor" stroke-width="1.5" />
+                            <circle cx="83" cy="112" r="22" stroke="currentColor" stroke-opacity="0.45" />
+                            <!-- Character silhouette -->
+                            <circle cx="255" cy="84" r="18" stroke="currentColor" stroke-width="2" />
+                            <path d="M222 184c4-40 16-62 33-62s29 22 33 62" stroke="currentColor" stroke-width="2" />
+                            <!-- Camera dolly arrow -->
+                            <path d="M168 198h64m0 0-8-6m8 6-8 6" stroke="currentColor" stroke-width="1.8" />
+                            <text x="16" y="24" fill="currentColor" font-family="Courier Prime, monospace" font-size="11" font-weight="700">
+                              SHOT 14A · 35MM · DOLLY IN
+                            </text>
+                          </svg>
+                        </div>
+                        <div class="storyboard-meta">
+                          <span>FRAME 01 / 06</span>
+                          <span>DUR 04.5S</span>
+                          <span>CAM A</span>
+                        </div>
+                      </div>
+
+                      <table class="shot-table" aria-label="Sample shot list">
+                        <thead>
+                          <tr>
+                            <th>Shot</th>
+                            <th>Size</th>
+                            <th>Lens</th>
+                            <th>Move</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr class="selected">
+                            <td>14A</td>
+                            <td>MS</td>
+                            <td>35mm</td>
+                            <td>Dolly In</td>
+                          </tr>
+                          <tr>
+                            <td>14B</td>
+                            <td>CU</td>
+                            <td>85mm</td>
+                            <td>Static</td>
+                          </tr>
+                          <tr>
+                            <td>14C</td>
+                            <td>OTS</td>
+                            <td>50mm</td>
+                            <td>Handheld</td>
+                          </tr>
+                          <tr>
+                            <td>14D</td>
+                            <td>WS</td>
+                            <td>24mm</td>
+                            <td>Track L</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div class="canvas-footer">
+                      <span>Includes: Mood boards · 2D Floor Plans · Location Scout · Animatic Pre-vis</span>
+                      <span>Exports: Shot List PDF/CSV · NLE Timelines</span>
+                    </div>
+                  </div>
+
+                  <!-- PANEL 03: BREAKDOWN -->
+                  <div
+                    class="phase-panel"
+                    id="panel-breakdown"
+                    role="tabpanel"
+                    aria-labelledby="tab-breakdown"
+                    hidden
+                  >
+                    <div class="canvas-head">
+                      <h3 class="canvas-title">Scene Breakdown &amp; Rules Reader</h3>
+                      <div class="canvas-badges">
+                        <span class="badge badge-solid">KEYS 1–9 TAGGER</span>
+                        <span class="badge">PACE: 4 PGS / DAY</span>
+                      </div>
+                    </div>
+
+                    <div class="breakdown-grid">
+                      <div class="script-page">
+                        <div class="script-slug">
+                          <span>14A &nbsp; INT. CORNER LAUNDROMAT - NIGHT</span>
+                          <span>2 3/8 PGS</span>
+                        </div>
+                        <p class="script-action">
+                          Rows of steel washers spin in dull white light. A lone
+                          <span class="script-tag">SFX: FLUORESCENT TUBE</span> buzzes overhead.
+                          <span class="script-tag script-tag-inv">CAST #1: MARA</span> counts
+                          quarters from a <span class="script-tag">PROP: DENTED TIN BOX</span> onto
+                          the folding table.
+                        </p>
+                        <p class="script-action">
+                          The glass door chimes.
+                          <span class="script-tag script-tag-inv">CAST #2: DEVON</span> steps in
+                          holding a <span class="script-tag" id="demo-duffle-tag">soaked canvas duffle</span>.
+                        </p>
+                      </div>
+
+                      <div>
+                        <div class="element-list" id="demo-element-list">
+                          <div class="element-row">
+                            <span>#1 MARA</span>
+                            <span class="element-cat">CAST</span>
+                          </div>
+                          <div class="element-row">
+                            <span>#2 DEVON</span>
+                            <span class="element-cat">CAST</span>
+                          </div>
+                          <div class="element-row">
+                            <span>DENTED TIN BOX</span>
+                            <span class="element-cat">PROPS</span>
+                          </div>
+                          <div class="element-row">
+                            <span>FLUORESCENT BUZZ</span>
+                            <span class="element-cat">SOUND</span>
+                          </div>
+                        </div>
+
+                        <div class="suggestion-box" id="demo-suggestion-box">
+                          <p class="suggestion-head">Script Reader Suggestion (Local Rules)</p>
+                          <div class="suggestion-item">
+                            <span><strong>SOAKED CANVAS DUFFLE</strong> · PROPS</span>
+                            <button class="mini-btn" id="accept-suggestion-btn" type="button">
+                              + Accept
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="canvas-footer">
+                      <span>Speaking roles auto-numbered · Merge &amp; rename updates every scene</span>
+                      <span>Exports: Breakdown Sheets · Summary · Elements CSV</span>
+                    </div>
+                  </div>
+
+                  <!-- PANEL 04: PLAN -->
+                  <div
+                    class="phase-panel"
+                    id="panel-plan"
+                    role="tabpanel"
+                    aria-labelledby="tab-plan"
+                    hidden
+                  >
+                    <div class="canvas-head">
+                      <h3 class="canvas-title">Stripboard &amp; Day Out of Days</h3>
+                      <div class="canvas-badges">
+                        <span class="badge badge-solid">DRAG / KEYBOARD SORT</span>
+                        <span class="badge">2 SCHEDULE VERSIONS</span>
+                      </div>
+                    </div>
+
+                    <div class="stripboard-stack">
+                      <div class="strip-row strip-night">
+                        <div>SC 14A</div>
+                        <div>INT / NIGHT</div>
+                        <div>CORNER LAUNDROMAT — Mara counts quarters</div>
+                        <div>CAST: 1, 2</div>
+                        <div>2 3/8</div>
+                      </div>
+                      <div class="strip-row strip-night">
+                        <div>SC 15</div>
+                        <div>EXT / NIGHT</div>
+                        <div>ALLEY BEHIND LAUNDROMAT — Rain chase</div>
+                        <div>CAST: 1, 2</div>
+                        <div>1 7/8</div>
+                      </div>
+                      <div class="day-break">
+                        <span>END OF SHOOT DAY 1 — FRI OCT 16</span>
+                        <span>4 2/8 PGS · EST 10H 30M</span>
+                      </div>
+                      <div class="strip-row strip-day">
+                        <div>SC 03</div>
+                        <div>INT / DAY</div>
+                        <div>MARA'S APARTMENT — Morning voicemail</div>
+                        <div>CAST: 1</div>
+                        <div>1 4/8</div>
+                      </div>
+                    </div>
+
+                    <div class="dood-mini" aria-label="Sample Day Out of Days matrix">
+                      <div class="dood-head dood-name">CAST / DOOD</div>
+                      <div class="dood-head">D1</div>
+                      <div class="dood-head">D2</div>
+                      <div class="dood-head">D3</div>
+                      <div class="dood-head">TOT</div>
+
+                      <div class="dood-name">#1 MARA</div>
+                      <div class="dood-work">SW</div>
+                      <div class="dood-work">W</div>
+                      <div class="dood-work">WF</div>
+                      <div>3</div>
+
+                      <div class="dood-name">#2 DEVON</div>
+                      <div class="dood-work">SW</div>
+                      <div>H</div>
+                      <div class="dood-work">WF</div>
+                      <div>2</div>
+                    </div>
+
+                    <div class="canvas-footer">
+                      <span>Includes: Casting · Budget · Calendar (.ics) · Contacts · Locations</span>
+                      <span>Exports: One-Liner · Shooting Schedule · DOOD PDF/CSV</span>
+                    </div>
+                  </div>
+
+                  <!-- PANEL 05: SHOOT -->
+                  <div
+                    class="phase-panel"
+                    id="panel-shoot"
+                    role="tabpanel"
+                    aria-labelledby="tab-shoot"
+                    hidden
+                  >
+                    <div class="canvas-head">
+                      <h3 class="canvas-title">On-Set Operations: Call Sheets, Sides &amp; DPR</h3>
+                      <div class="canvas-badges">
+                        <span class="badge badge-solid">PHONE HTML &lt; 300 KB</span>
+                        <span class="badge">SET LOG &amp; DPR</span>
+                        <span class="badge">GEAR PACKS &amp; RELEASES</span>
+                      </div>
+                    </div>
+
+                    <div class="shoot-grid">
+                      <div class="callsheet-doc">
+                        <div class="cs-top">
+                          <div>
+                            <strong>NIGHT SHIFT — DAY 1 OF 3</strong><br />
+                            <span>FRI OCT 16 · SHOOT CALL 18:30</span>
+                          </div>
+                          <div class="cs-call-time">18:00</div>
+                        </div>
+
+                        <div class="cs-meta-grid">
+                          <div class="cs-box">
+                            <strong>Location</strong>
+                            214 Mercer St · Street Parking
+                          </div>
+                          <div class="cs-box">
+                            <strong>Nearest Hospital</strong>
+                            St. Jude Medical (1.4 mi)
+                          </div>
+                          <div class="cs-box">
+                            <strong>Forecast (Optional NWS)</strong>
+                            54°F · Clear · Sunset 18:19
+                          </div>
+                          <div class="cs-box">
+                            <strong>Scenes Scheduled</strong>
+                            14A, 15 (4 2/8 pgs)
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="phone-card">
+                        <div>
+                          <p class="app-sidebar-heading" style="margin-bottom: 6px">
+                            OFFLINE PHONE CALL SHEET
+                          </p>
+                          <p style="margin: 0 0 10px; color: var(--fg-secondary)">
+                            Single self-contained HTML file. Makes <strong>zero network requests</strong>
+                            when cast &amp; crew open it on set.
+                          </p>
+                          <div class="phone-action-row">
+                            <span class="phone-pill">TAP TO CALL</span>
+                            <span class="phone-pill">TAP TO MAP</span>
+                          </div>
+                        </div>
+                        <p style="margin: 0; color: var(--fg-muted)">
+                          Cast copies automatically hide crew phone numbers and show only private notes.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div class="canvas-footer">
+                      <span>Includes: Sides (NOT SHOOTING strikethrough) · Set Log &amp; DPR · Gear Packs · Release Forms</span>
+                      <span>Exports: PDF · Per-Person Zip · Offline Phone HTML · Device Sync</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           WHY LOCAL-FIRST + STUDIOBINDER MIGRATION
+           ================================================================== -->
+      <section class="section" id="compare">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> BUILT FOR REAL SETS</p>
+              <h2 class="section-title">Own your production.<br />Not a monthly rental.</h2>
+            </div>
+            <p class="section-lead">
+              Soundstages, remote locations, commercial agencies, and fast-moving crews shouldn't
+              depend on Wi-Fi or per-seat subscriptions just to run a shoot or log a wrap.
+            </p>
+          </div>
+
+          <div class="compare-grid">
+            <div class="compare-table-wrap">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Requirement</th>
+                    <th>Typical Cloud Suites</th>
+                    <th class="col-vps">+VPS (Local-First)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Pricing</td>
+                    <td class="col-cloud">$29–$99+/mo per seat; projects lock when you cancel</td>
+                    <td class="col-vps">$0 forever · AGPL-3.0 open source</td>
+                  </tr>
+                  <tr>
+                    <td>On-Set Access</td>
+                    <td class="col-cloud">Requires login and live connection for edits &amp; exports</td>
+                    <td class="col-vps">100% offline desktop launcher &amp; installed PWA</td>
+                  </tr>
+                  <tr>
+                    <td>File Ownership</td>
+                    <td class="col-cloud">Trapped in proprietary cloud databases</td>
+                    <td class="col-vps">One portable .avps zip archive + JSON / CSV / PDF exports</td>
+                  </tr>
+                  <tr>
+                    <td>Crew Call Sheets</td>
+                    <td class="col-cloud">Email portals requiring crew accounts or cellular data</td>
+                    <td class="col-vps">Per-person PDF zip + self-contained &lt;300 KB phone HTML</td>
+                  </tr>
+                  <tr>
+                    <td>Telemetry</td>
+                    <td class="col-cloud">Analytics, tracking, and third-party scripts</td>
+                    <td class="col-vps">Zero telemetry. Optional OSM/NWS lookups on click only</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <aside class="migration-card">
+              <div>
+                <p class="eyebrow"><span class="eyebrow-plus">+</span> ZERO LOCK-IN</p>
+                <h3 class="migration-title">Switching from StudioBinder or Final Draft?</h3>
+                <p class="migration-text">
+                  Bring your existing scripts, breakdowns, schedules, shot lists, and contacts
+                  straight in from <strong>Settings</strong> — no re-typing from scratch.
+                </p>
+                <div class="import-chips">
+                  <span class="badge">StudioBinder CSV</span>
+                  <span class="badge">Final Draft .FDX</span>
+                  <span class="badge">Fountain .FOUNTAIN</span>
+                  <span class="badge">Text-Layer .PDF</span>
+                  <span class="badge">Plain Text .TXT</span>
+                </div>
+              </div>
+              <div>
+                <a class="btn btn-primary" href="./app/" style="width: 100%">
+                  Launch App &amp; Import Now →
+                </a>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           SWISS 6-CELL ARCHITECTURE MATRIX
+           ================================================================== -->
+      <section class="section" id="capabilities">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> SYSTEM ARCHITECTURE</p>
+              <h2 class="section-title">Engineered like a<br />field instrument.</h2>
+            </div>
+            <p class="section-lead">
+              No bloated Electron runtime. No cloud backend to break before call time. Just a tiny
+              Go launcher, a strict local PWA, and verifiable open-source code.
+            </p>
+          </div>
+
+          <div class="swiss-grid">
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">01</span>
+                  <span class="cell-tag">PORTABLE ARCHIVE</span>
+                </div>
+                <h3 class="cell-title">Single .AVPS File</h3>
+                <p class="cell-body">
+                  Your screenplay, revisions, breakdown elements, stripboard versions, contacts,
+                  storyboards, and embedded media live in one standard zip archive. Copy it to a
+                  thumb drive or sync it however you want.
+                </p>
+              </div>
+            </article>
+
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">02</span>
+                  <span class="cell-tag">ZERO NETWORK</span>
+                </div>
+                <h3 class="cell-title">Offline Phone Call Sheets</h3>
+                <p class="cell-body">
+                  Export a single HTML file under 300 KB that crew can open on any phone with zero
+                  signal. Shared phone numbers are tap-to-call, coordinates are tap-to-map, and cast
+                  versions automatically strip crew phone numbers.
+                </p>
+              </div>
+            </article>
+
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">03</span>
+                  <span class="cell-tag">IMMUTABLE MODEL</span>
+                </div>
+                <h3 class="cell-title">200-Step Undo &amp; Schema Validation</h3>
+                <p class="cell-body">
+                  Every edit is an atomic, Zod-validated command with up to 200 undo steps. Merge or
+                  rename an element once and it stays consistent across scenes, schedules, DOOD, and
+                  exported reports.
+                </p>
+              </div>
+            </article>
+
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">04</span>
+                  <span class="cell-tag">6.2 MB BINARY</span>
+                </div>
+                <h3 class="cell-title">Localhost Desktop Launcher</h3>
+                <p class="cell-body">
+                  Double-click one self-contained executable. It binds strictly to
+                  <code>127.0.0.1:8742</code>, opens your browser, and installs as a standalone
+                  Taskbar / Desktop PWA in Chrome or Edge for full offline work.
+                </p>
+              </div>
+            </article>
+
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">05</span>
+                  <span class="cell-tag">STATIC-SITE/</span>
+                </div>
+                <h3 class="cell-title">Self-Host for Phone &amp; Tablet</h3>
+                <p class="cell-body">
+                  Every release zip bundles a ready-to-deploy <code>static-site/</code> folder.
+                  Drag it onto Cloudflare Pages, Netlify, or GitHub Pages to run your own private
+                  HTTPS copy on iOS or Android.
+                </p>
+              </div>
+            </article>
+
+            <article class="swiss-cell">
+              <div>
+                <div class="cell-top">
+                  <span class="cell-index">06</span>
+                  <span class="cell-tag">PRIVACY DEFAULT</span>
+                </div>
+                <h3 class="cell-title">Zero Telemetry. Period.</h3>
+                <p class="cell-body">
+                  No accounts, no API keys stored in project files, and no background beacons.
+                  OpenStreetMap address/hospital lookups and US National Weather Service forecasts
+                  fire only when you explicitly click.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           LOCAL AI / MCP SERVER (avps-mcp)
+           ================================================================== -->
+      <section class="section" id="mcp">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> OPTIONAL DEVELOPER POWER</p>
+              <h2 class="section-title">Works with local<br />AI agents via MCP.</h2>
+            </div>
+            <p class="section-lead">
+              Built-in offline Model Context Protocol server (<code>avps-mcp</code>) so Claude
+              Desktop, Cursor, or T3 Code can inspect and safely edit your <code>.avps</code> files
+              on disk.
+            </p>
+          </div>
+
+          <div class="mcp-layout">
+            <div class="mcp-info">
+              <ul class="mcp-bullets">
+                <li>
+                  <span class="mcp-bullet-plus">+</span>
+                  <span>
+                    <strong>100% local &amp; schema-safe:</strong> Every write runs through the
+                    exact same Zod command pipeline as the app itself.
+                  </span>
+                </li>
+                <li>
+                  <span class="mcp-bullet-plus">+</span>
+                  <span>
+                    <strong>Crash-safe atomic saves:</strong> Preserves embedded media and writes a
+                    rolling <code>.avps.bak</code> backup before replacing your file.
+                  </span>
+                </li>
+                <li>
+                  <span class="mcp-bullet-plus">+</span>
+                  <span>
+                    <strong>16 production tools:</strong> Query scenes, run breakdown suggestions,
+                    flag schedule conflicts, draft shot lists, or propose alternate sorted schedules.
+                  </span>
+                </li>
+                <li>
+                  <span class="mcp-bullet-plus">+</span>
+                  <span>
+                    <strong>Read-only mode:</strong> Append <code>--read-only</code> for pure script
+                    Q&amp;A and schedule auditing with zero write access.
+                  </span>
+                </li>
+              </ul>
+
+              <div>
+                <a
+                  class="btn btn-secondary"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/mcp.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Read Full MCP Documentation ↗
+                </a>
+              </div>
+            </div>
+
+            <div class="mcp-code-wrap">
+              <div class="code-tabs">
+                <div class="code-tab-list" role="tablist" aria-label="MCP configuration targets">
+                  <button
+                    class="code-tab"
+                    role="tab"
+                    aria-selected="true"
+                    data-mcp-tab="claude"
+                    type="button"
+                  >
+                    Claude Desktop
+                  </button>
+                  <button
+                    class="code-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-mcp-tab="cursor"
+                    type="button"
+                  >
+                    Cursor
+                  </button>
+                  <button
+                    class="code-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-mcp-tab="t3"
+                    type="button"
+                  >
+                    T3 Code
+                  </button>
+                  <button
+                    class="code-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-mcp-tab="cli"
+                    type="button"
+                  >
+                    Build &amp; CLI
+                  </button>
+                </div>
+                <button class="copy-btn" id="copy-mcp-btn" type="button">Copy</button>
+              </div>
+
+              <pre class="code-block"><code id="mcp-code-content">{
+  "mcpServers": {
+    "avps": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/add-value-production-suite/dist-mcp/avps-mcp.mjs",
+        "--dir",
+        "/ABSOLUTE/PATH/TO/YOUR/AVPS/PROJECTS"
+      ]
+    }
+  }
+}</code></pre>
+
+              <div class="mcp-tools-strip">
+                TOOLS: read_script · list_scenes · list_elements · get_schedule · get_dood ·
+                run_script_reader · add_or_tag_element · propose_schedule_version
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           DOWNLOAD CENTER (Direct GitHub Releases + Checksums)
+           ================================================================== -->
+      <section class="section" id="download">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> BROWSER &amp; DESKTOP</p>
+              <h2 class="section-title">Run in browser.<br />Or download local.</h2>
+            </div>
+            <p class="section-lead">
+              Use the complete offline-capable web app directly in any modern browser — including
+              macOS, iPad, and Chromebooks — or grab the 6 MB local desktop launcher from GitHub
+              Releases.
+            </p>
+          </div>
+
+          <div class="browser-banner">
+            <div>
+              <p class="eyebrow">
+                <span class="eyebrow-plus">+</span> RECOMMENDED · MAC, WINDOWS, LINUX &amp; TABLET
+              </p>
+              <h3 class="browser-banner-title">Full App — Directly in Your Browser</h3>
+              <p class="browser-banner-desc">
+                Zero downloads, zero macOS Gatekeeper or Windows SmartScreen prompts. The app runs
+                entirely inside your browser's local storage — nothing is ever uploaded to GitHub
+                or any server. Install it to your Dock, Taskbar, or Home Screen to work completely
+                offline on set.
+              </p>
+              <div class="browser-tips">
+                <span class="badge">Mac Safari: File → Add to Dock</span>
+                <span class="badge">Chrome / Edge: Install App (in-place .avps save)</span>
+                <span class="badge">iPad / iOS: Share → Add to Home Screen</span>
+              </div>
+            </div>
+            <div class="browser-banner-actions">
+              <a class="btn btn-primary hero-primary-btn" href="./app/">
+                <span>Launch Web App Now</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <p class="dl-note" style="text-align: center">
+                Saves .avps files directly on disk in Chrome/Edge, or via standard download in
+                Safari &amp; Firefox.
+              </p>
+            </div>
+          </div>
+
+          <div class="download-meta-bar">
+            <div>
+              <strong>LATEST RELEASE:</strong>
+              <span data-release-tag>v0.1.0</span>
+              <span id="release-date" style="color: var(--fg-muted); margin-left: 10px">
+                Published Dec 13, 2026
+              </span>
+            </div>
+            <div>
+              <a
+                id="sha256-link"
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/SHA256SUMS.txt"
+                style="text-decoration: underline; text-underline-offset: 4px"
+              >
+                SHA256SUMS.txt ↗
+              </a>
+              &nbsp;·&nbsp;
+              <a
+                id="all-releases-link"
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="text-decoration: underline; text-underline-offset: 4px"
+              >
+                All GitHub Releases ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="download-grid">
+            <!-- WINDOWS -->
+            <article class="dl-card" id="card-windows">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">Windows</h3>
+                    <p class="dl-arch">Windows 10 / 11 · x64</p>
+                  </div>
+                  <span class="badge badge-solid" id="badge-windows">OFFICIAL</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>Unzip <code>production-suite-*-windows-x64.zip</code>.</li>
+                  <li>Double-click <code>Production Suite.exe</code>.</li>
+                  <li>
+                    Unsigned preview builds trigger SmartScreen — click
+                    <strong>More info → Run anyway</strong>.
+                  </li>
+                  <li>
+                    In Edge or Chrome at <code>localhost:8742</code>, click
+                    <strong>Install app</strong> to pin to Taskbar for offline use.
+                  </li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  data-asset="windows-x64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-windows-x64.zip"
+                >
+                  <span>Download Windows x64</span>
+                  <span class="btn-meta" data-size="windows-x64">6.2 MB</span>
+                </a>
+                <p class="dl-note">
+                  Binds 127.0.0.1:8742 only. Use Chrome or Edge to save .avps files in place.
+                </p>
+              </div>
+            </article>
+
+            <!-- LINUX -->
+            <article class="dl-card" id="card-linux">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">Linux</h3>
+                    <p class="dl-arch">x64 &amp; arm64 · Static Go Binary</p>
+                  </div>
+                  <span class="badge" id="badge-linux">OFFICIAL</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>Unzip the archive for your architecture.</li>
+                  <li>Run <code>chmod +x production-suite &amp;&amp; ./production-suite</code>.</li>
+                  <li>
+                    Opens <code>http://localhost:8742</code> via <code>xdg-open</code>. Install as a
+                    desktop PWA in Chromium / Chrome.
+                  </li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  data-asset="linux-x64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-linux-x64.zip"
+                >
+                  <span>Download Linux x64</span>
+                  <span class="btn-meta" data-size="linux-x64">6.1 MB</span>
+                </a>
+                <a
+                  class="btn btn-secondary"
+                  data-asset="linux-arm64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-linux-arm64.zip"
+                >
+                  <span>Download Linux arm64</span>
+                  <span class="btn-meta" data-size="linux-arm64">5.9 MB</span>
+                </a>
+                <p class="dl-note">arm64 build is CI-tested; works offline in any modern browser.</p>
+              </div>
+            </article>
+
+            <!-- MACOS -->
+            <article class="dl-card" id="card-macos">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">macOS</h3>
+                    <p class="dl-arch">Apple Silicon &amp; Intel · Browser PWA</p>
+                  </div>
+                  <span class="badge badge-solid" id="badge-macos">WEB APP</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>
+                    Click <strong>Launch Web App for Mac</strong> below — no unsigned binary or
+                    Gatekeeper headaches.
+                  </li>
+                  <li>
+                    <strong>Pin to Dock for offline use:</strong> in <strong>Chrome or Edge</strong>
+                    click <strong>Install app</strong> (supports in-place <code>.avps</code> saves),
+                    or in <strong>Safari</strong> choose <strong>File → Add to Dock</strong>.
+                  </li>
+                  <li>
+                    Your projects stay 100% local on your Mac and export cleanly as
+                    <code>.avps</code> archives.
+                  </li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a class="btn btn-primary" href="./app/">
+                  <span>Launch Web App for Mac</span>
+                  <span class="btn-meta">OFFLINE PWA →</span>
+                </a>
+                <p class="dl-alt-links">
+                  Experimental unsigned CLI zips (untested):
+                  <a
+                    data-asset="macos-arm64"
+                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-macos-arm64.zip"
+                  >
+                    arm64 (<span data-size="macos-arm64">6.0 MB</span>)
+                  </a>
+                  ·
+                  <a
+                    data-asset="macos-amd64"
+                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/production-suite-v0.1.0-macos-amd64.zip"
+                  >
+                    Intel (<span data-size="macos-amd64">6.1 MB</span>)
+                  </a>
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <div class="verify-row">
+            <div class="verify-box">
+              <h3 class="verify-title">Verify SHA-256 Checksum</h3>
+              <p class="verify-desc">
+                Confirm your download matches <code>SHA256SUMS.txt</code> before unzipping
+                (PowerShell on Windows or <code>sha256sum -c</code> on Linux).
+              </p>
+              <div class="cmd-inline">
+                <code id="verify-cmd">Get-FileHash -Algorithm SHA256 .\production-suite-v0.1.0-windows-x64.zip</code>
+                <button type="button" data-copy-target="verify-cmd">Copy</button>
+              </div>
+            </div>
+
+            <div class="verify-box">
+              <h3 class="verify-title">Run from Source</h3>
+              <p class="verify-desc">
+                Requires Node.js 22.13+ (and Go 1.24+ only for building the desktop launcher). Or
+                grab the
+                <a
+                  data-asset="source"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.1.0/source-v0.1.0.zip"
+                  style="text-decoration: underline; text-underline-offset: 4px; font-weight: 700"
+                >
+                  source archive
+                </a>.
+              </p>
+              <div class="cmd-inline">
+                <code id="source-cmd">git clone https://github.com/Epic-Problem-Solver/add-value-production-suite.git &amp;&amp; cd add-value-production-suite &amp;&amp; npm install &amp;&amp; npm run dev</code>
+                <button type="button" data-copy-target="source-cmd">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           CLOSING CTA BILLBOARD
+           ================================================================== -->
+      <section class="closing-cta">
+        <div class="container" style="border: none">
+          <p class="eyebrow" style="justify-content: center">
+            <span class="eyebrow-plus">+</span> FREE · OPEN SOURCE · LOCAL-FIRST
+          </p>
+          <h2 class="closing-title">Run your next production<br />without renting your own files.</h2>
+          <p class="closing-sub">
+            From solo creators and agencies to full production crews — download the 6 MB local
+            launcher and own your entire workflow from script to wrap.
+          </p>
+          <div class="closing-actions">
+            <a class="btn btn-primary hero-primary-btn" href="./app/">
+              Launch Web App →
+            </a>
+            <a id="closing-download-btn" class="btn btn-secondary hero-primary-btn" href="#download">
+              Download Desktop Launcher (<span data-release-tag>v0.1.0</span>)
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         COLOPHON FOOTER
+         ==================================================================== -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-col">
+            <svg
+              class="brand-mark"
+              style="height: 28px; margin-bottom: 16px"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 860 274"
+              role="img"
+              aria-label="+VPS"
+            >
+              <g transform="translate(0 42)">
+                <path d="M96 -42h53v274H96zM0 67h245v53H0z" />
+                <path d="M264 0h48l50 161L412 0h48l-74 220h-48z" />
+                <path
+                  fill-rule="evenodd"
+                  d="M474 0h106c51 0 80 25 80 69s-29 69-80 69h-58v82h-48zM522 38v62h50c27 0 40-11 40-31s-13-31-40-31z"
+                />
+                <path
+                  d="M803 65h46c-2-45-33-69-83-69c-50 0-81 23-81 62c0 35 24 54 71 64l22 5c27 6 35 15 35 30c0 19-16 30-42 30c-28 0-44-14-45-41h-46c1 50 34 77 91 77c57 0 89-27 89-69c0-40-24-58-71-68l-23-5c-25-6-35-14-35-27c0-15 14-24 35-24c24 0 36 13 37 35z"
+                />
+              </g>
+            </svg>
+            <p style="margin: 0; font-size: 13.5px; color: var(--fg-muted); max-width: 280px">
+              Add Value Production Suite. Open-source, local-first production software for film,
+              commercial, and video teams.
+            </p>
+          </div>
+
+          <div class="footer-col">
+            <h3 class="footer-heading">Access</h3>
+            <ul class="footer-links">
+              <li><a href="./app/">Launch Web App →</a></li>
+              <li><a href="#download">Windows (x64)</a></li>
+              <li><a href="#download">Linux (x64 / arm64)</a></li>
+              <li><a href="#download">macOS (Browser PWA)</a></li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  GitHub Releases ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h3 class="footer-heading">Documentation</h3>
+            <ul class="footer-links">
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/spec.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Product Spec ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/mcp.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Local MCP Server ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/self-host.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Self-Hosting Guide ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CHANGELOG.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Changelog ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h3 class="footer-heading">Project</h3>
+            <ul class="footer-links">
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Source Repository ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CONTRIBUTING.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Contributing (DCO) ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  AGPL-3.0-or-later ↗
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/THIRD_PARTY.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Third-Party Notices ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-colophon">
+          <span>ADD VALUE PRODUCTION SUITE (+VPS) · AGPL-3.0-OR-LATER</span>
+          <span>ZERO TELEMETRY · ZERO COOKIES · SELF-HOSTED FONTS</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
