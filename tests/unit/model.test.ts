@@ -215,6 +215,37 @@ describe('commands', () => {
       },
     },
     {
+      type: 'set-workspace',
+      run: () => {
+        expectCommand(
+          base(),
+          {
+            type: 'set-workspace',
+            workspace: { preset: 'short-starter', format: 'film', show: ['budget'] },
+          },
+          (next) => {
+            expect(next.workspace).toEqual({
+              preset: 'short-starter',
+              format: 'film',
+              show: ['budget'],
+            })
+            expect(next.hiddenModules).not.toContain('script')
+            expect(next.hiddenModules).not.toContain('previs')
+            expect(next.hiddenModules).not.toContain('calendar')
+            expect(next.hiddenModules).not.toContain('contacts')
+            expect(next.hiddenModules).not.toContain('budget')
+            expect(next.hiddenModules).toContain('stripboard')
+          },
+        )
+        expect(() =>
+          apply(base(), {
+            type: 'set-workspace',
+            workspace: { preset: 'short-starter', format: 'film', show: ['budget', 'budget'] },
+          }),
+        ).toThrow(ZodError)
+      },
+    },
+    {
       type: 'set-settings',
       run: () => {
         expectCommand(base(), { type: 'set-settings', settings: { paper: 'a4' } }, (next) => {

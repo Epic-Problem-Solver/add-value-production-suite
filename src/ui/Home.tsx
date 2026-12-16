@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { pickProjectFile } from '../files/save'
-import { moduleKeys, type ModuleKey, type Project } from '../model'
+import {
+  DEFAULT_PRESET_ID,
+  SELECTABLE_PRESETS,
+  buildWorkspaceForPreset,
+  getProjectFormat,
+  getProjectPreset,
+  isModuleVisible,
+  moduleKeys,
+  presetById,
+  resolveHiddenModules,
+  type ModuleKey,
+  type Project,
+  type ProjectPresetId,
+} from '../model'
 import type { StoredProject } from '../store/db'
 import { copy, deleteProjectConfirm, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
-import { moduleLabels } from './modules'
+import { moduleLabels, navPhases } from './modules'
 import type { useProjectLibrary } from './project-library'
 
 type Library = ReturnType<typeof useProjectLibrary>
@@ -26,6 +39,10 @@ export function Home({
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [newProjectTitle, setNewProjectTitle] = useState('')
+  const [newProjectPreset, setNewProjectPreset] = useState<ProjectPresetId>(DEFAULT_PRESET_ID)
+  const [newProjectModules, setNewProjectModules] = useState<ModuleKey[]>(() => [
+    ...presetById(DEFAULT_PRESET_ID).modules,
+  ])
   const [creatingProject, setCreatingProject] = useState(false)
   const [openName, setOpenName] = useState('')
   const openRef = useRef<HTMLInputElement>(null)
@@ -47,6 +64,8 @@ export function Home({
     if (newProjectDialogRef.current?.open) newProjectDialogRef.current.close()
     setNewProjectOpen(false)
     setNewProjectTitle('')
+    setNewProjectPreset(DEFAULT_PRESET_ID)
+    setNewProjectModules([...presetById(DEFAULT_PRESET_ID).modules])
     setCreatingProject(false)
     const trigger = newProjectTrigger.current
     newProjectTrigger.current = null
@@ -85,12 +104,25 @@ export function Home({
     }
   }, [closeNewProject, newProjectOpen])
 
+  function pickNewProjectPreset(presetId: ProjectPresetId) {
+    setNewProjectPreset(presetId)
+    setNewProjectModules([...presetById(presetId).modules])
+  }
+
+  function toggleNewProjectModule(key: ModuleKey, enabled: boolean) {
+    setNewProjectModules((current) => {
+      if (enabled) return current.includes(key) ? current : [...current, key]
+      return current.filter((item) => item !== key)
+    })
+  }
+
   async function submitNewProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmed = newProjectTitle.trim()
     if (!trimmed || creatingProject) return
     setCreatingProject(true)
-    const id = await library.create(trimmed)
+    const workspace = buildWorkspaceForPreset(newProjectPreset, { visibleModules: newProjectModules })
+    const id = await library.create(trimmed, workspace)
     if (id) {
       closeNewProject(false)
       onOpen(id)
@@ -285,7 +317,11 @@ export function Home({
         </ul>
       ) : null}
       {newProjectOpen ? (
-        <dialog ref={newProjectDialogRef} className="studio-dialog" aria-labelledby="new-project-title">
+        <dialog
+          ref={newProjectDialogRef}
+          className="studio-dialog new-project-dialog"
+          aria-labelledby="new-project-title"
+        >
           <div className="dialog-header">
             <div className="dialog-title-group">
               <span className="phase-pill" data-phase="write">
@@ -317,6 +353,67 @@ export function Home({
                 disabled={creatingProject}
               />
             </label>
+            <fieldset className="preset-picker" disabled={creatingProject}>
+              <legend>{copy.workspacePresetLabel}</legend>
+              <p className="preset-picker-help">{copy.workspacePresetHelp}</p>
+              <div className="preset-card-grid" role="radiogroup" aria-label={copy.workspacePresetLabel}>
+                {SELECTABLE_PRESETS.map((preset) => {
+                  const selected = newProjectPreset === preset.id
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={selected ? 'preset-card selected' : 'preset-card'}
+                      onClick={() => pickNewProjectPreset(preset.id)}
+                    >
+                      <span className="preset-card-head">
+                        <strong className="preset-card-name">{preset.name}</strong>
+                        <span className="preset-card-meta">
+                          {fill(copy.workspaceToolCount, { n: String(preset.modules.length) })}
+                          {preset.format === 'episodic' ? ` · ${copy.workspaceFormatEpisodic}` : ''}
+                        </span>
+                      </span>
+                      <span className="preset-card-tagline">{preset.tagline}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <details className="preset-customize">
+                <summary>
+                  {fill(copy.workspaceCustomizeTools, {
+                    shown: String(newProjectModules.length),
+                    total: String(moduleKeys.length),
+                  })}
+                </summary>
+                <div className="preset-customize-phases">
+                  {navPhases
+                    .filter((phase) => phase.id !== 'project')
+                    .map((phase) => (
+                      <div key={phase.id} className="preset-customize-phase">
+                        <p className="preset-customize-phase-label">{phase.label}</p>
+                        <div className="preset-customize-list">
+                          {phase.items.map((item) => {
+                            if (item === 'settings') return null
+                            const checked = newProjectModules.includes(item)
+                            return (
+                              <label key={item} className="check">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(event) => toggleNewProjectModule(item, event.target.checked)}
+                                />
+                                {moduleLabels[item]}
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </details>
+            </fieldset>
             <div className="dialog-actions">
               <button type="button" onClick={() => closeNewProject()} disabled={creatingProject}>
                 {copy.cancel}
@@ -493,6 +590,10 @@ function ProjectRow({
           </a>
         )}
         <time dateTime={row.savedAt}>{formatSavedAt(row.savedAt, project.settings.timeZone)}</time>
+        {project.workspace &&
+        (project.workspace.preset !== DEFAULT_PRESET_ID || getProjectFormat(project) === 'episodic') ? (
+          <span className="project-preset-badge">{getProjectPreset(project).shortLabel}</span>
+        ) : null}
         {project.group ? <span className="project-group-badge">{project.group}</span> : null}
       </div>
 
@@ -557,7 +658,7 @@ function ProjectRow({
                   <label key={key} className="check">
                     <input
                       type="checkbox"
-                      checked={project.hiddenModules.includes(key)}
+                      checked={!isModuleVisible(project, key)}
                       onChange={(event) => onHidden(toggleHidden(project, key, event.target.checked))}
                     />
                     {moduleLabels[key]}
@@ -622,8 +723,9 @@ function TitleField({
 }
 
 function toggleHidden(project: Project, key: ModuleKey, hidden: boolean): ModuleKey[] {
-  if (hidden) return project.hiddenModules.includes(key) ? project.hiddenModules : [...project.hiddenModules, key]
-  return project.hiddenModules.filter((item) => item !== key)
+  const current = resolveHiddenModules(project)
+  if (hidden) return current.includes(key) ? current : [...current, key]
+  return current.filter((item) => item !== key)
 }
 
 function formatSavedAt(iso: string, timeZone: string): string {

@@ -1,4 +1,5 @@
-import type { Contact, ModuleKey, Project } from '../model'
+import { MODULE_TOOL_META, resolveVisibleModuleSet, type Contact, type ModuleKey, type Project } from '../model'
+import { copy, fill } from '../ui/copy'
 import { navItemLabel, navPhases, type NavItemId } from '../ui/modules'
 
 export interface ProjectSearchHit {
@@ -10,6 +11,7 @@ export interface ProjectSearchHit {
   sectionLabel: string
   sceneId?: string
   elementId?: string
+  hiddenTool?: boolean
   score: number
 }
 
@@ -58,12 +60,12 @@ function compact(text: string, maxLen = 88): string {
 export function searchProject(
   project: Project | undefined,
   query: string,
-  options: { contacts?: readonly Contact[]; limit?: number } = {},
+  options: { contacts?: readonly Contact[]; limit?: number; includeHiddenModules?: boolean } = {},
 ): ProjectSearchHit[] {
   const limit = options.limit ?? 14
   const trimmed = query.trim().toLowerCase()
-  const hidden = new Set<ModuleKey>(project?.hiddenModules ?? [])
-  const visible = (id: NavItemId) => id === 'settings' || !hidden.has(id)
+  const visibleModules = resolveVisibleModuleSet(project)
+  const visible = (id: NavItemId) => id === 'settings' || visibleModules.has(id)
 
   // Empty query returns quick-jump suggestions across major sections.
   if (trimmed.length === 0) {
@@ -128,26 +130,42 @@ export function searchProject(
   // Section shortcuts themselves so typing "floor", "sides", "budget" jumps right there
   for (const phase of navPhases) {
     for (const id of phase.items) {
-      if (!visible(id)) continue
+      const isVisible = visible(id)
+      if (!isVisible && !options.includeHiddenModules) continue
       const label = navItemLabel(id)
+      const summary = id === 'settings' ? '' : MODULE_TOOL_META[id as ModuleKey].summary
       const score = matchTokens(
         [
           [label, 8],
           [phase.label, 4],
           [id, 4],
+          [summary, 3],
         ],
         tokens,
       )
       if (score > 0) {
-        hits.push({
-          id: `nav:${id}`,
-          title: label,
-          snippet: `Open ${label} section`,
-          moduleId: id,
-          phaseLabel: phase.label,
-          sectionLabel: sectionPath(id),
-          score: score + 2,
-        })
+        if (isVisible) {
+          hits.push({
+            id: `nav:${id}`,
+            title: label,
+            snippet: `Open ${label} section`,
+            moduleId: id,
+            phaseLabel: phase.label,
+            sectionLabel: sectionPath(id),
+            score: score + 2,
+          })
+        } else {
+          hits.push({
+            id: `nav-hidden:${id}`,
+            title: label,
+            snippet: fill(copy.workspaceHiddenSearchSnippet, { label }),
+            moduleId: id,
+            phaseLabel: phase.label,
+            sectionLabel: fill(copy.workspaceHiddenSearchLabel, { phase: phase.label }),
+            hiddenTool: true,
+            score: Math.max(1, score - 1),
+          })
+        }
       }
     }
   }

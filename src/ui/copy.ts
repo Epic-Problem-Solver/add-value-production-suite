@@ -1509,6 +1509,27 @@ export const copy = {
     "You're offline. Copy the formatted feedback or open an email draft to send once you're back online.",
   feedbackValidationSummary: 'Enter a short summary (at least 3 characters).',
   feedbackValidationDetails: 'Add a few details (at least 5 characters).',
+  // Tailored workspaces & toolkits
+  workspacePresetLabel: 'Starting toolkit',
+  workspacePresetHelp: 'Choose the tools you need now. You can turn any tool on or off anytime without losing data.',
+  workspaceCustomizeTools: 'Customize tools ({shown} of {total})',
+  workspaceToolCount: '{n} tools',
+  workspaceFormatFilm: 'Single film',
+  workspaceFormatEpisodic: 'Episodic TV',
+  workspaceManageTools: 'Manage tools',
+  workspaceMoreToolsCount: '+ {n} more tools',
+  workspaceToolkitHeading: 'Project toolkit',
+  workspaceToolkitSubtitle: 'Switch presets or toggle individual tools for this project. Hiding a tool never deletes its data.',
+  workspaceSwitchPresetLabel: 'Switch preset',
+  workspaceFilterToolsPlaceholder: 'Filter tools…',
+  workspaceEnableAndOpen: 'Enable & open',
+  workspaceEnabledStatus: '{name} enabled.',
+  workspacePresetAppliedStatus: 'Switched toolkit to {name}.',
+  workspaceHasDataBadge: 'Has data',
+  workspaceHiddenSearchLabel: 'Hidden · {phase}',
+  workspaceHiddenSearchSnippet: 'Hidden tool — enable & open {label}',
+  workspaceShowAllTools: 'Show all tools',
+  workspaceToolkitEmptyFilter: 'No tools match that filter.',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {

@@ -9,6 +9,28 @@ export {
 export { newId } from './ids'
 export { adoptImported, builtinCategories, unusedColor, unusedLetter } from './categories'
 export { createProject, type CreateProjectOptions } from './create'
+export {
+  DEFAULT_PRESET_ID,
+  MODULE_TOOL_META,
+  PROJECT_PRESETS,
+  SELECTABLE_PRESETS,
+  buildWorkspaceForPreset,
+  effectiveProjectWorkspace,
+  getProjectFormat,
+  getProjectPreset,
+  isModuleVisible,
+  isWorkspaceCustomized,
+  normalizeWorkspace,
+  presetById,
+  resolveHiddenModules,
+  resolveHiddenModulesFromWorkspace,
+  resolveVisibleModuleSet,
+  resolveVisibleModulesFromWorkspace,
+  toggleWorkspaceModule,
+  workspaceFromHiddenModules,
+  type ModuleToolMeta,
+  type ProjectPresetDefinition,
+} from './workspace'
 export { ApplyError, apply } from './apply'
 export { HISTORY_LIMIT, commit, createHistory, redo, undo, type History } from './history'
 export { castingCandidateSchema, commandSchema, contactSchema, projectSchema, validate } from './schema'
@@ -47,6 +69,8 @@ export {
   previsResolutions,
   previsTrackKinds,
   previsTransitionTypes,
+  productionFormats,
+  projectPresetIds,
   revisionColors,
   shareModes,
   shotAngles,
@@ -149,8 +173,11 @@ export type {
   PrevisTrackKind,
   PrevisTransition,
   PrevisTransitionType,
+  ProductionFormat,
   Project,
+  ProjectPresetId,
   ProjectSettings,
+  ProjectWorkspace,
   RevisionColor,
   Scene,
   ScenePatch,

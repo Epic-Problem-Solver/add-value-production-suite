@@ -3,7 +3,15 @@ import { openArchiveBytes } from '../files/open'
 import { readOpenProjectFromHandle } from '../files/session'
 import { mergeScriptRevision, type ScriptMergeOptions, type ScriptMergeResult } from '../import/merge-script'
 import type { ImportedScript } from '../import/script'
-import { adoptImported, apply, createProject, type AtomicCommand, type Command, type Project } from '../model'
+import {
+  adoptImported,
+  apply,
+  createProject,
+  type AtomicCommand,
+  type Command,
+  type Project,
+  type ProjectWorkspace,
+} from '../model'
 import { deepEqual } from '../model/equal'
 import { harvestMoon, SAMPLE_PROJECT_ID } from '../sample/harvest-moon'
 import {
@@ -231,7 +239,7 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
   )
 
   const create = useCallback(
-    (title?: string) => {
+    (title?: string, workspace?: ProjectWorkspace) => {
       return run(async (): Promise<string | null> => {
         await whenLoaded()
         const current = recordsRef.current
@@ -240,7 +248,7 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
           return null
         }
         const cleanTitle = title?.trim() || copy.newProject
-        const created = createProject({ title: cleanTitle })
+        const created = createProject({ title: cleanTitle, ...(workspace ? { workspace } : {}) })
         const rev = revision.current
         try {
           setStatus(copy.saving)

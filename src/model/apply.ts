@@ -2,6 +2,11 @@ import { assignCastIds } from './cast'
 import { newId } from './ids'
 import { commandSchema } from './schema'
 import { syncSceneStrips } from './strips'
+import {
+  normalizeWorkspace,
+  resolveHiddenModulesFromWorkspace,
+  workspaceFromHiddenModules,
+} from './workspace'
 import type {
   AtomicCommand,
   BudgetLine,
@@ -821,7 +826,18 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
     case 'set-hidden-modules':
       assertUnique(command.hiddenModules, 'That module is already hidden.')
       project.hiddenModules = [...command.hiddenModules]
+      if (project.workspace) {
+        project.workspace = workspaceFromHiddenModules(project, command.hiddenModules)
+      }
       return
+    case 'set-workspace': {
+      if (command.workspace.show) assertUnique(command.workspace.show, 'That module is already shown.')
+      if (command.workspace.hide) assertUnique(command.workspace.hide, 'That module is already hidden.')
+      const normalized = normalizeWorkspace(command.workspace)
+      project.workspace = normalized
+      project.hiddenModules = resolveHiddenModulesFromWorkspace(normalized)
+      return
+    }
     case 'set-settings':
       project.settings = { ...project.settings, ...command.settings }
       return

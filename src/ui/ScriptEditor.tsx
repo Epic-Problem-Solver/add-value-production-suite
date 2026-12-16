@@ -11,7 +11,15 @@ import {
   type ReactNode,
 } from 'react'
 import { parseFountain } from '../import/fountain'
-import { newId, revisionColors, type Command, type Project, type RevisionColor, type Snapshot } from '../model'
+import {
+  isModuleVisible,
+  newId,
+  revisionColors,
+  type Command,
+  type Project,
+  type RevisionColor,
+  type Snapshot,
+} from '../model'
 import { reviseScript } from '../model/tag'
 import { diffScriptLines } from '../script/diff'
 import {
@@ -125,7 +133,7 @@ export function ScriptEditor({
 
   if (!script) {
     const quickModules = (['ideas', 'mood-boards', 'storyboards', 'shot-lists', 'floor-plans'] as const).filter(
-      (id) => !project.hiddenModules.includes(id),
+      (id) => isModuleVisible(project, id),
     )
     return (
       <section className="script-workspace script-start-hub">

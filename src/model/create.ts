@@ -2,7 +2,12 @@ import { builtinCategories } from './categories'
 import { DEFAULT_DAY_LENGTH_HOURS, DEFAULT_EIGHTHS_PER_DAY, DEFAULT_LINES_PER_PAGE, FORMAT_VERSION, deviceTimeZone } from './defaults'
 import { newId } from './ids'
 import { validate } from './schema'
-import type { Project } from './types'
+import type { Project, ProjectPresetId, ProjectWorkspace } from './types'
+import {
+  buildWorkspaceForPreset,
+  normalizeWorkspace,
+  resolveHiddenModulesFromWorkspace,
+} from './workspace'
 import { APP_VERSION } from '../version'
 
 export interface CreateProjectOptions {
@@ -10,6 +15,8 @@ export interface CreateProjectOptions {
   id?: string
   timeZone?: string
   scheduleId?: string
+  preset?: ProjectPresetId
+  workspace?: ProjectWorkspace
 }
 
 export function createProject(options: CreateProjectOptions): Project {
@@ -17,13 +24,20 @@ export function createProject(options: CreateProjectOptions): Project {
   if (options.id !== undefined && options.id.trim().length === 0) throw new Error('Project id is empty.')
   const scheduleId = options.scheduleId ?? newId()
   if (scheduleId.trim().length === 0) throw new Error('Schedule id is empty.')
+  const workspace = options.workspace
+    ? normalizeWorkspace(options.workspace)
+    : options.preset
+      ? buildWorkspaceForPreset(options.preset)
+      : undefined
+  const hiddenModules = workspace ? resolveHiddenModulesFromWorkspace(workspace) : []
   return validate({
     formatVersion: FORMAT_VERSION,
     appVersion: APP_VERSION,
     id: options.id ?? newId(),
     title: options.title,
     archived: false,
-    hiddenModules: [],
+    hiddenModules,
+    ...(workspace ? { workspace } : {}),
     settings: {
       paper: 'letter',
       timeZone: options.timeZone ?? deviceTimeZone(),

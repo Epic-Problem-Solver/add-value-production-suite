@@ -21,7 +21,7 @@ export function ProjectSearch({
   const listId = useId()
 
   const hits = useMemo(
-    () => searchProject(project, query, { contacts, limit: 10 }),
+    () => searchProject(project, query, { contacts, limit: 10, includeHiddenModules: true }),
     [contacts, project, query],
   )
   const clampedIdx = hits.length > 0 ? Math.min(activeIdx, hits.length - 1) : 0
@@ -148,7 +148,13 @@ export function ProjectSearch({
                     <span className="project-search-title">{hit.title}</span>
                     {hit.snippet ? <span className="project-search-snippet">{hit.snippet}</span> : null}
                   </span>
-                  <span className="project-search-section">{hit.sectionLabel}</span>
+                  <span
+                    className={
+                      hit.hiddenTool ? 'project-search-section project-search-section-hidden' : 'project-search-section'
+                    }
+                  >
+                    {hit.sectionLabel}
+                  </span>
                 </li>
               ))}
             </ul>

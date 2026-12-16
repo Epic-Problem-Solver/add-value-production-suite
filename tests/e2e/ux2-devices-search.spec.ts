@@ -122,6 +122,53 @@ test('Stage UX2: phone posture uses off-screen drawers, bottom bar, and field ca
   await expect(rightDrawer.getByRole('button', { name: copy.syncSendFile })).toBeVisible()
   await rightDrawer.getByRole('button', { name: copy.close }).click()
 
+  // Center-screen horizontal swipes open/close drawers without competing with OS edge nav
+  const dispatchSwipe = async (startX: number, endX: number, y = 420) => {
+    await page.evaluate(
+      ({ sx, ex, py }) => {
+        const target = document.querySelector('main') ?? document.querySelector('.app')
+        if (!target) throw new Error('Missing swipe target')
+        const startTouch = new Touch({ identifier: 1, target, clientX: sx, clientY: py })
+        const endTouch = new Touch({ identifier: 1, target, clientX: ex, clientY: py })
+        target.dispatchEvent(
+          new TouchEvent('touchstart', {
+            bubbles: true,
+            cancelable: true,
+            touches: [startTouch],
+            targetTouches: [startTouch],
+            changedTouches: [startTouch],
+          }),
+        )
+        target.dispatchEvent(
+          new TouchEvent('touchend', {
+            bubbles: true,
+            cancelable: true,
+            touches: [],
+            targetTouches: [],
+            changedTouches: [endTouch],
+          }),
+        )
+      },
+      { sx: startX, ex: endX, py: y },
+    )
+  }
+
+  // Edge swipe from left window-nav zone does NOT hijack OS navigation
+  await dispatchSwipe(12, 160)
+  await expect(leftDrawer).toHaveCount(0)
+
+  // Center-screen swipe right opens left Sections drawer; swipe left closes it
+  await dispatchSwipe(195, 310)
+  await expect(leftDrawer).toBeVisible()
+  await dispatchSwipe(240, 120)
+  await expect(leftDrawer).toHaveCount(0)
+
+  // Center-screen swipe left opens right Tools drawer; swipe right closes it
+  await dispatchSwipe(195, 80)
+  await expect(rightDrawer).toBeVisible()
+  await dispatchSwipe(150, 270)
+  await expect(rightDrawer).toHaveCount(0)
+
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)
   expect(noOverflow).toBe(true)
   await axe(page, 'UX2 phone posture')

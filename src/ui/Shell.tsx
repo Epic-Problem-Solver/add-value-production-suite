@@ -6,7 +6,19 @@ import { listContacts } from '../store/db'
 import { supported } from '../files/save'
 import { hasProjectHandle, writeOpenProject } from '../files/session'
 import { shareProjectUpdate, unpackIncomingMerge } from '../files/sync'
-import { newId, type AtomicCommand, type Command, type Contact, type ModuleKey, type Project } from '../model'
+import {
+  DEFAULT_PRESET_ID,
+  buildWorkspaceForPreset,
+  moduleKeys,
+  newId,
+  presetById,
+  type AtomicCommand,
+  type Command,
+  type Contact,
+  type ModuleKey,
+  type Project,
+  type ProjectWorkspace,
+} from '../model'
 import { paginate } from '../paginate/paginate'
 import { profileForPaper } from '../paginate/profiles'
 import { insertNumber, insertedScene } from '../numbering/insert'
@@ -51,7 +63,16 @@ import { FeedbackDialog } from './FeedbackDialog'
 import { HelpTooltipLayer } from './HelpTooltipLayer'
 import { Home } from './Home'
 import { navItemLabel, navItems, navPhases, type NavPhase } from './modules'
+import {
+  captureHorizontalScrollAncestors,
+  didHorizontalScrollChange,
+  resolvePhoneDrawerSwipe,
+  shouldIgnorePhoneSwipeTarget,
+  type HorizontalScrollSnapshot,
+  type PhoneDrawerState,
+} from './phone-swipe'
 import { ProjectSearch } from './ProjectSearch'
+import { ProjectToolkitDialog, ProjectToolkitPanel } from './ProjectToolkit'
 import { useProjectLibrary } from './project-library'
 import { applyTheme, readThemeChoice, subscribeSystemTheme, writeThemeChoice, type ThemeChoice } from './theme'
 import { readTooltipsEnabled, writeTooltipsEnabled } from './tooltips'
@@ -90,15 +111,53 @@ function viewFromHash(hash: string): ViewId {
   return match ? match[0] : 'home'
 }
 
+function setLocationHash(hash: string) {
+  window.location.hash = hash
+}
+
 function viewLabel(id: ViewId): string {
   if (id === 'home') return copy.homeHeading
   const match = navItems.find(([key]) => key === id)
   return match ? match[1] : copy.homeHeading
 }
 
+function visibleModuleSet(project: Project | undefined): Set<ModuleKey> {
+  if (!project) return new Set<ModuleKey>(moduleKeys)
+  const ws = project.workspace
+  if (!ws) {
+    const hidden = new Set<ModuleKey>(project.hiddenModules)
+    return new Set<ModuleKey>(moduleKeys.filter((key) => !hidden.has(key)))
+  }
+  const visible = new Set<ModuleKey>(presetById(ws.preset).modules)
+  for (const key of ws.show ?? []) visible.add(key)
+  for (const key of ws.hide ?? []) visible.delete(key)
+  return visible
+}
+
+function toggleModuleWorkspace(
+  workspace: ProjectWorkspace | undefined,
+  hiddenModules: readonly ModuleKey[],
+  key: ModuleKey,
+  visible: boolean,
+): ProjectWorkspace {
+  const preset = workspace?.preset ?? DEFAULT_PRESET_ID
+  const format = workspace?.format ?? 'film'
+  const current = workspace
+    ? (() => {
+        const set = new Set<ModuleKey>(presetById(workspace.preset).modules)
+        for (const item of workspace.show ?? []) set.add(item)
+        for (const item of workspace.hide ?? []) set.delete(item)
+        return set
+      })()
+    : new Set<ModuleKey>(moduleKeys.filter((item) => !hiddenModules.includes(item)))
+  if (visible) current.add(key)
+  else current.delete(key)
+  return buildWorkspaceForPreset(preset, { format, visibleModules: [...current] })
+}
+
 function firstSection(project: Project | undefined): (typeof navItems)[number][0] {
-  const hidden = new Set<string>(project?.hiddenModules ?? [])
-  const match = navItems.find(([id]) => id === 'settings' || !hidden.has(id))
+  const visible = visibleModuleSet(project)
+  const match = navItems.find(([id]) => id === 'settings' || visible.has(id))
   return match ? match[0] : 'settings'
 }
 
@@ -170,6 +229,7 @@ export function Shell() {
   const [breakdownTab, setBreakdownTab] = useState<'scenes' | 'elements' | 'categories'>('scenes')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [toolkitOpen, setToolkitOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ResolvedContextMenu | null>(null)
   const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
     const initial = viewFromHash(window.location.hash)
@@ -177,12 +237,13 @@ export function Shell() {
     return found ? found.id : 'write'
   })
   const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false)
-  const [phoneDrawer, setPhoneDrawer] = useState<'none' | 'nav' | 'details'>('none')
+  const [phoneDrawer, setPhoneDrawer] = useState<PhoneDrawerState>('none')
   const [allContacts, setAllContacts] = useState<Contact[]>([])
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const touchStartRef = useRef<{ x: number; y: number; scrollSnapshots: HorizontalScrollSnapshot[] } | null>(null)
   const mergeFileRef = useRef<HTMLInputElement>(null)
   const shortcutsTrigger = useRef<HTMLElement | null>(null)
   const feedbackTrigger = useRef<HTMLElement | null>(null)
+  const toolkitTrigger = useRef<HTMLElement | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const densitySeen = useRef<DensityMode | null>(null)
   const savingFile = useRef(false)
@@ -197,11 +258,22 @@ export function Shell() {
       : undefined
   const openProject = explicitProject ?? fallbackProject
   const hasFileHandle = Boolean(openProject && handleProjectId === openProject.id)
-  const hidden = new Set<string>(openProject?.hiddenModules ?? [])
+  const visibleModules = (() => {
+    const ws = openProject?.workspace
+    if (!ws) {
+      const hidden = new Set<ModuleKey>(openProject?.hiddenModules ?? [])
+      return new Set<ModuleKey>(moduleKeys.filter((key) => !hidden.has(key)))
+    }
+    const visible = new Set<ModuleKey>(presetById(ws.preset).modules)
+    for (const key of ws.show ?? []) visible.add(key)
+    for (const key of ws.hide ?? []) visible.delete(key)
+    return visible
+  })()
+  const hiddenCount = openProject ? moduleKeys.length - visibleModules.size : 0
   const visiblePhases = navPhases
     .map((phase) => ({
       ...phase,
-      items: phase.items.filter((id) => id === 'settings' || !hidden.has(id)),
+      items: phase.items.filter((id) => id === 'settings' || visibleModules.has(id)),
     }))
     .filter((phase) => phase.items.length > 0)
 
@@ -435,6 +507,16 @@ export function Shell() {
   }
 
   function handleSearchSelect(hit: ProjectSearchHit) {
+    if (hit.hiddenTool && openProject && hit.moduleId !== 'settings') {
+      const workspace = toggleModuleWorkspace(
+        openProject.workspace,
+        openProject.hiddenModules,
+        hit.moduleId,
+        true,
+      )
+      void changeOpenProject(openProject.id, { type: 'set-workspace', workspace })
+      setStatus(fill(copy.workspaceEnabledStatus, { name: navItemLabel(hit.moduleId) }))
+    }
     if (hit.sceneId) setPickedSceneId(hit.sceneId)
     if (hit.elementId) setProfileElementId(hit.elementId)
     const phase = navPhases.find((entry) => entry.items.includes(hit.moduleId))
@@ -492,7 +574,7 @@ export function Shell() {
     setPhoneDrawer('none')
     setTabletDrawerOpen(false)
     if (window.location.hash === hash) setView(target)
-    else window.location.hash = hash
+    else setLocationHash(hash)
   }
 
   function handleRootContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
@@ -709,7 +791,9 @@ export function Shell() {
         )
       }
 
-      const related = (relatedModulesByView[view] ?? []).filter((id) => id === 'settings' || !hidden.has(id))
+      const related = (relatedModulesByView[view] ?? []).filter(
+        (id) => id === 'settings' || visibleModules.has(id),
+      )
       if (related.length > 0 && view !== 'home' && openProject) {
         sectionItems.push({
           id: 'sec-jump-related',
@@ -860,9 +944,19 @@ export function Shell() {
       onContextMenu={handleRootContextMenu}
       onTouchStart={(event) => {
         if (posture !== 'phone' || view === 'home') return
+        if (event.touches.length !== 1) {
+          touchStartRef.current = null
+          return
+        }
         const touch = event.touches[0]
         if (!touch) return
-        touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+        if (phoneDrawer === 'none' && shouldIgnorePhoneSwipeTarget(event.target, event.currentTarget)) {
+          touchStartRef.current = null
+          return
+        }
+        const scrollSnapshots =
+          phoneDrawer === 'none' ? captureHorizontalScrollAncestors(event.target, event.currentTarget) : []
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY, scrollSnapshots }
       }}
       onTouchEnd={(event) => {
         if (posture !== 'phone' || view === 'home' || !touchStartRef.current) return
@@ -870,17 +964,20 @@ export function Shell() {
         const start = touchStartRef.current
         touchStartRef.current = null
         if (!touch) return
-        const dx = touch.clientX - start.x
-        const dy = Math.abs(touch.clientY - start.y)
-        if (Math.abs(dx) < 48 || dy > 64) return
-        const vw = window.innerWidth
-        if (dx > 0) {
-          if (phoneDrawer === 'details') setPhoneDrawer('none')
-          else if (start.x <= 48) setPhoneDrawer('nav')
-        } else {
-          if (phoneDrawer === 'nav') setPhoneDrawer('none')
-          else if (start.x >= vw - 48) setPhoneDrawer('details')
-        }
+        if (didHorizontalScrollChange(start.scrollSnapshots)) return
+        if (phoneDrawer === 'none' && window.getSelection()?.toString()) return
+        const nextDrawer = resolvePhoneDrawerSwipe({
+          startX: start.x,
+          startY: start.y,
+          endX: touch.clientX,
+          endY: touch.clientY,
+          viewportWidth: window.innerWidth,
+          currentDrawer: phoneDrawer,
+        })
+        if (nextDrawer !== null) setPhoneDrawer(nextDrawer)
+      }}
+      onTouchCancel={() => {
+        touchStartRef.current = null
       }}
     >
       {view !== 'home' && openProject ? (
@@ -1060,6 +1157,23 @@ export function Shell() {
                     </div>
                   </div>
                 ))}
+                {openProject ? (
+                  <div className="drawer-toolkit-footer">
+                    <button
+                      type="button"
+                      className="nav-manage-tools-btn"
+                      onClick={(event) => {
+                        toolkitTrigger.current = event.currentTarget
+                        setPhoneDrawer('none')
+                        setToolkitOpen(true)
+                      }}
+                    >
+                      {hiddenCount > 0
+                        ? fill(copy.workspaceMoreToolsCount, { n: String(hiddenCount) })
+                        : copy.workspaceManageTools}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </aside>
             <aside
@@ -1235,12 +1349,15 @@ export function Shell() {
                                         icon: 'eye-off' as const,
                                         danger: true,
                                         onSelect: () => {
-                                          const nextHidden: ModuleKey[] = openProject.hiddenModules.includes(id as ModuleKey)
-                                            ? openProject.hiddenModules
-                                            : [...openProject.hiddenModules, id as ModuleKey]
+                                          const workspace = toggleModuleWorkspace(
+                                            openProject.workspace,
+                                            openProject.hiddenModules,
+                                            id as ModuleKey,
+                                            false,
+                                          )
                                           void changeOpenProject(openProject.id, {
-                                            type: 'set-hidden-modules',
-                                            hiddenModules: nextHidden,
+                                            type: 'set-workspace',
+                                            workspace,
                                           })
                                           if (view === id) navigateTo('settings')
                                         },
@@ -1257,6 +1374,22 @@ export function Shell() {
                     </a>
                   ))}
                 </div>
+                {openProject ? (
+                  <div className="nav-panel-footer">
+                    <button
+                      type="button"
+                      className="nav-manage-tools-btn"
+                      onClick={(event) => {
+                        toolkitTrigger.current = event.currentTarget
+                        setToolkitOpen(true)
+                      }}
+                    >
+                      {hiddenCount > 0
+                        ? fill(copy.workspaceMoreToolsCount, { n: String(hiddenCount) })
+                        : copy.workspaceManageTools}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </nav>
@@ -1624,6 +1757,16 @@ export function Shell() {
                 onReminder={(minutes) => setSaveReminderMin(writeSaveReminder(minutes))}
               />
               {openProject ? (
+                <ProjectToolkitPanel
+                  project={openProject}
+                  onCommand={(command) => {
+                    void changeOpenProject(openProject.id, command)
+                  }}
+                  onOpenModule={(moduleId) => navigateTo(moduleId)}
+                  onStatus={setStatus}
+                />
+              ) : null}
+              {openProject ? (
                 <ProjectSettingsPanel
                   project={openProject}
                   onCommand={(command) => {
@@ -1692,6 +1835,22 @@ export function Shell() {
             const trigger = shortcutsTrigger.current
             shortcutsTrigger.current = null
             trigger?.focus()
+          }}
+        />
+      ) : null}
+      {toolkitOpen && openProject ? (
+        <ProjectToolkitDialog
+          project={openProject}
+          onCommand={(command) => {
+            void changeOpenProject(openProject.id, command)
+          }}
+          onOpenModule={(moduleId) => navigateTo(moduleId)}
+          onStatus={setStatus}
+          onClose={() => {
+            setToolkitOpen(false)
+            const trigger = toolkitTrigger.current
+            toolkitTrigger.current = null
+            requestAnimationFrame(() => trigger?.focus())
           }}
         />
       ) : null}

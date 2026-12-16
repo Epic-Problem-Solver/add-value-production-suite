@@ -25,6 +25,25 @@ export const moduleKeys = [
 /** Settings stays in the shell. */
 export type ModuleKey = (typeof moduleKeys)[number]
 
+export const productionFormats = ['film', 'episodic'] as const
+export type ProductionFormat = (typeof productionFormats)[number]
+
+export const projectPresetIds = [
+  'short-starter',
+  'indie-film',
+  'studio-feature',
+  'tv-series',
+  'custom',
+] as const
+export type ProjectPresetId = (typeof projectPresetIds)[number]
+
+export interface ProjectWorkspace {
+  preset: ProjectPresetId
+  format: ProductionFormat
+  show?: ModuleKey[]
+  hide?: ModuleKey[]
+}
+
 export type Id = string
 export type Eighths = number
 
@@ -349,6 +368,7 @@ export const commandTypes = [
   'set-project-meta',
   'set-archived',
   'set-hidden-modules',
+  'set-workspace',
   'set-settings',
   'set-script',
   'set-script-locked',
@@ -1144,6 +1164,8 @@ export interface Project {
   group?: string
   archived: boolean
   hiddenModules: ModuleKey[]
+  /** Optional per-project tailored workflow preset & overrides. Format stays 1. */
+  workspace?: ProjectWorkspace
   settings: ProjectSettings
   script: Script | null
   scenes: Scene[]
@@ -1279,6 +1301,7 @@ export type AtomicCommand =
   | { type: 'set-project-meta'; company?: string | null; group?: string | null }
   | { type: 'set-archived'; archived: boolean }
   | { type: 'set-hidden-modules'; hiddenModules: ModuleKey[] }
+  | { type: 'set-workspace'; workspace: ProjectWorkspace }
   | { type: 'set-settings'; settings: Partial<ProjectSettings> }
   | { type: 'set-script'; script: Script | null; scenes?: Scene[] }
   | { type: 'set-script-locked'; locked: boolean }

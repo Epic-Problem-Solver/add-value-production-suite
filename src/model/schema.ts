@@ -35,6 +35,8 @@ import {
   previsResolutions,
   previsTrackKinds,
   previsTransitionTypes,
+  productionFormats,
+  projectPresetIds,
   revisionColors,
   scriptSources,
   shareModes,
@@ -871,6 +873,18 @@ function checkStrips(strips: Strip[], sceneIds: Set<string>, ctx: z.RefinementCt
   })
 }
 
+const projectWorkspaceSchema = z
+  .strictObject({
+    preset: z.enum(projectPresetIds),
+    format: z.enum(productionFormats),
+    show: z.array(z.enum(moduleKeys)).optional(),
+    hide: z.array(z.enum(moduleKeys)).optional(),
+  })
+  .superRefine((workspace, ctx) => {
+    if (workspace.show) duplicate(workspace.show, 'shown module', ctx, ['show'])
+    if (workspace.hide) duplicate(workspace.hide, 'hidden module', ctx, ['hide'])
+  })
+
 export const projectSchema = z
   .strictObject({
     formatVersion: z.literal(FORMAT_VERSION),
@@ -881,6 +895,7 @@ export const projectSchema = z
     group: text.optional(),
     archived: z.boolean(),
     hiddenModules: z.array(z.enum(moduleKeys)),
+    workspace: projectWorkspaceSchema.optional(),
     settings: settingsSchema,
     script: scriptSchema.nullable(),
     scenes: z.array(sceneSchema),
@@ -1491,6 +1506,10 @@ const atomicCommandOptions = [
   z.strictObject({
     type: z.literal('set-hidden-modules'),
     hiddenModules: z.array(z.enum(moduleKeys)),
+  }),
+  z.strictObject({
+    type: z.literal('set-workspace'),
+    workspace: projectWorkspaceSchema,
   }),
   z.strictObject({ type: z.literal('set-settings'), settings: settingsPatchSchema }),
   z.strictObject({
