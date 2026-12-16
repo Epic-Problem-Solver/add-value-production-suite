@@ -85,9 +85,32 @@ function firstSection(project: Project | undefined): (typeof navItems)[number][0
   return match ? match[0] : 'settings'
 }
 
+const OPEN_PROJECT_KEY = 'avps:open-project'
+
+function readOpenProjectId(): string | null {
+  try {
+    return window.localStorage.getItem(OPEN_PROJECT_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeOpenProjectId(id: string | null) {
+  try {
+    if (id) window.localStorage.setItem(OPEN_PROJECT_KEY, id)
+    else window.localStorage.removeItem(OPEN_PROJECT_KEY)
+  } catch {
+    // Storage may be unavailable in restricted contexts.
+  }
+}
+
 export function Shell() {
   const [view, setView] = useState<ViewId>(() => viewFromHash(window.location.hash))
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenIdState] = useState<string | null>(() => readOpenProjectId())
+  const setOpenId = useCallback((id: string | null) => {
+    setOpenIdState(id)
+    writeOpenProjectId(id)
+  }, [])
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readThemeChoice())
   const [tooltipsEnabled, setTooltipsEnabled] = useState<boolean>(() => readTooltipsEnabled())
   const [scriptInk, setScriptInk] = useState<ScriptInkMode>(() => readScriptInk())
@@ -122,7 +145,12 @@ export function Shell() {
   const expandImportRef = useRef<() => void>(() => {})
   const library = useProjectLibrary(setStatus)
   const { undo, redo } = library
-  const openProject = library.records?.find((row) => row.project.id === openId)?.project
+  const explicitProject = library.records?.find((row) => row.project.id === openId)?.project
+  const fallbackProject =
+    !explicitProject && view !== 'home'
+      ? library.records?.find((row) => !row.project.archived)?.project
+      : undefined
+  const openProject = explicitProject ?? fallbackProject
   const hasFileHandle = Boolean(openProject && handleProjectId === openProject.id)
   const hidden = new Set<string>(openProject?.hiddenModules ?? [])
   const visiblePhases = navPhases
@@ -210,6 +238,12 @@ export function Shell() {
       cancel = true
     }
   }, [openProject, lastFileSavedAt])
+
+  useEffect(() => {
+    if (fallbackProject && fallbackProject.id !== openId) {
+      writeOpenProjectId(fallbackProject.id)
+    }
+  }, [fallbackProject, openId])
 
   useEffect(() => {
     headingRef.current?.focus()

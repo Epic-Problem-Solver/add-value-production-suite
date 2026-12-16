@@ -169,11 +169,11 @@ export function ImportScreen({
         >
           <p>{copy.importDrop}</p>
           <div className="import-drop-actions">
-            <button type="button" onClick={() => inputRef.current?.click()}>
+            <button type="button" className="primary" onClick={() => inputRef.current?.click()}>
               {copy.importScript}
             </button>
             {hasScript && !reading && !result ? (
-              <button type="button" onClick={() => setExpanded(false)}>
+              <button type="button" className="btn-ghost" onClick={() => setExpanded(false)}>
                 {copy.hideImportZone}
               </button>
             ) : null}

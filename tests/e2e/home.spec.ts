@@ -376,3 +376,37 @@ test('project titles look like buttons, 3-dot menu works, and help tooltips togg
   await page.getByRole('link', { name: 'Stripboard' }).hover()
   await expect(page.getByRole('tooltip')).toContainText('shoot days')
 })
+
+test('new project keeps open state across reload and exposes Script, Ideas, Mood boards, and Storyboards creation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await createNewProject(page, 'First Film')
+
+  // Script empty hub shows both Start writing and Import script immediately, even after reload
+  await expect(page.getByRole('button', { name: copy.startWriting })).toBeVisible()
+  await expect(page.getByRole('button', { name: copy.importScript })).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.project-title')).toHaveText('First Film')
+  await expect(page.getByRole('button', { name: copy.startWriting })).toBeVisible()
+
+  // Ideas stays usable after reload
+  await openSection(page, 'Ideas')
+  await page.reload()
+  await page.getByRole('textbox', { name: copy.captureIdeaTitle }).fill('Opening sunrise shot')
+  await page.getByRole('button', { name: copy.captureSaveIdea }).click()
+  await expect(page.locator('.capture-list')).toContainText('Opening sunrise shot')
+
+  // Mood boards and Storyboards stay usable after reload and support 1-click creation
+  await openSection(page, 'Mood boards')
+  await page.reload()
+  await page.getByRole('button', { name: copy.addMoodBoard }).click()
+  await expect(page.getByRole('combobox', { name: copy.selectMoodBoard })).toContainText('Mood board 1')
+
+  await openSection(page, 'Storyboards')
+  await page.reload()
+  await page.getByRole('button', { name: copy.addStoryboard }).click()
+  await expect(page.getByRole('combobox', { name: copy.selectStoryboard })).toContainText('Storyboard 1')
+  await axe(page, 'new project storyboards after reload')
+})

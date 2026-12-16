@@ -84,14 +84,18 @@ export function FloorPlans({
   if (!project) {
     return (
       <section className="visual-screen">
-        <p>{copy.floorPlansEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.floorPlansEmpty}</p>
+          <a className="button-link primary" href="#/home">
+            {copy.openProjectsHome}
+          </a>
+        </div>
       </section>
     )
   }
 
   function createPlan() {
-    const trimmed = planName.trim()
-    if (!trimmed) return
+    const trimmed = planName.trim() || `Floor plan ${plans.length + 1}`
     const id = newId()
     const floorPlan: FloorPlan = {
       id,
@@ -266,7 +270,7 @@ export function FloorPlans({
   return (
     <section className="visual-screen">
       <form
-        className="element-form"
+        className="element-form ui-card visual-create-card"
         onSubmit={(event) => {
           event.preventDefault()
           createPlan()
@@ -274,7 +278,12 @@ export function FloorPlans({
       >
         <label>
           {copy.floorPlanName}
-          <input type="text" value={planName} onChange={(event) => setPlanName(event.target.value)} />
+          <input
+            type="text"
+            value={planName}
+            placeholder={copy.floorPlanPlaceholder}
+            onChange={(event) => setPlanName(event.target.value)}
+          />
         </label>
         {scenes.length > 0 ? (
           <label>
@@ -289,7 +298,7 @@ export function FloorPlans({
             </select>
           </label>
         ) : null}
-        <button type="submit" className="primary" disabled={planName.trim().length === 0}>
+        <button type="submit" className="primary">
           {copy.addFloorPlan}
         </button>
       </form>

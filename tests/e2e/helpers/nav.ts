@@ -30,10 +30,9 @@ export async function selectPhase(page: Page, sectionName: string) {
   const phase = phaseForSection[sectionName]
   if (!phase) return
   const railBtn = page.locator('.nav-rail-btn', { hasText: phase })
-  if ((await railBtn.count()) > 0 && (await railBtn.first().isVisible())) {
-    const pressed = await railBtn.first().getAttribute('aria-pressed')
-    if (pressed !== 'true') await railBtn.first().click()
-  }
+  await railBtn.first().waitFor({ state: 'visible' })
+  const pressed = await railBtn.first().getAttribute('aria-pressed')
+  if (pressed !== 'true') await railBtn.first().click()
 }
 
 export async function openSection(page: Page, sectionName: string) {

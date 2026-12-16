@@ -19,6 +19,7 @@ export function FieldCapture({
   const [ideaText, setIdeaText] = useState('')
   const [ideaTags, setIdeaTags] = useState('')
   const [sceneId, setSceneId] = useState('')
+  const ideaTitleRef = useRef<HTMLInputElement>(null)
   const [recording, setRecording] = useState(false)
   const [voiceHash, setVoiceHash] = useState<string | null>(null)
   const [voiceCommand, setVoiceCommand] = useState<AtomicCommand | null>(null)
@@ -44,7 +45,14 @@ export function FieldCapture({
   const [notice, setNotice] = useState('')
 
   if (!project) {
-    return <p>{copy.breakdownEmpty}</p>
+    return (
+      <div className="guided-empty-card">
+        <p>{copy.ideasEmptyProject}</p>
+        <a className="button-link primary" href="#/home">
+          {copy.openProjectsHome}
+        </a>
+      </div>
+    )
   }
 
   const allIdeas = project.ideas ?? []
@@ -101,8 +109,11 @@ export function FieldCapture({
   }
 
   function submitIdea() {
-    const title = ideaTitle.trim()
-    if (!title) return
+    const title = ideaTitle.trim() || ideaText.trim().slice(0, 48) || (voiceHash ? 'Voice idea' : '')
+    if (!title) {
+      ideaTitleRef.current?.focus()
+      return
+    }
     const kind: FieldIdeaKind = voiceHash ? 'voice' : 'note'
     const now = new Date().toISOString()
     const tags = ideaTags
@@ -289,7 +300,7 @@ export function FieldCapture({
       ) : null}
 
       <div className="capture-grid">
-        <section className="capture-form-panel">
+        <section className="capture-form-panel ui-card">
           {mode === 'ideas' ? (
             <form
               className="capture-form"
@@ -301,6 +312,7 @@ export function FieldCapture({
               <label>
                 {copy.captureIdeaTitle}
                 <input
+                  ref={ideaTitleRef}
                   type="text"
                   value={ideaTitle}
                   placeholder="Headlights flicker when door opens"
@@ -339,7 +351,7 @@ export function FieldCapture({
                 <button type="button" onClick={() => void toggleVoiceRecording()}>
                   {recording ? copy.captureStopVoice : copy.captureRecordVoice}
                 </button>
-                <button type="submit" className="primary" disabled={ideaTitle.trim().length === 0}>
+                <button type="submit" className="primary">
                   {copy.captureSaveIdea}
                 </button>
               </div>

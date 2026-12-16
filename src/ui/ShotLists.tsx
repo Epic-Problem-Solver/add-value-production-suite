@@ -91,14 +91,18 @@ export function ShotLists({
   if (!project) {
     return (
       <section className="visual-screen">
-        <p>{copy.shotListsEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.shotListsEmpty}</p>
+          <a className="button-link primary" href="#/home">
+            {copy.openProjectsHome}
+          </a>
+        </div>
       </section>
     )
   }
 
   function createList() {
-    const trimmed = listName.trim()
-    if (!trimmed) return
+    const trimmed = listName.trim() || `Shot list ${lists.length + 1}`
     const id = newId()
     const created: ShotList = { id, name: trimmed, shots: [] }
     if (listGroup.trim()) created.group = listGroup.trim()
@@ -314,7 +318,7 @@ export function ShotLists({
   return (
     <section className="visual-screen">
       <form
-        className="element-form"
+        className="element-form ui-card visual-create-card"
         onSubmit={(event) => {
           event.preventDefault()
           createList()
@@ -322,13 +326,18 @@ export function ShotLists({
       >
         <label>
           {copy.shotListName}
-          <input type="text" value={listName} onChange={(event) => setListName(event.target.value)} />
+          <input
+            type="text"
+            value={listName}
+            placeholder={copy.shotListPlaceholder}
+            onChange={(event) => setListName(event.target.value)}
+          />
         </label>
         <label>
           {copy.shotListGroup}
           <input type="text" value={listGroup} onChange={(event) => setListGroup(event.target.value)} />
         </label>
-        <button type="submit" className="primary" disabled={listName.trim().length === 0}>
+        <button type="submit" className="primary">
           {copy.addShotList}
         </button>
       </form>

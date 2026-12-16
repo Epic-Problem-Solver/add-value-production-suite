@@ -945,39 +945,92 @@ html[data-nav='bottom'] .import-columns {
 dialog {
   color: var(--color-text);
   background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-panel);
-  padding: var(--density-pad-y) var(--density-pad-x);
-  max-width: 100%;
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-top: var(--accent-bar-width) solid var(--color-accent);
+  border-radius: var(--radius-card);
+  padding: var(--space-5);
+  max-width: min(30rem, calc(100vw - var(--space-5)));
+  width: 100%;
+  box-shadow: var(--shadow-dialog);
+  box-sizing: border-box;
 }
 
 dialog::backdrop {
-  background: var(--color-text);
-  opacity: 0.32;
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(var(--dialog-blur));
+  -webkit-backdrop-filter: blur(var(--dialog-blur));
+}
+
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.dialog-title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.dialog-close-btn {
+  min-width: var(--density-target);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+}
+
+.dialog-subtitle {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--density-font-small);
+  line-height: 1.5;
 }
 
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--density-gap);
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .dialog-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-3);
-  min-width: min(22rem, calc(100vw - 4rem));
+  margin-top: var(--space-2);
 }
 
 .dialog-form label {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  font-size: var(--density-font-small);
+  font-weight: 650;
 }
 
 .dialog-form input {
   width: 100%;
+  min-height: var(--density-primary);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-bg);
+  box-sizing: border-box;
+}
+
+.dialog-form input:focus {
+  border-color: var(--color-accent);
 }
 
 .categories {
@@ -9203,4 +9256,61 @@ html[data-nav='bottom'] .field-span-2 {
 
 html[data-nav='bottom'] .tagger-secondary-actions {
   margin-left: 0;
+}
+
+/* Empty Script Start Hub & Visual Create Cards */
+
+.script-start-hub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.script-start-card {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-soft);
+}
+
+.script-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.script-quick-label {
+  margin: 0;
+  font-size: var(--density-font-small);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.script-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.visual-create-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: 0;
+}
+
+.visual-create-card label {
+  flex: 1 1 12rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.visual-create-card input,
+.visual-create-card select {
+  width: 100%;
+  box-sizing: border-box;
 }

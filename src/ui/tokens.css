@@ -49,6 +49,9 @@
   --shadow-soft: 0 6px 20px color-mix(in srgb, var(--color-text) 10%, transparent);
   --shadow-primary: 0 6px 18px color-mix(in srgb, var(--color-accent) 26%, transparent);
   --shadow-primary-hover: 0 8px 24px color-mix(in srgb, var(--color-accent) 36%, transparent);
+  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --dialog-backdrop: rgba(8, 7, 6, 0.72);
+  --dialog-blur: 6px;
   --press-offset: 1px;
   --lift-offset: -1px;
   --accent-bar-width: 3px;

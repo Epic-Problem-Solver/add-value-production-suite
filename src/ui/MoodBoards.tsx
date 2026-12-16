@@ -74,7 +74,12 @@ export function MoodBoards({
   if (!project) {
     return (
       <section className="visual-screen">
-        <p>{copy.moodBoardsEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.moodBoardsEmpty}</p>
+          <a className="button-link primary" href="#/home">
+            {copy.openProjectsHome}
+          </a>
+        </div>
       </section>
     )
   }
@@ -100,8 +105,7 @@ export function MoodBoards({
   }
 
   function createBoard() {
-    const trimmed = boardName.trim()
-    if (!trimmed) return
+    const trimmed = boardName.trim() || `Mood board ${boards.length + 1}`
     const id = newId()
     const moodBoard: MoodBoard = {
       id,
@@ -203,7 +207,7 @@ export function MoodBoards({
   return (
     <section className="visual-screen">
       <form
-        className="element-form"
+        className="element-form ui-card visual-create-card"
         onSubmit={(event) => {
           event.preventDefault()
           createBoard()
@@ -211,7 +215,12 @@ export function MoodBoards({
       >
         <label>
           {copy.moodBoardName}
-          <input type="text" value={boardName} onChange={(event) => setBoardName(event.target.value)} />
+          <input
+            type="text"
+            value={boardName}
+            placeholder={copy.moodBoardPlaceholder}
+            onChange={(event) => setBoardName(event.target.value)}
+          />
         </label>
         <label>
           {copy.moodBoardScope}
@@ -242,7 +251,7 @@ export function MoodBoards({
             </select>
           </label>
         ) : null}
-        <button type="submit" className="primary" disabled={boardName.trim().length === 0}>
+        <button type="submit" className="primary">
           {copy.addMoodBoard}
         </button>
       </form>

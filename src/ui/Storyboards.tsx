@@ -74,14 +74,18 @@ export function Storyboards({
   if (!project) {
     return (
       <section className="visual-screen">
-        <p>{copy.storyboardsEmpty}</p>
+        <div className="guided-empty-card">
+          <p>{copy.storyboardsEmpty}</p>
+          <a className="button-link primary" href="#/home">
+            {copy.openProjectsHome}
+          </a>
+        </div>
       </section>
     )
   }
 
   function createBoard() {
-    const trimmed = boardName.trim()
-    if (!trimmed) return
+    const trimmed = boardName.trim() || `Storyboard ${boards.length + 1}`
     const id = newId()
     onCommand({ type: 'add-storyboard', storyboard: { id, name: trimmed, frames: [] } })
     setActiveId(id)
@@ -265,7 +269,7 @@ export function Storyboards({
   return (
     <section className="visual-screen">
       <form
-        className="element-form"
+        className="element-form ui-card visual-create-card"
         onSubmit={(event) => {
           event.preventDefault()
           createBoard()
@@ -273,9 +277,14 @@ export function Storyboards({
       >
         <label>
           {copy.storyboardName}
-          <input type="text" value={boardName} onChange={(event) => setBoardName(event.target.value)} />
+          <input
+            type="text"
+            value={boardName}
+            placeholder={copy.storyboardPlaceholder}
+            onChange={(event) => setBoardName(event.target.value)}
+          />
         </label>
-        <button type="submit" className="primary" disabled={boardName.trim().length === 0}>
+        <button type="submit" className="primary">
           {copy.addStoryboard}
         </button>
       </form>

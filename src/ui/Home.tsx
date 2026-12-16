@@ -227,11 +227,28 @@ export function Home({
         </ul>
       ) : null}
       {newProjectOpen ? (
-        <dialog ref={newProjectDialogRef} aria-labelledby="new-project-title">
-          <h2 id="new-project-title">{copy.newProject}</h2>
+        <dialog ref={newProjectDialogRef} className="studio-dialog" aria-labelledby="new-project-title">
+          <div className="dialog-header">
+            <div className="dialog-title-group">
+              <span className="phase-pill" data-phase="write">
+                + {copy.appName}
+              </span>
+              <h2 id="new-project-title">{copy.newProject}</h2>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost dialog-close-btn"
+              aria-label={copy.close}
+              disabled={creatingProject}
+              onClick={() => closeNewProject()}
+            >
+              ×
+            </button>
+          </div>
+          <p className="dialog-subtitle">{copy.newProjectSubtitle}</p>
           <form className="dialog-form" onSubmit={(event) => void submitNewProject(event)}>
             <label htmlFor="new-project-name">
-              {copy.projectTitle}
+              <span>{copy.projectTitle}</span>
               <input
                 ref={newProjectInputRef}
                 id="new-project-name"
@@ -243,20 +260,33 @@ export function Home({
               />
             </label>
             <div className="dialog-actions">
-              <button type="submit" className="primary" disabled={!newProjectTitle.trim() || creatingProject}>
-                {copy.createProject}
-              </button>
               <button type="button" onClick={() => closeNewProject()} disabled={creatingProject}>
                 {copy.cancel}
+              </button>
+              <button type="submit" className="primary" disabled={!newProjectTitle.trim() || creatingProject}>
+                {copy.createProject}
               </button>
             </div>
           </form>
         </dialog>
       ) : null}
       {pendingDelete ? (
-        <dialog ref={dialogRef} aria-labelledby="delete-title">
-          <h2 id="delete-title">{deleteProjectConfirm(pendingDelete.project.title)}</h2>
+        <dialog ref={dialogRef} className="studio-dialog" aria-labelledby="delete-title">
+          <div className="dialog-header">
+            <h2 id="delete-title">{deleteProjectConfirm(pendingDelete.project.title)}</h2>
+            <button
+              type="button"
+              className="btn-ghost dialog-close-btn"
+              aria-label={copy.close}
+              onClick={closeDelete}
+            >
+              ×
+            </button>
+          </div>
           <div className="dialog-actions">
+            <button ref={keepRef} type="button" onClick={closeDelete}>
+              {copy.keep}
+            </button>
             <button
               type="button"
               className="primary"
@@ -268,9 +298,6 @@ export function Home({
               }}
             >
               {copy.deleteProject}
-            </button>
-            <button ref={keepRef} type="button" onClick={closeDelete}>
-              {copy.keep}
             </button>
           </div>
         </dialog>

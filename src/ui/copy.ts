@@ -1402,6 +1402,16 @@ export const copy = {
   sidesExportHeading: '2. Export or read on set',
   homeLead: 'Local-first film & video production — script to wrap in one portable file.',
   homeProjectsHeading: 'Your projects',
+  newProjectSubtitle: 'Give your production a name. You can write a script, import one, or start planning right away.',
+  startWritingLead: 'Start a fresh screenplay in the formatted editor with scene headings, dialogue, and revision tracking.',
+  scriptOrStartPlanning: 'Or start planning without a script',
+  noOpenProjectLead: 'Open or create a project on Home to start adding content here.',
+  openProjectsHome: 'Go to projects',
+  ideasEmptyProject: 'Open or create a project first to save field ideas and voice notes.',
+  moodBoardPlaceholder: 'Example: Overall Visual Look',
+  storyboardPlaceholder: 'Example: Act 1 Opening Sequence',
+  shotListPlaceholder: 'Example: Main Unit — Day 1',
+  floorPlanPlaceholder: 'Example: Barn Interior Setup',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {

@@ -57,6 +57,7 @@ import type { FocusRequest } from '../script/formatted-lines'
 import { copy, fill } from './copy'
 import type { ScriptInkMode } from './editor-prefs'
 import { FormattedScriptEditor } from './FormattedScriptEditor'
+import { navItemLabel } from './modules'
 
 type EditorTab = 'write' | 'cards' | 'title-page' | 'snapshots'
 type LayoutMode = 'formatted' | 'split' | 'page' | 'preview' | 'focus'
@@ -122,12 +123,37 @@ export function ScriptEditor({
   }
 
   if (!script) {
+    const quickModules = (['ideas', 'mood-boards', 'storyboards', 'shot-lists', 'floor-plans'] as const).filter(
+      (id) => !project.hiddenModules.includes(id),
+    )
     return (
-      <section className="script-workspace">
-        <h2>{copy.editorHeading}</h2>
-        <button type="button" className="primary" onClick={startWriting}>
-          {copy.startWriting}
-        </button>
+      <section className="script-workspace script-start-hub">
+        <div className="ui-card script-start-card">
+          <div className="ui-card-head">
+            <h2>{copy.editorHeading}</h2>
+            <span className="phase-pill" data-phase="write">
+              {copy.scriptEditorTab}
+            </span>
+          </div>
+          <p className="help">{copy.startWritingLead}</p>
+          <div className="script-start-actions">
+            <button type="button" className="primary" onClick={startWriting}>
+              {copy.startWriting}
+            </button>
+          </div>
+        </div>
+        {quickModules.length > 0 ? (
+          <div className="ui-card script-quick-jump">
+            <p className="script-quick-label">{copy.scriptOrStartPlanning}</p>
+            <div className="script-quick-links">
+              {quickModules.map((id) => (
+                <a key={id} className="button-link" href={`#/${id}`}>
+                  {navItemLabel(id)}
+                </a>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
     )
   }
