@@ -48,10 +48,40 @@ import {
   saveContact,
   saveTalent,
 } from '../store/db'
+import { SegmentedControl, StarRating, StatusPopoverPill, ToggleSwitch, type PillTone } from './controls'
 import { copy, fill } from './copy'
 import { MediaPlayer, MediaThumb } from './media'
 import { storeImageFile, storeMediaFile } from './media-store'
 import { setExporting as markExporting } from './update'
+
+const castingStageTone: Record<CastingStage, PillTone> = {
+  idea: 'neutral',
+  submitted: 'neutral',
+  'self-tape': 'neutral',
+  callback: 'accent',
+  chemistry: 'accent',
+  pinned: 'accent',
+  offer: 'accent',
+  booked: 'success',
+  passed: 'muted',
+}
+
+const castingStageOptions = castingStages.map((stage) => ({
+  value: stage,
+  label: castingStageLabels[stage],
+  tone: castingStageTone[stage],
+}))
+
+const castingAuthorLabels: Record<CastingNoteAuthor, string> = {
+  director: 'Director',
+  casting: 'Casting',
+  producer: 'Producer',
+}
+
+const castingAuthorOptions = castingNoteAuthors.map((author) => ({
+  value: author,
+  label: castingAuthorLabels[author],
+}))
 
 type CastingTab = 'face-board' | 'ensemble' | 'compare' | 'talent-pool'
 type StageFilter = 'active' | 'all' | 'shortlist' | 'callbacks'
@@ -861,18 +891,22 @@ function CastingWorkspace({
               </ul>
             )}
 
-            <form className="casting-add-char-form" onSubmit={addCharacter}>
+            <form className="ui-quick-add" onSubmit={addCharacter}>
               <label className="sr-only" htmlFor="casting-new-char">
                 {copy.castingAddCharacterPlaceholder}
               </label>
               <input
                 id="casting-new-char"
                 type="text"
+                className="ui-inline-input"
+                style={{ flex: '1 1 8rem' }}
                 placeholder={copy.castingAddCharacterPlaceholder}
                 value={newCharName}
                 onChange={(e) => setNewCharName(e.target.value)}
               />
-              <button type="submit">{copy.castingAddCharacterAction}</button>
+              <button type="submit" disabled={newCharName.trim().length === 0}>
+                {copy.castingAddCharacterAction}
+              </button>
             </form>
           </aside>
 
@@ -947,13 +981,14 @@ function CastingWorkspace({
                 </section>
 
                 {/* Collapsible Role Breakdown & Audition Scheduler */}
-                <details className="casting-role-brief">
+                <details className="ui-submenu-disclosure">
                   <summary>{copy.castingRoleBriefHeading}</summary>
-                  <div className="casting-role-brief-body">
-                    <div className="casting-form-row">
-                      <label>
-                        {copy.castingRoleTypeLabel}
+                  <div className="ui-submenu-body">
+                    <div className="ui-prop-grid">
+                      <label className="ui-prop-item">
+                        <span className="ui-prop-label">{copy.castingRoleTypeLabel}</span>
                         <select
+                          className="ui-select-pill"
                           value={activeChar.brief?.roleType ?? ''}
                           onChange={(e) => {
                             const val = e.target.value as CastingRoleType | ''
@@ -968,19 +1003,23 @@ function CastingWorkspace({
                           ))}
                         </select>
                       </label>
-                      <label>
-                        {copy.castingRoleAgeLabel}
+                      <label className="ui-prop-item">
+                        <span className="ui-prop-label">{copy.castingRoleAgeLabel}</span>
                         <input
                           type="text"
+                          className="ui-inline-input"
                           placeholder="e.g. 28–35"
                           value={activeChar.brief?.ageRange ?? ''}
                           onChange={(e) => updateRoleBrief(activeChar, { ageRange: e.target.value })}
                         />
                       </label>
-                      <label>
-                        {copy.castingRoleRateLabel} ({currency})
+                      <label className="ui-prop-item">
+                        <span className="ui-prop-label">
+                          {copy.castingRoleRateLabel} ({currency})
+                        </span>
                         <input
                           type="number"
+                          className="ui-inline-input ui-cell-num"
                           min={0}
                           step={50}
                           value={activeChar.brief?.targetDayRate ?? ''}
@@ -994,49 +1033,58 @@ function CastingWorkspace({
                         />
                       </label>
                     </div>
-                    <label>
-                      {copy.castingRoleDescLabel}
+                    <label className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.castingRoleDescLabel}</span>
                       <textarea
                         rows={3}
+                        className="ui-inline-textarea"
                         placeholder="Character breakdown, tone, physical or skill requirements..."
                         value={activeChar.brief?.description ?? ''}
                         onChange={(e) => updateRoleBrief(activeChar, { description: e.target.value })}
                       />
                     </label>
-                    <div className="casting-audition-scheduler">
-                      <label>
-                        Audition date
+                    <form
+                      className="ui-quick-add"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        scheduleAuditionSession(activeChar)
+                      }}
+                    >
+                      <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+                        <span className="ui-prop-label">Audition date</span>
                         <input
                           type="date"
+                          className="ui-inline-input"
                           value={auditionDate}
                           onChange={(e) => setAuditionDate(e.target.value)}
                         />
                       </label>
-                      <label>
-                        Session label
+                      <label className="ui-prop-item" style={{ flex: '1 1 12rem' }}>
+                        <span className="ui-prop-label">Session label</span>
                         <input
                           type="text"
+                          className="ui-inline-input"
                           placeholder={`Auditions — ${activeChar.element.name}`}
                           value={auditionTitle}
                           onChange={(e) => setAuditionTitle(e.target.value)}
                         />
                       </label>
-                      <button type="button" onClick={() => scheduleAuditionSession(activeChar)}>
-                        {copy.castingScheduleAudition}
-                      </button>
-                    </div>
+                      <button type="submit">{copy.castingScheduleAudition}</button>
+                    </form>
                   </div>
                 </details>
 
                 {/* Quick Add Actor + Filter Bar */}
                 <div className="casting-toolbar">
-                  <form className="casting-quick-add" onSubmit={quickAddCandidate}>
+                  <form className="ui-quick-add" style={{ flex: '1 1 20rem' }} onSubmit={quickAddCandidate}>
                     <label className="sr-only" htmlFor="casting-quick-actor">
                       {copy.castingCandidateNameLabel}
                     </label>
                     <input
                       id="casting-quick-actor"
                       type="text"
+                      className="ui-inline-input"
+                      style={{ flex: '1 1 11rem' }}
                       placeholder={copy.castingQuickAddPlaceholder}
                       value={quickActorName}
                       onChange={(e) => setQuickActorName(e.target.value)}
@@ -1046,6 +1094,7 @@ function CastingWorkspace({
                     </label>
                     <select
                       id="casting-quick-stage"
+                      className="ui-select-pill"
                       value={quickActorStage}
                       onChange={(e) => setQuickActorStage(e.target.value as CastingStage)}
                     >
@@ -1061,7 +1110,7 @@ function CastingWorkspace({
                   </form>
 
                   <div className="casting-filters">
-                    <label>
+                    <label className="ui-search-pill">
                       <span className="sr-only">{copy.castingSearchCandidates}</span>
                       <input
                         type="search"
@@ -1070,18 +1119,18 @@ function CastingWorkspace({
                         onChange={(e) => setSearchQuery(e.target.value)}
                       />
                     </label>
-                    <label>
-                      <span className="sr-only">{copy.castingStageFilterLabel}</span>
-                      <select
-                        value={stageFilter}
-                        onChange={(e) => setStageFilter(e.target.value as StageFilter)}
-                      >
-                        <option value="active">{copy.castingStageFilterActive}</option>
-                        <option value="shortlist">{copy.castingStageFilterShortlist}</option>
-                        <option value="callbacks">{copy.castingStageFilterCallbacks}</option>
-                        <option value="all">{copy.castingStageFilterAll}</option>
-                      </select>
-                    </label>
+                    <SegmentedControl
+                      size="sm"
+                      ariaLabel={copy.castingStageFilterLabel}
+                      value={stageFilter}
+                      options={[
+                        { value: 'active', label: copy.castingStageFilterActive },
+                        { value: 'shortlist', label: copy.castingStageFilterShortlist },
+                        { value: 'callbacks', label: copy.castingStageFilterCallbacks },
+                        { value: 'all', label: copy.castingStageFilterAll },
+                      ]}
+                      onChange={setStageFilter}
+                    />
                   </div>
                 </div>
 
@@ -1137,7 +1186,6 @@ function CastingWorkspace({
                             <div className="casting-face-info">
                               <h3>{cand.name}</h3>
                               <div className="casting-face-submeta">
-                                <span className="casting-stage-pill">{castingStageLabels[cons.stage]}</span>
                                 {cand.unionStatus ? (
                                   <span className="help">{castingUnionLabels[cand.unionStatus]}</span>
                                 ) : null}
@@ -1170,30 +1218,21 @@ function CastingWorkspace({
                                 toggleRank(activeChar.element.id, cand.id, rank, cons.rank)
                               }
                             />
-                            <label className="sr-only" htmlFor={`stage-${cons.id}`}>
-                              Stage for {cand.name}
-                            </label>
-                            <select
-                              id={`stage-${cons.id}`}
-                              className="casting-card-stage-select"
+                            <StatusPopoverPill
                               value={cons.stage}
-                              onChange={(e) =>
+                              options={castingStageOptions}
+                              ariaLabel={`Stage: ${castingStageLabels[cons.stage]}`}
+                              onChange={(nextStage) =>
                                 onCommand({
                                   type: 'update-casting-consideration',
                                   considerationId: cons.id,
                                   patch: {
-                                    stage: e.target.value as CastingStage,
+                                    stage: nextStage,
                                     updatedAt: new Date().toISOString(),
                                   },
                                 })
                               }
-                            >
-                              {castingStages.map((stage) => (
-                                <option key={stage} value={stage}>
-                                  {castingStageLabels[stage]}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           </div>
                         </article>
                       )
@@ -1379,7 +1418,7 @@ function CandidateProfilePanel({
   const [tapeRound, setTapeRound] = useState('Self-Tape')
   const [tapeDate, setTapeDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [tapeUrl, setTapeUrl] = useState('')
-  const [tapeRating, setTapeRating] = useState('4')
+  const [tapeRating, setTapeRating] = useState(4)
   const [tapeMediaHash, setTapeMediaHash] = useState<string | undefined>(undefined)
   const [tapeMediaName, setTapeMediaName] = useState('')
   const [timecodeDraft, setTimecodeDraft] = useState<
@@ -1464,7 +1503,7 @@ function CandidateProfilePanel({
   function addAuditionTape(event: FormEvent) {
     event.preventDefault()
     const label = tapeLabel.trim() || `${tapeRound || 'Audition'} Take ${consideration.auditionTapes.length + 1}`
-    const ratingNum = Number(tapeRating)
+    const ratingNum = tapeRating
     const nextTape: CastingAuditionTape = {
       id: newId(),
       label,
@@ -1516,10 +1555,16 @@ function CandidateProfilePanel({
     }))
   }
 
-  function addBlackoutDate() {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newBlackoutDate)) return
-    const next = [...new Set([...(candidate.blackoutDates ?? []), newBlackoutDate])].sort()
+  function addBlackoutValue(raw: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return
+    const existing = candidate.blackoutDates ?? []
+    if (existing.includes(raw)) return
+    const next = [...existing, raw].sort()
     patchCandidate({ blackoutDates: next })
+  }
+
+  function addBlackoutDate() {
+    addBlackoutValue(newBlackoutDate)
     setNewBlackoutDate('')
   }
 
@@ -1563,11 +1608,12 @@ function CandidateProfilePanel({
       {/* Hero Header */}
       <header className="casting-profile-hero">
         <div className="casting-profile-photo-col">
-          <AvatarPortrait candidate={candidate} size="lg" />
-          <label className="casting-file-btn">
-            {copy.castingUploadHeadshot}
+          <label className="ui-avatar-drop" title={copy.castingUploadHeadshot}>
+            <AvatarPortrait candidate={candidate} size="lg" />
+            <span className="sr-only">{copy.castingUploadHeadshot}</span>
             <input type="file" accept="image/*" onChange={(e) => void onUploadHeadshot(e)} />
           </label>
+          <span className="ui-inline-label-muted">Click photo to change</span>
         </div>
 
         <div className="casting-profile-hero-main">
@@ -1576,6 +1622,7 @@ function CandidateProfilePanel({
               <span className="sr-only">{copy.castingCandidateNameLabel}</span>
               <input
                 type="text"
+                className="ui-inline-input ui-inline-title-lg"
                 value={candidate.name}
                 onChange={(e) => {
                   if (e.target.value.trim()) patchCandidate({ name: e.target.value })
@@ -1585,23 +1632,20 @@ function CandidateProfilePanel({
             <RankButtons actorName={candidate.name} rank={consideration.rank} onSelect={onToggleRank} />
           </div>
 
-          <div className="casting-profile-stage-row">
-            <label>
-              Stage
-              <select
+          <div className="casting-profile-stage-row ui-row-flex">
+            <div className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+              <span className="ui-prop-label">Stage</span>
+              <StatusPopoverPill
                 value={consideration.stage}
-                onChange={(e) => patchConsideration({ stage: e.target.value as CastingStage })}
-              >
-                {castingStages.map((stage) => (
-                  <option key={stage} value={stage}>
-                    {castingStageLabels[stage]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {copy.castingUnionLabel}
+                options={castingStageOptions}
+                ariaLabel={`Stage: ${castingStageLabels[consideration.stage]}`}
+                onChange={(nextStage) => patchConsideration({ stage: nextStage })}
+              />
+            </div>
+            <label className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+              <span className="ui-prop-label">{copy.castingUnionLabel}</span>
               <select
+                className="ui-select-pill"
                 value={candidate.unionStatus ?? ''}
                 onChange={(e) =>
                   patchCandidate({
@@ -1617,12 +1661,16 @@ function CandidateProfilePanel({
                 ))}
               </select>
             </label>
-            <label>
-              {copy.castingDayRateLabel} ({currency})
+            <label className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+              <span className="ui-prop-label">
+                {copy.castingDayRateLabel} ({currency})
+              </span>
               <input
                 type="number"
+                className="ui-inline-input ui-cell-num"
                 min={0}
                 step={50}
+                placeholder="0"
                 value={candidate.dayRate ?? ''}
                 onChange={(e) => {
                   const raw = e.target.value.trim()
@@ -1656,14 +1704,11 @@ function CandidateProfilePanel({
                 <button type="button" className="primary" onClick={() => onBook(includeBudget)}>
                   {copy.castingBookActorAction}
                 </button>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={includeBudget}
-                    onChange={(e) => setIncludeBudget(e.target.checked)}
-                  />
-                  {copy.castingBookIncludeBudget}
-                </label>
+                <ToggleSwitch
+                  checked={includeBudget}
+                  onChange={setIncludeBudget}
+                  label={copy.castingBookIncludeBudget}
+                />
               </>
             )}
             <button type="button" disabled={exporting} onClick={onExportTalentRelease}>
@@ -1694,19 +1739,21 @@ function CandidateProfilePanel({
           Notes for {character.element.name}
         </h3>
         <div className="casting-two-col">
-          <label>
-            {copy.castingDirectorNotesLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingDirectorNotesLabel}</span>
             <textarea
-              rows={4}
+              rows={3}
+              className="ui-inline-textarea"
               placeholder="Performance instincts, tone, direction adjustments, chemistry..."
               value={consideration.directorNotes}
               onChange={(e) => patchConsideration({ directorNotes: e.target.value })}
             />
           </label>
-          <label>
-            {copy.castingCdNotesLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingCdNotesLabel}</span>
             <textarea
-              rows={4}
+              rows={3}
+              className="ui-inline-textarea"
               placeholder="Availability, quote notes, agent feedback, callback priority..."
               value={consideration.castingNotes}
               onChange={(e) => patchConsideration({ castingNotes: e.target.value })}
@@ -1730,13 +1777,19 @@ function CandidateProfilePanel({
               return (
                 <article key={tape.id} className="casting-tape-card">
                   <div className="casting-tape-header">
-                    <div>
+                    <div className="ui-row-flex">
                       <strong>{tape.label}</strong>
                       <span className="help">
                         {tape.round ? ` · ${tape.round}` : ''}
                         {tape.recordedAt ? ` · ${tape.recordedAt}` : ''}
-                        {tape.rating ? ` · ${'★'.repeat(tape.rating)}${'☆'.repeat(5 - tape.rating)}` : ''}
                       </span>
+                      <StarRating
+                        value={tape.rating ?? 0}
+                        ariaLabel={`Rating for ${tape.label}`}
+                        onChange={(score) =>
+                          updateTape(tape.id, (cur) => ({ ...cur, rating: score }))
+                        }
+                      />
                     </div>
                     <div className="casting-tape-header-actions">
                       {tapeSafe ? (
@@ -1744,7 +1797,7 @@ function CandidateProfilePanel({
                           Open link ↗
                         </a>
                       ) : null}
-                      <button type="button" onClick={() => removeTape(tape.id)}>
+                      <button type="button" className="ui-ghost-cue" onClick={() => removeTape(tape.id)}>
                         Remove tape
                       </button>
                     </div>
@@ -1756,20 +1809,24 @@ function CandidateProfilePanel({
                   ) : null}
 
                   <div className="casting-two-col">
-                    <label>
-                      {copy.castingDirectorNotesLabel}
+                    <label className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.castingDirectorNotesLabel}</span>
                       <textarea
                         rows={2}
+                        className="ui-inline-textarea"
+                        placeholder="Director notes on this take…"
                         value={tape.directorNotes}
                         onChange={(e) =>
                           updateTape(tape.id, (cur) => ({ ...cur, directorNotes: e.target.value }))
                         }
                       />
                     </label>
-                    <label>
-                      {copy.castingCdNotesLabel}
+                    <label className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.castingCdNotesLabel}</span>
                       <textarea
                         rows={2}
+                        className="ui-inline-textarea"
+                        placeholder="Casting director notes on this take…"
                         value={tape.castingNotes}
                         onChange={(e) =>
                           updateTape(tape.id, (cur) => ({ ...cur, castingNotes: e.target.value }))
@@ -1789,6 +1846,7 @@ function CandidateProfilePanel({
                             <span>{note.text}</span>
                             <button
                               type="button"
+                              className="ui-ghost-cue"
                               aria-label={`Delete moment ${note.timecode}`}
                               onClick={() =>
                                 updateTape(tape.id, (cur) => ({
@@ -1804,11 +1862,18 @@ function CandidateProfilePanel({
                       </ul>
                     ) : null}
 
-                    <div className="casting-timecode-form">
-                      <label>
-                        {copy.castingTimecodeLabel}
+                    <form
+                      className="ui-quick-add"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        addTimecodeNote(tape)
+                      }}
+                    >
+                      <label className="ui-prop-item" style={{ flex: '0 0 5.5rem' }}>
+                        <span className="ui-prop-label">{copy.castingTimecodeLabel}</span>
                         <input
                           type="text"
+                          className="ui-inline-input"
                           placeholder="0:42"
                           value={draft.timecode}
                           onChange={(e) =>
@@ -1819,28 +1884,26 @@ function CandidateProfilePanel({
                           }
                         />
                       </label>
-                      <label>
-                        {copy.castingTimecodeAuthor}
-                        <select
+                      <div className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+                        <span className="ui-prop-label">{copy.castingTimecodeAuthor}</span>
+                        <SegmentedControl
+                          size="sm"
+                          ariaLabel={copy.castingTimecodeAuthor}
                           value={draft.author}
-                          onChange={(e) =>
+                          options={castingAuthorOptions}
+                          onChange={(nextAuthor) =>
                             setTimecodeDraft((prev) => ({
                               ...prev,
-                              [tape.id]: { ...draft, author: e.target.value as CastingNoteAuthor },
+                              [tape.id]: { ...draft, author: nextAuthor },
                             }))
                           }
-                        >
-                          {castingNoteAuthors.map((author) => (
-                            <option key={author} value={author}>
-                              {author}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="casting-grow">
-                        {copy.castingTimecodeText}
+                        />
+                      </div>
+                      <label className="ui-prop-item" style={{ flex: '1 1 12rem' }}>
+                        <span className="ui-prop-label">{copy.castingTimecodeText}</span>
                         <input
                           type="text"
+                          className="ui-inline-input"
                           placeholder="e.g. Nailed the emotional turn"
                           value={draft.text}
                           onChange={(e) =>
@@ -1851,10 +1914,8 @@ function CandidateProfilePanel({
                           }
                         />
                       </label>
-                      <button type="button" onClick={() => addTimecodeNote(tape)}>
-                        {copy.castingTimecodeAdd}
-                      </button>
-                    </div>
+                      <button type="submit">{copy.castingTimecodeAdd}</button>
+                    </form>
                   </div>
                 </article>
               )
@@ -1866,52 +1927,58 @@ function CandidateProfilePanel({
 
         <form className="casting-add-tape-form" onSubmit={addAuditionTape}>
           <h4>{copy.castingAddTapeHeading}</h4>
-          <div className="casting-form-row">
-            <label>
-              {copy.castingTapeLabel}
+          <div className="ui-prop-grid">
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.castingTapeLabel}</span>
               <input
                 type="text"
+                className="ui-inline-input"
                 placeholder="Self-Tape Take 1"
                 value={tapeLabel}
                 onChange={(e) => setTapeLabel(e.target.value)}
               />
             </label>
-            <label>
-              {copy.castingTapeRound}
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.castingTapeRound}</span>
               <input
                 type="text"
+                className="ui-inline-input"
                 placeholder="Self-Tape / Callback"
                 value={tapeRound}
                 onChange={(e) => setTapeRound(e.target.value)}
               />
             </label>
-            <label>
-              {copy.castingTapeDate}
-              <input type="date" value={tapeDate} onChange={(e) => setTapeDate(e.target.value)} />
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.castingTapeDate}</span>
+              <input
+                type="date"
+                className="ui-inline-input"
+                value={tapeDate}
+                onChange={(e) => setTapeDate(e.target.value)}
+              />
             </label>
-            <label>
-              {copy.castingTapeRating}
-              <select value={tapeRating} onChange={(e) => setTapeRating(e.target.value)}>
-                <option value="5">5 ★</option>
-                <option value="4">4 ★</option>
-                <option value="3">3 ★</option>
-                <option value="2">2 ★</option>
-                <option value="1">1 ★</option>
-              </select>
-            </label>
+            <div className="ui-prop-item">
+              <span className="ui-prop-label">{copy.castingTapeRating}</span>
+              <StarRating
+                value={tapeRating}
+                ariaLabel={copy.castingTapeRating}
+                onChange={setTapeRating}
+              />
+            </div>
           </div>
-          <div className="casting-form-row">
-            <label className="casting-grow">
-              {copy.castingTapeUrl}
+          <div className="ui-row-flex">
+            <label className="ui-prop-item" style={{ flex: '1 1 14rem' }}>
+              <span className="ui-prop-label">{copy.castingTapeUrl}</span>
               <input
                 type="url"
+                className="ui-inline-input"
                 placeholder="https://vimeo.com/... or YouTube / Actors Access link"
                 value={tapeUrl}
                 onChange={(e) => setTapeUrl(e.target.value)}
               />
             </label>
-            <label className="casting-file-btn">
-              {tapeMediaName ? `Attached: ${tapeMediaName}` : copy.castingTapeFile}
+            <label className="ui-drop-tile">
+              <span>{tapeMediaName ? `Attached: ${tapeMediaName}` : copy.castingTapeFile}</span>
               <input type="file" accept="video/*,audio/*" onChange={(e) => void onUploadTapeFile(e)} />
             </label>
             <button type="submit" className="primary">
@@ -1924,22 +1991,23 @@ function CandidateProfilePanel({
       {/* Demo Reel */}
       <section className="casting-section-card">
         <h3>{copy.castingDemoReelHeading}</h3>
-        <div className="casting-form-row">
-          <label className="casting-grow">
-            {copy.castingDemoReelUrlLabel}
+        <div className="ui-row-flex">
+          <label className="ui-prop-item" style={{ flex: '1 1 16rem' }}>
+            <span className="ui-prop-label">{copy.castingDemoReelUrlLabel}</span>
             <input
               type="url"
+              className="ui-inline-input"
               placeholder="https://vimeo.com/... or YouTube / reel website"
               value={candidate.demoReelUrl ?? ''}
               onChange={(e) => patchCandidate({ demoReelUrl: e.target.value || null })}
             />
           </label>
-          <label className="casting-file-btn">
-            {copy.castingUploadDemoReel}
+          <label className="ui-drop-tile">
+            <span>{copy.castingUploadDemoReel}</span>
             <input type="file" accept="video/*,audio/*" onChange={(e) => void onUploadDemoReel(e)} />
           </label>
           {demoSafeUrl ? (
-            <a className="casting-ext-link" href={demoSafeUrl} target="_blank" rel="noreferrer">
+            <a className="ui-pill-btn" data-tone="accent" href={demoSafeUrl} target="_blank" rel="noreferrer">
               Open reel ↗
             </a>
           ) : null}
@@ -1953,178 +2021,197 @@ function CandidateProfilePanel({
 
       {/* Bio, Representation, Logistics & Blackouts */}
       <section className="casting-section-card">
-        <h3>Bio & actor details</h3>
-        <label>
-          {copy.castingBioLabel}
+        <h3>Bio &amp; actor details</h3>
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.castingBioLabel}</span>
           <textarea
-            rows={4}
+            rows={3}
+            className="ui-inline-textarea"
             placeholder="Credits, training, strengths, background..."
             value={candidate.bio}
             onChange={(e) => patchCandidate({ bio: e.target.value })}
           />
         </label>
 
-        <div className="casting-form-row">
-          <label>
-            {copy.castingRepLabel}
+        <div className="ui-prop-grid">
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingRepLabel}</span>
             <input
               type="text"
+              className="ui-inline-input"
               placeholder="Agency / Manager name & contact"
               value={candidate.representation ?? ''}
               onChange={(e) => patchCandidate({ representation: e.target.value || null })}
             />
           </label>
-          <label>
-            Email
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">Email</span>
             <input
               type="email"
+              className="ui-inline-input"
+              placeholder="actor@example.com"
               value={candidate.email ?? ''}
               onChange={(e) => patchCandidate({ email: e.target.value || null })}
             />
           </label>
-          <label>
-            Phone
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">Phone</span>
             <input
               type="tel"
+              className="ui-inline-input"
+              placeholder="+1 555 0100"
               value={candidate.phone ?? ''}
               onChange={(e) => patchCandidate({ phone: e.target.value || null })}
             />
           </label>
-        </div>
-
-        <div className="casting-form-row">
-          <label>
-            {copy.castingLocationLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingLocationLabel}</span>
             <input
               type="text"
+              className="ui-inline-input"
               placeholder="City / State"
               value={candidate.location ?? ''}
               onChange={(e) => patchCandidate({ location: e.target.value || null })}
             />
           </label>
-          <label>
-            {copy.castingRoleAgeLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingRoleAgeLabel}</span>
             <input
               type="text"
+              className="ui-inline-input"
               placeholder="e.g. 25–32"
               value={candidate.ageRange ?? ''}
               onChange={(e) => patchCandidate({ ageRange: e.target.value || null })}
             />
           </label>
-          <label className="choice">
-            <input
-              type="checkbox"
+          <div className="ui-prop-item" style={{ justifyContent: 'flex-end' }}>
+            <ToggleSwitch
               checked={Boolean(candidate.localHire)}
-              onChange={(e) => patchCandidate({ localHire: e.target.checked })}
+              onChange={(checked) => patchCandidate({ localHire: checked })}
+              label={copy.castingLocalHireLabel}
             />
-            {copy.castingLocalHireLabel}
-          </label>
-        </div>
-
-        <div className="casting-form-row">
-          <label>
-            {copy.castingSkillsLabel}
+          </div>
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingSkillsLabel}</span>
             <input
               type="text"
+              className="ui-inline-input"
               placeholder="Languages, accents, stunts, instruments, driving..."
               value={candidate.skills ?? ''}
               onChange={(e) => patchCandidate({ skills: e.target.value || null })}
             />
           </label>
-          <label>
-            {copy.castingSizesLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingSizesLabel}</span>
             <input
               type="text"
+              className="ui-inline-input"
               placeholder="Height, shirt, waist/inseam, shoe..."
               value={candidate.sizes ?? ''}
               onChange={(e) => patchCandidate({ sizes: e.target.value || null })}
             />
           </label>
-        </div>
-
-        <div className="casting-form-row">
-          <label>
-            {copy.castingImdbLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingImdbLabel}</span>
             <input
               type="url"
+              className="ui-inline-input"
               placeholder="https://www.imdb.com/name/..."
               value={candidate.imdbUrl ?? ''}
               onChange={(e) => patchCandidate({ imdbUrl: e.target.value || null })}
             />
           </label>
-          <label>
-            {copy.castingProfileLinkLabel}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingProfileLinkLabel}</span>
             <input
               type="url"
+              className="ui-inline-input"
               placeholder="Actors Access / Backstage / Website"
               value={candidate.profileUrl ?? ''}
               onChange={(e) => patchCandidate({ profileUrl: e.target.value || null })}
             />
           </label>
+        </div>
+
+        {imdbSafeUrl || profileSafeUrl ? (
           <div className="casting-profile-links">
             {imdbSafeUrl ? (
-              <a href={imdbSafeUrl} target="_blank" rel="noreferrer">
+              <a className="ui-pill-btn" href={imdbSafeUrl} target="_blank" rel="noreferrer">
                 IMDb ↗
               </a>
             ) : null}
             {profileSafeUrl ? (
-              <a href={profileSafeUrl} target="_blank" rel="noreferrer">
+              <a className="ui-pill-btn" href={profileSafeUrl} target="_blank" rel="noreferrer">
                 Profile ↗
               </a>
             ) : null}
           </div>
-        </div>
+        ) : null}
 
         {/* Availability / Blackout dates */}
         <div className="casting-blackout-block">
-          <h4>{copy.blackoutDates}</h4>
-          <div className="casting-form-row">
-            <label>
-              <span className="sr-only">{copy.blackoutDateInput}</span>
-              <input
-                type="date"
-                value={newBlackoutDate}
-                onChange={(e) => setNewBlackoutDate(e.target.value)}
-              />
-            </label>
-            <button type="button" onClick={addBlackoutDate}>
-              {copy.addBlackoutDate}
-            </button>
-          </div>
-          {(candidate.blackoutDates ?? []).length > 0 ? (
-            <div className="casting-chip-row">
-              {(candidate.blackoutDates ?? []).map((date) => (
-                <span key={date} className="casting-mini-pill">
-                  {date}
-                  <button
-                    type="button"
-                    aria-label={fill(copy.removeBlackoutDate, { date })}
-                    onClick={() => removeBlackoutDate(date)}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
+          <div className="ui-row-between">
+            <div className="ui-row-flex">
+              <span className="ui-prop-label">{copy.blackoutDates}</span>
+              <label>
+                <span className="sr-only">{copy.blackoutDateInput}</span>
+                <input
+                  type="date"
+                  className="ui-inline-input"
+                  style={{ width: 'auto' }}
+                  value={newBlackoutDate}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setNewBlackoutDate(val)
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+                      addBlackoutValue(val)
+                    }
+                  }}
+                />
+              </label>
+              <button type="button" className="ui-ghost-cue" onClick={addBlackoutDate}>
+                {copy.addBlackoutDate}
+              </button>
             </div>
-          ) : (
-            <p className="help">{copy.noBlackoutDates}</p>
-          )}
+            {(candidate.blackoutDates ?? []).length > 0 ? (
+              <div className="casting-chip-row">
+                {(candidate.blackoutDates ?? []).map((date) => (
+                  <span key={date} className="casting-mini-pill">
+                    {date}
+                    <button
+                      type="button"
+                      aria-label={fill(copy.removeBlackoutDate, { date })}
+                      onClick={() => removeBlackoutDate(date)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="help">{copy.noBlackoutDates}</span>
+            )}
+          </div>
         </div>
 
         {/* General Actor Notes across roles */}
         <div className="casting-two-col">
-          <label>
-            {copy.castingGeneralDirectorNotes}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingGeneralDirectorNotes}</span>
             <textarea
               rows={2}
+              className="ui-inline-textarea"
+              placeholder="Cross-role director notes…"
               value={candidate.directorNotes}
               onChange={(e) => patchCandidate({ directorNotes: e.target.value })}
             />
           </label>
-          <label>
-            {copy.castingGeneralCdNotes}
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.castingGeneralCdNotes}</span>
             <textarea
               rows={2}
+              className="ui-inline-textarea"
+              placeholder="Cross-role casting notes…"
               value={candidate.castingNotes}
               onChange={(e) => patchCandidate({ castingNotes: e.target.value })}
             />
@@ -2135,10 +2222,14 @@ function CandidateProfilePanel({
       {/* Cross-role & Danger Footer */}
       <footer className="casting-profile-footer">
         {otherRoles.length > 0 ? (
-          <div className="casting-cross-role">
-            <label>
-              {copy.castingCrossRoleLabel}
-              <select value={crossRoleId} onChange={(e) => setCrossRoleId(e.target.value)}>
+          <div className="casting-cross-role ui-row-flex">
+            <label className="ui-row-flex">
+              <span className="ui-prop-label">{copy.castingCrossRoleLabel}</span>
+              <select
+                className="ui-select-pill"
+                value={crossRoleId}
+                onChange={(e) => setCrossRoleId(e.target.value)}
+              >
                 <option value="">Choose character…</option>
                 {otherRoles.map((ch) => (
                   <option key={ch.element.id} value={ch.element.id}>
@@ -2208,26 +2299,22 @@ function EnsembleBoard({
   return (
     <section className="casting-ensemble" aria-label={copy.castingTabEnsemble}>
       <div className="casting-toolbar">
-        <div className="casting-rank-group" role="group" aria-label={copy.castingEnsembleModeLabel}>
-          {(
-            [
-              ['top3', copy.castingEnsembleTop3],
-              ['booked-1st', copy.castingEnsembleBookedOr1st],
-              [2, copy.castingEnsembleRank2],
-              [3, copy.castingEnsembleRank3],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={String(val)}
-              type="button"
-              aria-pressed={mode === val}
-              className={mode === val ? 'primary' : undefined}
-              onClick={() => onMode(val)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="sm"
+          ariaLabel={copy.castingEnsembleModeLabel}
+          value={String(mode)}
+          options={[
+            { value: 'top3', label: copy.castingEnsembleTop3 },
+            { value: 'booked-1st', label: copy.castingEnsembleBookedOr1st },
+            { value: '2', label: copy.castingEnsembleRank2 },
+            { value: '3', label: copy.castingEnsembleRank3 },
+          ]}
+          onChange={(next) => {
+            if (next === '2') onMode(2)
+            else if (next === '3') onMode(3)
+            else onMode(next as 'top3' | 'booked-1st')
+          }}
+        />
 
         <button
           type="button"
@@ -2240,7 +2327,7 @@ function EnsembleBoard({
 
       {/* Chemistry subset picker */}
       {characters.length > 1 ? (
-        <div className="casting-chemistry-filter">
+        <div className="casting-chemistry-filter ui-chip-bar">
           <span className="help">Chemistry group filter:</span>
           {characters.map((ch) => {
             const active = pickedIds.includes(ch.element.id)
@@ -2249,7 +2336,7 @@ function EnsembleBoard({
                 key={ch.element.id}
                 type="button"
                 aria-pressed={active}
-                className={active ? 'casting-chip-active' : undefined}
+                className="ui-chip-btn"
                 onClick={() => onTogglePick(ch.element.id)}
               >
                 {ch.element.name}
@@ -2257,7 +2344,7 @@ function EnsembleBoard({
             )
           })}
           {pickedIds.length > 0 ? (
-            <button type="button" onClick={onClearPicks}>
+            <button type="button" className="ui-ghost-cue" onClick={onClearPicks}>
               Show all
             </button>
           ) : null}
@@ -2385,10 +2472,14 @@ function CompareView({
 
   return (
     <section className="casting-compare" aria-label={copy.castingTabCompare}>
-      <div className="casting-form-row">
-        <label>
-          Character
-          <select value={activeChar?.element.id ?? ''} onChange={(e) => onSelectChar(e.target.value)}>
+      <div className="ui-prop-grid">
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">Character</span>
+          <select
+            className="ui-select-pill"
+            value={activeChar?.element.id ?? ''}
+            onChange={(e) => onSelectChar(e.target.value)}
+          >
             {characters.map((ch) => (
               <option key={ch.element.id} value={ch.element.id}>
                 {ch.element.name} ({ch.considerations.length})
@@ -2396,9 +2487,13 @@ function CompareView({
             ))}
           </select>
         </label>
-        <label>
-          {copy.castingCompareLeft}
-          <select value={left?.id ?? ''} onChange={(e) => onLeft(e.target.value)}>
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.castingCompareLeft}</span>
+          <select
+            className="ui-select-pill"
+            value={left?.id ?? ''}
+            onChange={(e) => onLeft(e.target.value)}
+          >
             {options.map((cons) => (
               <option key={cons.id} value={cons.id}>
                 {candidatesById.get(cons.candidateId)?.name ?? cons.candidateId}
@@ -2406,9 +2501,13 @@ function CompareView({
             ))}
           </select>
         </label>
-        <label>
-          {copy.castingCompareRight}
-          <select value={right?.id ?? ''} onChange={(e) => onRight(e.target.value)}>
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.castingCompareRight}</span>
+          <select
+            className="ui-select-pill"
+            value={right?.id ?? ''}
+            onChange={(e) => onRight(e.target.value)}
+          >
             {options.map((cons) => (
               <option key={cons.id} value={cons.id}>
                 {candidatesById.get(cons.candidateId)?.name ?? cons.candidateId}
@@ -2516,7 +2615,7 @@ function TalentPoolView({
   return (
     <section className="casting-pool" aria-label={copy.castingTabTalentPool}>
       <div className="casting-toolbar">
-        <label>
+        <label className="ui-search-pill">
           <span className="sr-only">{copy.castingSearchCandidates}</span>
           <input
             type="search"

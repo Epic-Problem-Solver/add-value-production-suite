@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { callSheetView } from '../callsheet/document'
 import { callSheetPatch, dayFill, nextCalls, type DayFill } from '../callsheet/fill'
 import { phoneCallSheetHtml } from '../export/callsheet-html'
@@ -20,10 +20,13 @@ import { shootDays } from '../schedule/days'
 import { plannedShotsForDay } from '../shoot/dpr'
 import { listContacts } from '../store/db'
 import { CallSheetPreview } from './CallSheetPreview'
+import { ToggleSwitch } from './controls'
 import { copy } from './copy'
 import { setExporting as markExporting } from './update'
 
 type CallSheetTab = 'calls' | 'details' | 'weather' | 'notes'
+
+const callPresets = ['06:00', '07:00', '08:00'] as const
 
 export function CallSheets({
   project,
@@ -37,7 +40,7 @@ export function CallSheets({
   const [contacts, setContacts] = useState<Contact[] | null>(null)
   const ensured = useRef('')
   const days = project ? shootDays(project) : []
-  const dayId = days.some((day) => day.dayId === picked) ? picked : ''
+  const dayId = days.some((day) => day.dayId === picked) ? picked : (days[0]?.dayId ?? '')
   const fill = project && dayId ? dayFill(project, dayId) : null
   const sheet =
     project && dayId
@@ -120,17 +123,38 @@ export function CallSheets({
   return (
     <section className="call-sheet-form">
       <div className="cs-command-bar">
-        <label className="cs-day-select">
-          {copy.shootDay}
-          <select value={dayId} onChange={(event) => onDay(event.target.value)}>
-            <option value="">{copy.shootDay}</option>
-            {days.map((day) => (
-              <option key={day.dayId} value={day.dayId}>
-                {day.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="ui-row-flex">
+          <label className="cs-day-select">
+            <span className="ui-prop-label">{copy.shootDay}</span>
+            <select
+              className="ui-select-pill"
+              value={dayId}
+              onChange={(event) => onDay(event.target.value)}
+            >
+              <option value="">{copy.shootDay}</option>
+              {days.map((day) => (
+                <option key={day.dayId} value={day.dayId}>
+                  {day.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {days.length > 1 && days.length <= 10 ? (
+            <div className="ui-chip-bar" role="group" aria-label="Quick shoot day switcher">
+              {days.map((day) => (
+                <button
+                  key={day.dayId}
+                  type="button"
+                  className="ui-chip-btn"
+                  aria-pressed={day.dayId === dayId}
+                  onClick={() => onDay(day.dayId)}
+                >
+                  {day.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         {fill && sheet ? (
           <div className="cs-summary-pills">
             <span className="meta-pill">
@@ -214,22 +238,33 @@ export function CallSheets({
               <section aria-label={copy.callTimes} className="ui-card">
                 <div className="ui-card-head">
                   <h2>{copy.callTimes}</h2>
+                  {missingCallTimes > 0 ? (
+                    <span className="meta-pill meta-pill-accent">{missingCallTimes} missing</span>
+                  ) : sheet.calls.length > 0 ? (
+                    <span className="meta-pill">All times set</span>
+                  ) : null}
                 </div>
                 <GeneralCallField key={`${sheet.id}:${sheet.generalCall}`} sheet={sheet} onCommand={onCommand} />
                 {sheet.calls.length === 0 ? (
                   <p className="help">{copy.callSheetNoCrewYet}</p>
                 ) : (
-                  <div className="cs-call-rows">
-                    {sheet.calls.map((call, index) => (
-                      <CallTimeRow
-                        key={`${index}:${call.contactId}:${call.time}:${call.privateNote ?? ''}`}
-                        project={project}
-                        sheet={sheet}
-                        call={call}
-                        contacts={contacts ?? []}
-                        onCommand={onCommand}
-                      />
-                    ))}
+                  <div className="ui-sheet-wrap">
+                    <div className="ui-row-between" aria-hidden="true">
+                      <span className="ui-prop-label">Crew &amp; department</span>
+                      <span className="ui-prop-label">Call time · Offsets · Private note</span>
+                    </div>
+                    <div className="cs-call-rows">
+                      {sheet.calls.map((call, index) => (
+                        <CallTimeRow
+                          key={`${index}:${call.contactId}:${call.time}:${call.privateNote ?? ''}`}
+                          project={project}
+                          sheet={sheet}
+                          call={call}
+                          contacts={contacts ?? []}
+                          onCommand={onCommand}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>
@@ -377,7 +412,7 @@ function NotesAndLinksEditor({
             {sheet.links.map((link, index) => (
               <li key={`${index}:${link.label}:${link.url}`} className="cs-inline-item">
                 <LinkLine link={link} />
-                <button type="button" className="btn-ghost" onClick={() => removeLink(sheet, index, onCommand)}>
+                <button type="button" className="ui-ghost-cue" onClick={() => removeLink(sheet, index, onCommand)}>
                   {copy.removeLink}
                 </button>
               </li>
@@ -490,20 +525,18 @@ function CallSheetExport({
             {holding === 'zip' ? <span className="call-sheet-spinner" aria-hidden="true" /> : null}
           </button>
         </div>
-        <label className="call-sheet-check">
-          <input
-            type="checkbox"
-            checked={sheet.forCast}
-            onChange={(event) =>
-              onCommand({
-                type: 'update-call-sheet',
-                callSheetId: sheet.id,
-                patch: { forCast: event.target.checked },
-              })
-            }
-          />
-          {copy.forCast}
-        </label>
+        <ToggleSwitch
+          className="call-sheet-check"
+          checked={sheet.forCast}
+          onChange={(checked) =>
+            onCommand({
+              type: 'update-call-sheet',
+              callSheetId: sheet.id,
+              patch: { forCast: checked },
+            })
+          }
+          label={copy.forCast}
+        />
         {status ? <p role="alert" className="error">{status}</p> : null}
       </div>
 
@@ -542,12 +575,26 @@ function GeneralCallField({
   onCommand: (command: Command) => void
 }) {
   const [draft, setDraft] = useState(sheet.generalCall)
+  const inputId = useId()
+
+  function applyPreset(preset: string) {
+    setDraft(preset)
+    if (preset !== sheet.generalCall) {
+      onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { generalCall: preset } })
+    }
+  }
+
   return (
     <div className="cs-general-call-row">
-      <label>
-        {copy.generalCall}
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={inputId}>
+          {copy.generalCall}
+        </label>
         <input
+          id={inputId}
+          className="ui-inline-input"
           value={draft}
+          placeholder="07:00"
           onChange={(event) => setDraft(event.target.value)}
           onBlur={(event) => {
             const next = event.relatedTarget
@@ -556,9 +603,24 @@ function GeneralCallField({
             onCommand({ type: 'update-call-sheet', callSheetId: sheet.id, patch: { generalCall: draft } })
           }}
         />
-      </label>
+      </div>
+      <div className="ui-chip-bar" role="group" aria-label="General call presets">
+        {callPresets.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className="ui-chip-btn"
+            aria-pressed={draft.trim() === preset}
+            onClick={() => applyPreset(preset)}
+          >
+            {preset}
+          </button>
+        ))}
+      </div>
       <button
         type="button"
+        className="ui-pill-btn"
+        data-tone="accent"
         data-call-sheet-action="set-all"
         disabled={draft.trim() === '' || sheet.calls.length === 0}
         onClick={() => {
@@ -608,6 +670,24 @@ function CallTimeRow({
     })
   }
 
+  function applyOffset(deltaMinutes: number | 'gen') {
+    if (deltaMinutes === 'gen') {
+      const gen = sheet.generalCall.trim()
+      if (!gen) return
+      setTime(gen)
+      commit(gen, note)
+      return
+    }
+    const anchor = time.trim() || sheet.generalCall.trim()
+    const shifted = shiftTimeHHMM(anchor, deltaMinutes)
+    if (!shifted) return
+    setTime(shifted)
+    commit(shifted, note)
+  }
+
+  const canShift = parseTimeHHMM(time.trim() || sheet.generalCall.trim()) !== null
+  const hasGen = sheet.generalCall.trim().length > 0
+
   return (
     <article aria-label={name || undefined} className="cs-call-row">
       <div className="cs-call-person">
@@ -624,23 +704,58 @@ function CallTimeRow({
         })}
       </div>
       <div className="cs-call-inputs">
-        <label className="cs-call-time-field">
-          {copy.callTime}
+        <div className="ui-prop-item">
+          <div className="ui-row-flex">
+            <input
+              className="ui-inline-input ui-milestone-time"
+              aria-label={copy.callTime}
+              placeholder="07:00"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              onBlur={() => commit(time, note)}
+            />
+            {time.trim() === '' ? <span className="cs-missing-badge">{copy.noCallTime}</span> : null}
+          </div>
+          <div className="ui-chip-bar">
+            <button
+              type="button"
+              className="ui-chip-btn"
+              disabled={!canShift}
+              title="30 minutes earlier"
+              onClick={() => applyOffset(-30)}
+            >
+              −30m
+            </button>
+            <button
+              type="button"
+              className="ui-chip-btn"
+              disabled={!hasGen}
+              title="Match general call"
+              onClick={() => applyOffset('gen')}
+            >
+              =Gen
+            </button>
+            <button
+              type="button"
+              className="ui-chip-btn"
+              disabled={!canShift}
+              title="30 minutes later"
+              onClick={() => applyOffset(30)}
+            >
+              +30m
+            </button>
+          </div>
+        </div>
+        <div className="ui-prop-item">
           <input
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            onBlur={() => commit(time, note)}
-          />
-          {time.trim() === '' ? <span className="cs-missing-badge">{copy.noCallTime}</span> : null}
-        </label>
-        <label className="cs-private-note-field">
-          {copy.privateNote}
-          <input
+            className="ui-inline-input"
+            aria-label={copy.privateNote}
+            placeholder="+ Note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onBlur={() => commit(time, note)}
           />
-        </label>
+        </div>
       </div>
     </article>
   )
@@ -668,7 +783,7 @@ function NoteList({
               {department ? <span className="meta-pill">{department.name}</span> : null}
               <p>{note.text}</p>
             </div>
-            <button type="button" className="btn-ghost" onClick={() => onRemove(index)}>
+            <button type="button" className="ui-ghost-cue" onClick={() => onRemove(index)}>
               {copy.removeNote}
             </button>
           </li>
@@ -690,25 +805,40 @@ function NoteForm({
   const [departmentId, setDepartmentId] = useState('')
   const [text, setText] = useState('')
   const departments = project.departments ?? []
+  const deptSelectId = useId()
+  const noteInputId = useId()
+
+  function submitNote() {
+    const trimmed = text.trim()
+    if (trimmed.length === 0) return
+    const note: CallSheetNote = departmentId ? { departmentId, text: trimmed } : { text: trimmed }
+    onCommand({
+      type: 'update-call-sheet',
+      callSheetId: sheet.id,
+      patch: { notes: [...sheet.notes, note] },
+    })
+    setText('')
+  }
+
   return (
     <form
       aria-label={copy.addNote}
       onSubmit={(event) => {
         event.preventDefault()
-        const trimmed = text.trim()
-        if (trimmed.length === 0) return
-        const note: CallSheetNote = departmentId ? { departmentId, text: trimmed } : { text: trimmed }
-        onCommand({
-          type: 'update-call-sheet',
-          callSheetId: sheet.id,
-          patch: { notes: [...sheet.notes, note] },
-        })
-        setText('')
+        submitNote()
       }}
     >
-      <label>
-        {copy.department}
-        <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
+      <div className="ui-row-flex">
+        <label htmlFor={deptSelectId} className="sr-only">
+          {copy.department}
+        </label>
+        <select
+          id={deptSelectId}
+          className="ui-select-pill"
+          aria-label={copy.department}
+          value={departmentId}
+          onChange={(event) => setDepartmentId(event.target.value)}
+        >
           <option value="">{copy.productionNotes}</option>
           {departments.map((department) => (
             <option key={department.id} value={department.id}>
@@ -716,13 +846,51 @@ function NoteForm({
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        {copy.note}
-        <textarea value={text} onChange={(event) => setText(event.target.value)} />
-      </label>
+        {departments.length > 0 ? (
+          <div className="ui-chip-bar" role="group" aria-label="Quick department tag">
+            <button
+              type="button"
+              className="ui-chip-btn"
+              aria-pressed={departmentId === ''}
+              onClick={() => setDepartmentId('')}
+            >
+              All
+            </button>
+            {departments.map((department) => (
+              <button
+                key={department.id}
+                type="button"
+                className="ui-chip-btn"
+                aria-pressed={departmentId === department.id}
+                onClick={() => setDepartmentId(department.id)}
+              >
+                {department.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="ui-prop-item">
+        <label htmlFor={noteInputId} className="ui-prop-label">
+          {copy.note}
+        </label>
+        <textarea
+          id={noteInputId}
+          rows={2}
+          className="ui-inline-textarea"
+          placeholder="Add a note for crew… (Ctrl/Cmd+Enter to add)"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+              event.preventDefault()
+              submitNote()
+            }
+          }}
+        />
+      </div>
       <div className="call-sheet-actions">
-        <button type="submit" disabled={text.trim().length === 0}>
+        <button type="submit" className="ui-pill-btn" data-tone="accent" disabled={text.trim().length === 0}>
           {copy.addNote}
         </button>
       </div>
@@ -743,6 +911,21 @@ function LinkLine({ link }: { link: CallSheetLink }) {
 function LinkForm({ sheet, onCommand }: { sheet: CallSheet; onCommand: (command: Command) => void }) {
   const [label, setLabel] = useState('')
   const [url, setUrl] = useState('')
+  const [autoLabel, setAutoLabel] = useState('')
+  const labelId = useId()
+  const urlId = useId()
+
+  function handleUrlChange(nextUrl: string) {
+    setUrl(nextUrl)
+    if (label.trim() === '' || label === autoLabel) {
+      const inferred = inferLinkLabel(nextUrl)
+      if (inferred) {
+        setLabel(inferred)
+        setAutoLabel(inferred)
+      }
+    }
+  }
+
   return (
     <form
       aria-label={copy.addLink}
@@ -758,20 +941,45 @@ function LinkForm({ sheet, onCommand }: { sheet: CallSheet; onCommand: (command:
         })
         setLabel('')
         setUrl('')
+        setAutoLabel('')
       }}
     >
-      <div className="field-grid-2">
-        <label>
-          {copy.linkLabel}
-          <input value={label} onChange={(event) => setLabel(event.target.value)} />
-        </label>
-        <label>
-          {copy.linkUrl}
-          <input value={url} onChange={(event) => setUrl(event.target.value)} />
-        </label>
+      <div className="ui-prop-grid">
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={labelId}>
+            {copy.linkLabel}
+          </label>
+          <input
+            id={labelId}
+            className="ui-inline-input"
+            placeholder="Parking map, sides folder…"
+            value={label}
+            onChange={(event) => {
+              setLabel(event.target.value)
+              setAutoLabel('')
+            }}
+          />
+        </div>
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={urlId}>
+            {copy.linkUrl}
+          </label>
+          <input
+            id={urlId}
+            className="ui-inline-input"
+            placeholder="https://…"
+            value={url}
+            onChange={(event) => handleUrlChange(event.target.value)}
+          />
+        </div>
       </div>
       <div className="call-sheet-actions">
-        <button type="submit" disabled={label.trim().length === 0 || url.trim().length === 0}>
+        <button
+          type="submit"
+          className="ui-pill-btn"
+          data-tone="accent"
+          disabled={label.trim().length === 0 || url.trim().length === 0}
+        >
           {copy.addLink}
         </button>
       </div>
@@ -828,7 +1036,13 @@ function WeatherEditor({
     <section aria-label={copy.weather} className="ui-card">
       <div className="ui-card-head">
         <h2>{copy.weather}</h2>
-        <button type="button" disabled={!online || busy || !point} onClick={() => void onForecast()}>
+        <button
+          type="button"
+          className="ui-pill-btn"
+          data-tone="accent"
+          disabled={!online || busy || !point}
+          onClick={() => void onForecast()}
+        >
           {copy.getForecast}
         </button>
       </div>
@@ -851,6 +1065,7 @@ function WeatherFields({
   const [low, setLow] = useState(saved?.low ?? '')
   const [sunrise, setSunrise] = useState(saved?.sunrise ?? '')
   const [sunset, setSunset] = useState(saved?.sunset ?? '')
+  const baseId = useId()
 
   function commit(next: { summary: string; high: string; low: string; sunrise: string; sunset: string }) {
     const sunriseText = next.sunrise.trim()
@@ -888,49 +1103,111 @@ function WeatherFields({
   }
 
   return (
-    <div className="field-grid-3">
-      <label className="field-span-2">
-        {copy.weatherSummary}
+    <div className="ui-prop-grid">
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={`${baseId}-summary`}>
+          {copy.weatherSummary}
+        </label>
         <input
+          id={`${baseId}-summary`}
+          className="ui-inline-input"
+          placeholder="Partly cloudy"
           value={summary}
           onChange={(event) => setSummary(event.target.value)}
           onBlur={(event) => commit({ summary: event.target.value, high, low, sunrise, sunset })}
         />
-      </label>
-      <label>
-        {copy.weatherHigh}
+      </div>
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={`${baseId}-high`}>
+          {copy.weatherHigh}
+        </label>
         <input
+          id={`${baseId}-high`}
+          className="ui-inline-input"
+          placeholder="75 F"
           value={high}
           onChange={(event) => setHigh(event.target.value)}
           onBlur={(event) => commit({ summary, high: event.target.value, low, sunrise, sunset })}
         />
-      </label>
-      <label>
-        {copy.weatherLow}
+      </div>
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={`${baseId}-low`}>
+          {copy.weatherLow}
+        </label>
         <input
+          id={`${baseId}-low`}
+          className="ui-inline-input"
+          placeholder="55 F"
           value={low}
           onChange={(event) => setLow(event.target.value)}
           onBlur={(event) => commit({ summary, high, low: event.target.value, sunrise, sunset })}
         />
-      </label>
-      <label>
-        {copy.sunrise}
+      </div>
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={`${baseId}-sunrise`}>
+          {copy.sunrise}
+        </label>
         <input
+          id={`${baseId}-sunrise`}
+          className="ui-inline-input"
+          placeholder="06:15"
           value={sunrise}
           onChange={(event) => setSunrise(event.target.value)}
           onBlur={(event) => commit({ summary, high, low, sunrise: event.target.value, sunset })}
         />
-      </label>
-      <label>
-        {copy.sunset}
+      </div>
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={`${baseId}-sunset`}>
+          {copy.sunset}
+        </label>
         <input
+          id={`${baseId}-sunset`}
+          className="ui-inline-input"
+          placeholder="19:45"
           value={sunset}
           onChange={(event) => setSunset(event.target.value)}
           onBlur={(event) => commit({ summary, high, low, sunrise, sunset: event.target.value })}
         />
-      </label>
+      </div>
     </div>
   )
+}
+
+function parseTimeHHMM(raw: string): number | null {
+  const match = raw.trim().match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return null
+  const hours = Number.parseInt(match[1]!, 10)
+  const mins = Number.parseInt(match[2]!, 10)
+  if (!Number.isFinite(hours) || !Number.isFinite(mins) || hours > 23 || mins > 59) return null
+  return hours * 60 + mins
+}
+
+function shiftTimeHHMM(raw: string, deltaMinutes: number): string | null {
+  const mins = parseTimeHHMM(raw)
+  if (mins === null) return null
+  const wrapped = ((mins + deltaMinutes) % 1440 + 1440) % 1440
+  const hh = String(Math.floor(wrapped / 60)).padStart(2, '0')
+  const mm = String(wrapped % 60).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+function inferLinkLabel(rawUrl: string): string {
+  const href = httpUrl(rawUrl.trim())
+  if (!href) return ''
+  try {
+    const parsed = new URL(href)
+    const parts = parsed.pathname.split('/').filter(Boolean)
+    const last = parts[parts.length - 1]
+    if (last && last.length >= 2 && last.length <= 40) {
+      const cleaned = decodeURIComponent(last).replace(/[-_]+/g, ' ').replace(/\.[a-z0-9]{2,5}$/i, '').trim()
+      if (cleaned.length >= 2) {
+        return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+      }
+    }
+    return parsed.hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
 }
 
 function forecastPoint(project: Project, sheet: CallSheet): { lat: number; lon: number } | null {

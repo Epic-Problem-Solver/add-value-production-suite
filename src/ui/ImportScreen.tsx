@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { previewScriptRevisionMerge } from '../import/merge-script'
 import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
@@ -459,6 +459,7 @@ export function Breakdown({
     () => scenes.map((scene) => ({ scene, text: sceneHaystack(scene, elementNames) })),
     [elementNames, scenes],
   )
+  const findInputId = useId()
   const [query, setQuery] = useState('')
   const [openMenuSceneId, setOpenMenuSceneId] = useState<string | null>(null)
   const queryRef = useRef('')
@@ -546,10 +547,32 @@ export function Breakdown({
         event.preventDefault()
       }}
     >
-      <label>
-        {copy.findSceneOrElement}
-        <input ref={findRef} value={query} onChange={(event) => setFind(event.target.value)} />
-      </label>
+      <div className="ui-search-pill">
+        <label htmlFor={findInputId} className="sr-only">
+          {copy.findSceneOrElement}
+        </label>
+        <input
+          id={findInputId}
+          ref={findRef}
+          type="text"
+          placeholder={copy.findSceneOrElement}
+          value={query}
+          onChange={(event) => setFind(event.target.value)}
+        />
+        {query ? (
+          <button
+            type="button"
+            className="ui-ghost-cue"
+            aria-label={copy.clearSearch}
+            onClick={() => {
+              setFind('')
+              findRef.current?.focus()
+            }}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
       {needle ? (
         <ul className="find-results" aria-label={copy.findResults}>
           {matchedScenes.map((scene) => (
@@ -682,10 +705,11 @@ export function Breakdown({
                           aria-label={`${copy.breakdownSceneActions}, ${scene.number}`}
                         >
                           <label className="project-menu-group">
-                            {copy.sceneNumber}
+                            <span className="ui-prop-label">{copy.sceneNumber}</span>
                             <input
                               key={scene.number}
                               type="text"
+                              className="ui-inline-input"
                               defaultValue={scene.number}
                               onBlur={(event) => {
                                 const next = event.target.value.trim()
@@ -694,6 +718,22 @@ export function Breakdown({
                                   return
                                 }
                                 onNumber(scene.id, next)
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault()
+                                  const next = event.currentTarget.value.trim()
+                                  if (next && next !== scene.number) {
+                                    onNumber(scene.id, next)
+                                  } else {
+                                    event.currentTarget.value = scene.number
+                                  }
+                                  setOpenMenuSceneId(null)
+                                } else if (event.key === 'Escape') {
+                                  event.preventDefault()
+                                  event.currentTarget.value = scene.number
+                                  setOpenMenuSceneId(null)
+                                }
                               }}
                             />
                           </label>

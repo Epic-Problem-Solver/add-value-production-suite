@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import type { StoryboardFrame } from '../model'
 import { getMedia } from '../store/db'
 import { copy, fill } from './copy'
+import { SegmentedControl } from './controls'
 
 const CANVAS_WIDTH = 960
 const CANVAS_HEIGHT = 540
@@ -435,14 +436,24 @@ export function SketchCanvas({
               >
                 {item.label}
               </button>
-              <input
-                type="checkbox"
-                checked={layerVisible[item.id]}
-                aria-label={`${copy.sketchLayerToggle}: ${item.label}`}
-                onChange={(e) =>
-                  setLayerVisible((current) => ({ ...current, [item.id]: e.target.checked }))
-                }
-              />
+              <label
+                className="ui-switch"
+                data-checked={layerVisible[item.id] ? 'true' : 'false'}
+                title={`${copy.sketchLayerToggle}: ${item.label}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={layerVisible[item.id]}
+                  aria-label={`${copy.sketchLayerToggle}: ${item.label}`}
+                  style={{ inset: 0, width: '100%', height: '100%', cursor: 'pointer' }}
+                  onChange={(e) =>
+                    setLayerVisible((current) => ({ ...current, [item.id]: e.target.checked }))
+                  }
+                />
+                <span className="ui-switch-track" aria-hidden="true" style={{ pointerEvents: 'none' }}>
+                  <span className="ui-switch-thumb" />
+                </span>
+              </label>
             </div>
           ))}
         </div>
@@ -462,16 +473,19 @@ export function SketchCanvas({
           ))}
         </div>
 
-        <label className="sketch-width-field">
-          {copy.sketchWidth}
-          <select value={String(strokeWidth)} onChange={(event) => setStrokeWidth(Number(event.target.value))}>
-            {STROKE_WIDTHS.map((width) => (
-              <option key={width} value={String(width)}>
-                {`${width} pt`}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="sketch-width-field">
+          <span className="ui-inline-label-muted">{copy.sketchWidth}</span>
+          <SegmentedControl<string>
+            size="sm"
+            ariaLabel={copy.sketchWidth}
+            value={String(strokeWidth)}
+            options={STROKE_WIDTHS.map((width) => ({
+              value: String(width),
+              label: `${width} pt`,
+            }))}
+            onChange={(next) => setStrokeWidth(Number(next))}
+          />
+        </div>
 
         <button type="button" disabled={history.past.length === 0} onClick={undoStroke}>
           {copy.sketchUndo}
@@ -485,41 +499,29 @@ export function SketchCanvas({
       </div>
 
       <div className="sketch-options">
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={onionPrev}
-            disabled={!previousImageHash}
-            onChange={(event) => setOnionPrev(event.target.checked)}
-          />
-          {copy.sketchOnionSkin}
-        </label>
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={onionNext}
-            disabled={!nextImageHash}
-            onChange={(event) => setOnionNext(event.target.checked)}
-          />
-          {copy.sketchOnionNext}
-        </label>
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={pressureEnabled}
-            onChange={(event) => setPressureEnabled(event.target.checked)}
-          />
-          {copy.sketchPressure}
-        </label>
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={drawOverBg}
-            disabled={!frame.image}
-            onChange={(event) => setDrawOverBg(event.target.checked)}
-          />
-          {copy.sketchDrawOver}
-        </label>
+        <SketchSwitch
+          checked={onionPrev}
+          disabled={!previousImageHash}
+          label={copy.sketchOnionSkin}
+          onChange={setOnionPrev}
+        />
+        <SketchSwitch
+          checked={onionNext}
+          disabled={!nextImageHash}
+          label={copy.sketchOnionNext}
+          onChange={setOnionNext}
+        />
+        <SketchSwitch
+          checked={pressureEnabled}
+          label={copy.sketchPressure}
+          onChange={setPressureEnabled}
+        />
+        <SketchSwitch
+          checked={drawOverBg}
+          disabled={!frame.image}
+          label={copy.sketchDrawOver}
+          onChange={setDrawOverBg}
+        />
       </div>
 
       <div className="sketch-canvas-wrap">
@@ -545,6 +547,36 @@ export function SketchCanvas({
         </button>
       </div>
     </dialog>
+  )
+}
+
+function SketchSwitch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean
+  disabled?: boolean
+  label: string
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <label className="ui-switch" data-checked={checked ? 'true' : 'false'}>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        style={{ inset: 0, width: '100%', height: '100%', cursor: disabled ? 'default' : 'pointer' }}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="ui-switch-track" aria-hidden="true" style={{ pointerEvents: 'none' }}>
+        <span className="ui-switch-thumb" />
+      </span>
+      <span className="ui-switch-label" style={{ pointerEvents: 'none' }}>
+        {label}
+      </span>
+    </label>
   )
 }
 

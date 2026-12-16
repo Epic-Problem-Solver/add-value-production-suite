@@ -53,9 +53,18 @@ import {
   teamAsBoard,
   wrapBubbleText,
 } from '../schedule/geo'
+import { InlineInput, SegmentedControl, ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 import { MediaThumb } from './media'
 import { setExporting as markExporting } from './update'
+
+const TRAVEL_TIME_PRESETS = [5, 10, 15, 30, 45, 60] as const
+
+function sizeShortLabel(size: GeoNodeSize): string {
+  if (size === 'sm') return 'S'
+  if (size === 'md') return 'M'
+  return 'L'
+}
 
 function colorLabel(color: GeoBubbleColor): string {
   switch (color) {
@@ -729,9 +738,9 @@ export function GeoStripboard({
             </button>
           ) : null}
         </div>
-        <form className="geo-team-add-form" onSubmit={addTeam}>
+        <form className="geo-team-add-form ui-quick-add" onSubmit={addTeam}>
           <label>
-            {copy.geoAddTeamName}
+            <span className="ui-inline-label-muted">{copy.geoAddTeamName}</span>
             <input
               type="text"
               value={newTeamName}
@@ -820,24 +829,18 @@ export function GeoStripboard({
         <>
           <div className="geo-team-meta">
             <label>
-              {copy.geoTeamName}
-              <input
-                type="text"
-                key={`${activeTeam.id}:name:${activeTeam.name}`}
-                defaultValue={activeTeam.name}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (!next) {
-                    event.target.value = activeTeam.name
-                    return
-                  }
-                  renameActiveTeam(next)
-                }}
+              <span className="ui-inline-label-muted">{copy.geoTeamName}</span>
+              <InlineInput
+                key={activeTeam.id}
+                className="ui-inline-title"
+                value={activeTeam.name}
+                onCommit={(next) => renameActiveTeam(next)}
               />
             </label>
             <label>
-              {copy.geoTeamLocationGroup}
+              <span className="ui-inline-label-muted">{copy.geoTeamLocationGroup}</span>
               <select
+                className="ui-select-pill"
                 value={activeTeam.locationGroup ?? ''}
                 onChange={(event) => setActiveTeamLocationGroup(event.target.value)}
               >
@@ -1042,25 +1045,23 @@ export function GeoStripboard({
                 {selectedNode ? (
                   <>
                     <label>
-                      {copy.geoNodeLabel}
-                      <input
-                        type="text"
-                        key={`${selectedNode.id}:label:${selectedNode.label}`}
-                        defaultValue={selectedNode.label}
-                        onBlur={(event) => {
-                          const next = event.target.value.trim()
-                          if (!next || next === selectedNode.label) {
-                            event.target.value = selectedNode.label
-                            return
-                          }
+                      <span className="ui-prop-label">{copy.geoNodeLabel}</span>
+                      <InlineInput
+                        key={`${selectedNode.id}:label`}
+                        className="ui-inline-title"
+                        value={selectedNode.label}
+                        onCommit={(raw) => {
+                          const next = raw.trim()
+                          if (!next || next === selectedNode.label) return
                           patchNode(selectedNode.id, (cur) => ({ ...cur, label: next }))
                         }}
                       />
                     </label>
 
                     <label>
-                      {copy.geoLinkedLocation}
+                      <span className="ui-prop-label">{copy.geoLinkedLocation}</span>
                       <select
+                        className="ui-select-pill"
                         value={selectedNode.locationId ?? ''}
                         onChange={(event) => {
                           const locId = event.target.value
@@ -1130,8 +1131,9 @@ export function GeoStripboard({
 
                         <div className="geo-row">
                           <label>
-                            {copy.geoBorderColor}
+                            <span className="ui-prop-label">{copy.geoBorderColor}</span>
                             <select
+                              className="ui-select-pill"
                               value={selectedNode.borderColor ?? 'default'}
                               onChange={(event) =>
                                 patchNode(selectedNode.id, (cur) => ({
@@ -1147,35 +1149,60 @@ export function GeoStripboard({
                               ))}
                             </select>
                           </label>
-                          <label>
-                            {copy.geoBubbleSize}
-                            <select
+                          <div className="ui-prop-item">
+                            <span className="ui-prop-label">{copy.geoBubbleSize}</span>
+                            <SegmentedControl
+                              size="sm"
+                              ariaLabel={copy.geoBubbleSize}
                               value={selectedNode.size ?? 'md'}
-                              onChange={(event) =>
+                              options={geoNodeSizes.map((sz) => ({
+                                value: sz,
+                                label: sizeShortLabel(sz),
+                                title: sizeLabel(sz),
+                              }))}
+                              onChange={(size) =>
                                 patchNode(selectedNode.id, (cur) => ({
                                   ...cur,
-                                  size: event.target.value as GeoNodeSize,
+                                  size,
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="geo-swatch-row" role="group" aria-label="Border ring swatches">
+                          {geoBorderColors.map((border) => (
+                            <button
+                              key={border}
+                              type="button"
+                              className="geo-swatch-btn"
+                              aria-pressed={(selectedNode.borderColor ?? 'default') === border}
+                              title={borderLabel(border)}
+                              onClick={() =>
+                                patchNode(selectedNode.id, (cur) => ({
+                                  ...cur,
+                                  borderColor: border,
                                 }))
                               }
                             >
-                              {geoNodeSizes.map((sz) => (
-                                <option key={sz} value={sz}>
-                                  {sizeLabel(sz)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              <span
+                                className="geo-legend-oval"
+                                style={{ borderColor: `var(--geo-border-${border})` }}
+                                aria-hidden="true"
+                              />
+                              <span>{borderLabel(border)}</span>
+                            </button>
+                          ))}
                         </div>
 
                         <label>
-                          {copy.geoSceneLabelOverride}
-                          <input
-                            type="text"
-                            key={`${selectedNode.id}:sceneLabel:${selectedNode.sceneLabel ?? ''}`}
-                            defaultValue={selectedNode.sceneLabel ?? ''}
+                          <span className="ui-prop-label">{copy.geoSceneLabelOverride}</span>
+                          <InlineInput
+                            key={`${selectedNode.id}:sceneLabel`}
+                            value={selectedNode.sceneLabel ?? ''}
                             placeholder={copy.geoSceneLabelPlaceholder}
-                            onBlur={(event) => {
-                              const next = event.target.value.trim()
+                            onCommit={(raw) => {
+                              const next = raw.trim()
                               if (next === (selectedNode.sceneLabel ?? '')) return
                               patchNode(selectedNode.id, (cur) => {
                                 const updated = { ...cur }
@@ -1188,14 +1215,13 @@ export function GeoStripboard({
                         </label>
 
                         <label>
-                          {copy.geoNodeNote}
-                          <input
-                            type="text"
-                            key={`${selectedNode.id}:note:${selectedNode.note ?? ''}`}
-                            defaultValue={selectedNode.note ?? ''}
+                          <span className="ui-prop-label">{copy.geoNodeNote}</span>
+                          <InlineInput
+                            key={`${selectedNode.id}:note`}
+                            value={selectedNode.note ?? ''}
                             placeholder="1hr / 10mins"
-                            onBlur={(event) => {
-                              const next = event.target.value.trim()
+                            onCommit={(raw) => {
+                              const next = raw.trim()
                               if (next === (selectedNode.note ?? '')) return
                               patchNode(selectedNode.id, (cur) => {
                                 const updated = { ...cur }
@@ -1218,44 +1244,42 @@ export function GeoStripboard({
                         {liveScenes.length > 0 ? (
                           <div className="geo-scenes-box">
                             <h3>{copy.geoScenesHeading}</h3>
-                            <label className="geo-check-row">
-                              <input
-                                type="checkbox"
-                                checked={selectedNode.sceneIds === undefined}
-                                onChange={(event) => {
-                                  if (event.target.checked) {
-                                    patchNode(selectedNode.id, (cur) => {
-                                      const next = { ...cur }
-                                      delete next.sceneIds
-                                      return next
-                                    })
-                                  } else {
-                                    const autoIds = resolveNodeScenes(selectedNode, project.scenes).map((s) => s.id)
-                                    patchNode(selectedNode.id, (cur) => ({ ...cur, sceneIds: autoIds }))
-                                  }
-                                }}
-                              />
-                              {copy.geoScenesAutoMode}
-                            </label>
+                            <ToggleSwitch
+                              checked={selectedNode.sceneIds === undefined}
+                              label={copy.geoScenesAutoMode}
+                              onChange={(auto) => {
+                                if (auto) {
+                                  patchNode(selectedNode.id, (cur) => {
+                                    const next = { ...cur }
+                                    delete next.sceneIds
+                                    return next
+                                  })
+                                } else {
+                                  const autoIds = resolveNodeScenes(selectedNode, project.scenes).map((s) => s.id)
+                                  patchNode(selectedNode.id, (cur) => ({ ...cur, sceneIds: autoIds }))
+                                }
+                              }}
+                            />
                             {selectedNode.sceneIds !== undefined ? (
-                              <div className="geo-scene-checklist" role="group" aria-label={copy.geoScenesCustomMode}>
+                              <div className="ui-chip-bar" role="group" aria-label={copy.geoScenesCustomMode}>
                                 {liveScenes.map((scene) => {
                                   const checked = selectedNode.sceneIds?.includes(scene.id) ?? false
                                   return (
-                                    <label key={scene.id} className="geo-check-row">
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => {
-                                          const current = selectedNode.sceneIds ?? []
-                                          const nextIds = checked
-                                            ? current.filter((id) => id !== scene.id)
-                                            : [...current, scene.id]
-                                          patchNode(selectedNode.id, (cur) => ({ ...cur, sceneIds: nextIds }))
-                                        }}
-                                      />
-                                      <span>{`Sc. ${scene.number} · ${scene.set || scene.heading}`}</span>
-                                    </label>
+                                    <button
+                                      key={scene.id}
+                                      type="button"
+                                      className="ui-chip-btn"
+                                      aria-pressed={checked}
+                                      onClick={() => {
+                                        const current = selectedNode.sceneIds ?? []
+                                        const nextIds = checked
+                                          ? current.filter((id) => id !== scene.id)
+                                          : [...current, scene.id]
+                                        patchNode(selectedNode.id, (cur) => ({ ...cur, sceneIds: nextIds }))
+                                      }}
+                                    >
+                                      {`Sc. ${scene.number} · ${scene.set || scene.heading}`}
+                                    </button>
                                   )
                                 })}
                               </div>
@@ -1296,18 +1320,34 @@ export function GeoStripboard({
                     <p className="help">
                       {`${selectedLinkFrom?.label ?? '?'} → ${selectedLinkTo?.label ?? '?'}`}
                     </p>
+                    <div className="ui-chip-bar" role="group" aria-label="Travel time presets">
+                      {TRAVEL_TIME_PRESETS.map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          className="ui-chip-btn"
+                          aria-pressed={selectedLink.travelMinutes === mins}
+                          onClick={() =>
+                            patchLink(selectedLink.id, (cur) => ({
+                              ...cur,
+                              travelMinutes: mins,
+                            }))
+                          }
+                        >
+                          {`${mins}m`}
+                        </button>
+                      ))}
+                    </div>
                     <label>
-                      {copy.geoTravelMinutes}
-                      <input
+                      <span className="ui-prop-label">{copy.geoTravelMinutes}</span>
+                      <InlineInput
                         type="number"
-                        min={0}
-                        step={5}
-                        key={`${selectedLink.id}:min:${selectedLink.travelMinutes ?? ''}`}
-                        defaultValue={
-                          selectedLink.travelMinutes !== undefined ? String(selectedLink.travelMinutes) : ''
-                        }
-                        onBlur={(event) => {
-                          const raw = event.target.value.trim()
+                        inputMode="numeric"
+                        key={`${selectedLink.id}:min`}
+                        value={selectedLink.travelMinutes !== undefined ? String(selectedLink.travelMinutes) : ''}
+                        placeholder="Minutes"
+                        onCommit={(rawText) => {
+                          const raw = rawText.trim()
                           if (!raw) {
                             if (selectedLink.travelMinutes === undefined) return
                             patchLink(selectedLink.id, (cur) => {
@@ -1324,14 +1364,13 @@ export function GeoStripboard({
                       />
                     </label>
                     <label>
-                      {copy.geoTravelCustomLabel}
-                      <input
-                        type="text"
-                        key={`${selectedLink.id}:label:${selectedLink.label ?? ''}`}
-                        defaultValue={selectedLink.label ?? ''}
+                      <span className="ui-prop-label">{copy.geoTravelCustomLabel}</span>
+                      <InlineInput
+                        key={`${selectedLink.id}:label`}
+                        value={selectedLink.label ?? ''}
                         placeholder={copy.geoTravelCustomPlaceholder}
-                        onBlur={(event) => {
-                          const next = event.target.value.trim()
+                        onCommit={(raw) => {
+                          const next = raw.trim()
                           if (next === (selectedLink.label ?? '')) return
                           patchLink(selectedLink.id, (cur) => {
                             const updated = { ...cur }
@@ -1368,22 +1407,16 @@ export function GeoStripboard({
                 <div className="geo-scout-head">
                   <h3>{copy.geoScoutDrawerHeading}</h3>
                   {activeTeam.locationGroup ? (
-                    <div className="strip-toggle-group" role="group" aria-label={copy.geoTeamLocationGroup}>
-                      <button
-                        type="button"
-                        aria-pressed={scoutFilterMode === 'team'}
-                        onClick={() => setScoutFilterMode('team')}
-                      >
-                        {copy.geoScoutFilterTeam}
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={scoutFilterMode === 'all'}
-                        onClick={() => setScoutFilterMode('all')}
-                      >
-                        {copy.geoScoutFilterAll}
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      size="sm"
+                      ariaLabel={copy.geoTeamLocationGroup}
+                      value={scoutFilterMode}
+                      options={[
+                        { value: 'team', label: copy.geoScoutFilterTeam },
+                        { value: 'all', label: copy.geoScoutFilterAll },
+                      ]}
+                      onChange={setScoutFilterMode}
+                    />
                   ) : null}
                 </div>
                 {visibleScoutLocations.length === 0 ? (
@@ -1429,9 +1462,9 @@ export function GeoStripboard({
 
               <section className="geo-panel" aria-label={copy.geoAddCustomHeading}>
                 <h3>{copy.geoAddCustomHeading}</h3>
-                <form onSubmit={addCustomBubble}>
+                <form className="ui-quick-add" onSubmit={addCustomBubble}>
                   <label>
-                    {copy.geoCustomName}
+                    <span className="ui-inline-label-muted">{copy.geoCustomName}</span>
                     <input
                       type="text"
                       value={customName}
@@ -1439,14 +1472,11 @@ export function GeoStripboard({
                       onChange={(event) => setCustomName(event.target.value)}
                     />
                   </label>
-                  <label className="geo-check-row">
-                    <input
-                      type="checkbox"
-                      checked={customAddToLocations}
-                      onChange={(event) => setCustomAddToLocations(event.target.checked)}
-                    />
-                    {copy.geoSaveToLocations}
-                  </label>
+                  <ToggleSwitch
+                    checked={customAddToLocations}
+                    label={copy.geoSaveToLocations}
+                    onChange={setCustomAddToLocations}
+                  />
                   <button type="submit" disabled={customName.trim().length === 0}>
                     {copy.geoAddBubble}
                   </button>

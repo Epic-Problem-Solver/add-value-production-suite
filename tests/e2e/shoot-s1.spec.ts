@@ -71,7 +71,10 @@ test('Stage S1: Call Sheet shot link, Set Log & DPR, Take Log, Gear Pack Sheet, 
   await page.getByLabel(copy.shotListName).fill('Main Unit')
   await page.getByRole('button', { name: copy.addShotList, exact: true }).click()
 
-  const shotForm = page.locator('form.visual-form').first()
+  const shotForm = page
+    .locator('form')
+    .filter({ has: page.getByRole('button', { name: copy.addShot, exact: true }) })
+    .first()
   await shotForm.getByRole('combobox', { name: copy.shotScene, exact: true }).selectOption({ index: 1 })
   await shotForm.getByRole('textbox', { name: copy.shotDescription, exact: true }).fill('Wide establishing barn')
   await shotForm.getByRole('button', { name: copy.addShot, exact: true }).click()
@@ -157,15 +160,15 @@ test('Stage S1: Call Sheet shot link, Set Log & DPR, Take Log, Gear Pack Sheet, 
   const gearForm = page.getByRole('form', { name: copy.gearAddHeading })
   await gearForm.getByLabel(copy.gearName).fill('FX6 Camera Kit')
   await gearForm.getByLabel(copy.gearDepartment).fill('Camera')
-  await gearForm.getByLabel(copy.gearOwnership).selectOption('rented')
+  await gearForm.getByRole('group', { name: copy.gearOwnership }).getByRole('button', { name: copy.gearRented }).click()
   await gearForm.getByLabel(copy.gearVendor).fill('LensRentals')
-  await gearForm.getByLabel(copy.gearQuantity).fill('2')
+  await gearForm.getByLabel(copy.gearQuantity, { exact: true }).fill('2')
   await gearForm.getByRole('button', { name: copy.gearAddAction }).click()
 
   await gearForm.getByLabel(copy.gearName).fill('Boom Pole')
   await gearForm.getByLabel(copy.gearDepartment).fill('Sound')
-  await gearForm.getByLabel(copy.gearOwnership).selectOption('owned')
-  await gearForm.getByLabel(copy.gearQuantity).fill('1')
+  await gearForm.getByRole('group', { name: copy.gearOwnership }).getByRole('button', { name: copy.gearOwned }).click()
+  await gearForm.getByLabel(copy.gearQuantity, { exact: true }).fill('1')
   await gearForm.getByRole('button', { name: copy.gearAddAction }).click()
 
   await expect(page.getByTestId('gear-total-items')).toHaveText('2 (3 units)')
@@ -173,9 +176,10 @@ test('Stage S1: Call Sheet shot link, Set Log & DPR, Take Log, Gear Pack Sheet, 
   await fx6Card.getByRole('checkbox', { name: copy.gearPacked }).check()
   await expect(page.getByTestId('gear-packed-count')).toHaveText('1 / 2')
 
-  await page.getByLabel(copy.gearFilterOwnership).selectOption('rented')
+  const ownershipFilter = page.getByRole('group', { name: copy.gearFilterOwnership })
+  await ownershipFilter.getByRole('button', { name: copy.gearRented }).click()
   await expect(page.getByTestId('gear-item-list').locator('li')).toHaveCount(1)
-  await page.getByLabel(copy.gearFilterOwnership).selectOption('all')
+  await ownershipFilter.getByRole('button', { name: copy.gearAllOwnership }).click()
 
   await page.getByRole('button', { name: copy.gearExportPdf }).click()
   await expect(page.getByText(copy.gearPdfSaved)).toBeVisible()
@@ -191,6 +195,7 @@ test('Stage S1: Call Sheet shot link, Set Log & DPR, Take Log, Gear Pack Sheet, 
   await talentForm.getByRole('button', { name: copy.releaseExportTalentPdf }).click()
   await expect(page.getByText(copy.releasePdfSaved)).toBeVisible()
 
+  await page.getByRole('group', { name: copy.releasesHeading }).getByRole('button', { name: copy.releaseLocationHeading }).click()
   const locForm = page.getByRole('form', { name: copy.releaseLocationHeading })
   await locForm.getByLabel(copy.releasePickLocation).selectOption({ label: 'Red Barn' })
   await expect(locForm.getByLabel(copy.releaseLocationName)).toHaveValue('Red Barn')

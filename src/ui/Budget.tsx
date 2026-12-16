@@ -25,6 +25,7 @@ import {
 } from '../model'
 import { budgetPdf, saveBudgetPdf } from '../pdf/budget'
 import { loadScriptFont } from '../pdf/script'
+import { InlineInput } from './controls'
 import { copy, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { setExporting as markExporting } from './update'
@@ -245,9 +246,10 @@ function BudgetWorkspace({
         </div>
 
         <div className="budget-toolbar-actions">
-          <label>
-            {copy.budgetCurrencyLabel}
+          <label className="ui-row-flex" style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <span className="ui-prop-label">{copy.budgetCurrencyLabel}</span>
             <select
+              className="ui-select-pill"
               value={summary.currency}
               onChange={(e) => onCommand({ type: 'set-budget-currency', currency: e.target.value })}
             >
@@ -289,11 +291,21 @@ function BudgetWorkspace({
       ) : null}
 
       <form className="calendar-card" onSubmit={submitLine}>
-        <h2>{copy.budgetAddLineHeading}</h2>
-        <div className="budget-form-grid">
-          <label>
-            {copy.budgetCategoryLabel}
-            <select value={category} onChange={(e) => setCategory(e.target.value as BudgetCategory)}>
+        <div className="ui-row-between">
+          <h2>{copy.budgetAddLineHeading}</h2>
+          <button type="submit" className="primary">
+            {copy.budgetAddLineAction}
+          </button>
+        </div>
+
+        <div className="ui-quick-add">
+          <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+            <span className="ui-prop-label">{copy.budgetCategoryLabel}</span>
+            <select
+              className="ui-select-pill"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as BudgetCategory)}
+            >
               {budgetCategories.map((cat) => (
                 <option key={cat} value={cat}>
                   {budgetCategoryLabels[cat]}
@@ -302,19 +314,22 @@ function BudgetWorkspace({
             </select>
           </label>
 
-          <label>
-            {copy.budgetDescriptionLabel}
+          <label className="ui-prop-item" style={{ flex: '2 1 12rem' }}>
+            <span className="ui-prop-label">{copy.budgetDescriptionLabel}</span>
             <input
               type="text"
               required
+              className="ui-inline-input"
+              placeholder="Line item description…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
           </label>
 
-          <label>
-            {copy.budgetLinkModeLabel}
+          <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+            <span className="ui-prop-label">{copy.budgetLinkModeLabel}</span>
             <select
+              className="ui-select-pill"
               value={linkedKind}
               onChange={(e) => handleAddLinkModeChange(e.target.value as BudgetLinkKind)}
             >
@@ -327,9 +342,13 @@ function BudgetWorkspace({
           </label>
 
           {needsCastTarget(linkedKind) ? (
-            <label>
-              {copy.budgetLinkTargetCast}
-              <select value={linkedId} onChange={(e) => setLinkedId(e.target.value)}>
+            <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+              <span className="ui-prop-label">{copy.budgetLinkTargetCast}</span>
+              <select
+                className="ui-select-pill"
+                value={linkedId}
+                onChange={(e) => setLinkedId(e.target.value)}
+              >
                 <option value="">{copy.budgetPickTarget}</option>
                 {castOptions.map((el) => (
                   <option key={el.id} value={el.id}>
@@ -341,9 +360,13 @@ function BudgetWorkspace({
           ) : null}
 
           {linkedKind === 'location-days' ? (
-            <label>
-              {copy.budgetLinkTargetLocation}
-              <select value={linkedId} onChange={(e) => setLinkedId(e.target.value)}>
+            <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+              <span className="ui-prop-label">{copy.budgetLinkTargetLocation}</span>
+              <select
+                className="ui-select-pill"
+                value={linkedId}
+                onChange={(e) => setLinkedId(e.target.value)}
+              >
                 <option value="">{copy.budgetPickTarget}</option>
                 {locations.map((loc) => (
                   <option key={loc.id} value={loc.id}>
@@ -354,33 +377,36 @@ function BudgetWorkspace({
             </label>
           ) : null}
 
-          <label>
-            {copy.budgetRateLabel}
+          <label className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+            <span className="ui-prop-label">{copy.budgetRateLabel}</span>
             <input
               type="number"
               min={0}
               step="any"
               required
+              className="ui-inline-input ui-cell-num"
+              placeholder="0"
               value={rate}
               onChange={(e) => setRate(e.target.value)}
             />
           </label>
 
           {linkedKind === 'manual' ? (
-            <label>
-              {copy.budgetQuantityLabel}
+            <label className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+              <span className="ui-prop-label">{copy.budgetQuantityLabel}</span>
               <input
                 type="number"
                 min={0}
                 step="any"
                 required
+                className="ui-inline-input ui-cell-num"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
               />
             </label>
           ) : (
-            <div className="budget-auto-qty-wrap">
-              <span className="budget-stat-label">{copy.budgetQuantityLabel}</span>
+            <div className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+              <span className="ui-prop-label">{copy.budgetQuantityLabel}</span>
               <span className="budget-auto-badge" data-testid="budget-add-auto-qty">
                 {fill(copy.budgetAutoQtyBadge, {
                   qty: String(previewAutoQty ?? 0),
@@ -390,9 +416,13 @@ function BudgetWorkspace({
             </div>
           )}
 
-          <label>
-            {copy.budgetUnitLabel}
-            <select value={unit} onChange={(e) => setUnit(e.target.value as BudgetUnit)}>
+          <label className="ui-prop-item" style={{ flex: '0 1 auto' }}>
+            <span className="ui-prop-label">{copy.budgetUnitLabel}</span>
+            <select
+              className="ui-select-pill"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value as BudgetUnit)}
+            >
               {budgetUnits.map((item) => (
                 <option key={item} value={item}>
                   {budgetUnitLabels[item]}
@@ -401,27 +431,29 @@ function BudgetWorkspace({
             </select>
           </label>
 
-          <label>
-            {copy.budgetActualLabel}
+          <label className="ui-prop-item" style={{ flex: '0 0 auto' }}>
+            <span className="ui-prop-label">{copy.budgetActualLabel}</span>
             <input
               type="number"
               min={0}
               step="any"
+              className="ui-inline-input ui-cell-num"
+              placeholder="—"
               value={actual}
               onChange={(e) => setActual(e.target.value)}
             />
           </label>
 
-          <label className="calendar-field-wide">
-            {copy.budgetNotesLabel}
-            <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <label className="ui-prop-item" style={{ flex: '1 1 10rem' }}>
+            <span className="ui-prop-label">{copy.budgetNotesLabel}</span>
+            <input
+              type="text"
+              className="ui-inline-input"
+              placeholder="Optional note…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           </label>
-        </div>
-
-        <div className="calendar-form-actions">
-          <button type="submit" className="primary">
-            {copy.budgetAddLineAction}
-          </button>
         </div>
       </form>
 
@@ -430,30 +462,181 @@ function BudgetWorkspace({
       ) : (
         <div className="budget-categories">
           {summary.categories.map((group) => (
-            <section key={group.category} className="budget-category-section">
+            <section key={group.category} className="budget-category-section" style={{ minWidth: 0 }}>
               <div className="budget-category-header">
                 <h2>{group.label}</h2>
                 <span className="budget-category-subtotal">
                   {money(group.estimated)} · {copy.budgetActualTotal}: {money(group.actual)}
                 </span>
               </div>
-              <ul className="budget-line-list">
-                {group.lines.map((item) => (
-                  <BudgetLineRow
-                    key={item.line.id}
-                    item={item}
-                    currency={summary.currency}
-                    castOptions={castOptions}
-                    locations={locations}
-                    onCommand={onCommand}
-                  />
-                ))}
-              </ul>
+              <div className="ui-sheet-wrap">
+                <table className="ui-sheet-table" aria-label={group.label}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{copy.budgetDescriptionLabel}</th>
+                      <th scope="col">{copy.budgetLinkModeLabel}</th>
+                      <th scope="col" className="ui-sheet-num">{copy.budgetQuantityLabel}</th>
+                      <th scope="col" className="ui-sheet-num">{copy.budgetRateLabel}</th>
+                      <th scope="col">{copy.budgetUnitLabel}</th>
+                      <th scope="col" className="ui-sheet-num">Est.</th>
+                      <th scope="col" className="ui-sheet-num">{copy.budgetActualLabel}</th>
+                      <th scope="col" className="ui-sheet-num">Var.</th>
+                      <th scope="col">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.lines.map((item) => (
+                      <BudgetLineRow
+                        key={item.line.id}
+                        item={item}
+                        currency={summary.currency}
+                        castOptions={castOptions}
+                        locations={locations}
+                        onCommand={onCommand}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <CategoryQuickAddRow
+                category={group.category}
+                label={group.label}
+                onCommand={onCommand}
+              />
             </section>
           ))}
         </div>
       )}
     </div>
+  )
+}
+
+function CategoryQuickAddRow({
+  category,
+  label,
+  onCommand,
+}: {
+  category: BudgetCategory
+  label: string
+  onCommand: (command: Command) => void
+}) {
+  const [desc, setDesc] = useState('')
+  const [rateText, setRateText] = useState('')
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    const trimmed = desc.trim()
+    const parsedRate = rateText.trim() === '' ? 0 : Number(rateText)
+    if (!trimmed || !Number.isFinite(parsedRate) || parsedRate < 0) return
+    onCommand({
+      type: 'add-budget-line',
+      line: {
+        id: newId(),
+        category,
+        description: trimmed,
+        rate: parsedRate,
+        quantity: 1,
+        unit: 'day',
+        linkedKind: 'manual',
+        notes: '',
+      },
+    })
+    setDesc('')
+    setRateText('')
+  }
+
+  return (
+    <form className="ui-quick-add" onSubmit={handleSubmit} aria-label={`Quick add to ${label}`}>
+      <input
+        type="text"
+        className="ui-inline-input"
+        style={{ flex: '1 1 12rem' }}
+        aria-label={`New ${label} line description`}
+        placeholder={`+ Quick add to ${label}…`}
+        value={desc}
+        onChange={(e) => setDesc(e.target.value)}
+      />
+      <input
+        type="number"
+        min={0}
+        step="any"
+        className="ui-inline-input ui-cell-num"
+        aria-label={`New ${label} line rate`}
+        placeholder="Rate"
+        value={rateText}
+        onChange={(e) => setRateText(e.target.value)}
+      />
+      <button type="submit" className="ui-ghost-cue" disabled={desc.trim().length === 0}>
+        Add
+      </button>
+    </form>
+  )
+}
+
+function SheetNumberCell({
+  value,
+  ariaLabel,
+  placeholder,
+  allowEmpty = false,
+  onCommit,
+}: {
+  value: number | undefined
+  ariaLabel: string
+  placeholder?: string
+  allowEmpty?: boolean
+  onCommit: (next: number | null) => void
+}) {
+  const formatted = value !== undefined ? String(value) : ''
+  const [draft, setDraft] = useState(formatted)
+  const [prev, setPrev] = useState(formatted)
+  if (formatted !== prev) {
+    setPrev(formatted)
+    setDraft(formatted)
+  }
+
+  function commit(raw: string) {
+    const trimmed = raw.trim()
+    if (trimmed === '') {
+      if (allowEmpty) {
+        if (value !== undefined) onCommit(null)
+      } else {
+        setDraft(formatted)
+      }
+      return
+    }
+    const parsed = Number(trimmed)
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setDraft(formatted)
+      return
+    }
+    if (parsed !== value) onCommit(parsed)
+  }
+
+  return (
+    <input
+      type="number"
+      min={0}
+      step="any"
+      className="ui-inline-input ui-cell-num"
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => commit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          commit(draft)
+          e.currentTarget.blur()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          setDraft(formatted)
+          e.currentTarget.blur()
+        }
+      }}
+    />
   )
 }
 
@@ -474,8 +657,7 @@ function BudgetLineRow({
   const money = (amount: number) => formatMoney(amount, currency)
 
   return (
-    <li
-      className="budget-line-card"
+    <tr
       data-testid={`budget-line-${line.id}`}
       onContextMenu={(event) => {
         contributeContextMenu(event, {
@@ -527,53 +709,35 @@ function BudgetLineRow({
         })
       }}
     >
-      <div className="budget-line-header">
-        <div className="budget-line-title-group">
-          <strong>{line.description}</strong>
-          <span className="budget-link-pill" data-linked={item.isLinked ? 'true' : undefined}>
-            {item.linkSummary}
-          </span>
-        </div>
-        <div className="budget-line-totals">
-          <span data-testid={`budget-line-estimated-${line.id}`}>
-            Est: <strong>{money(item.estimated)}</strong>
-          </span>
-          <span>
-            Var:{' '}
-            <strong data-negative={item.variance < 0 ? 'true' : undefined}>{money(item.variance)}</strong>
-          </span>
-          <button
-            type="button"
-            aria-label={`${copy.budgetRemoveLineAction}, ${line.description}`}
-            onClick={() => onCommand({ type: 'remove-budget-line', lineId: line.id })}
-          >
-            {copy.budgetRemoveLineAction}
-          </button>
-        </div>
-      </div>
+      <td style={{ minWidth: '12rem' }}>
+        <InlineInput
+          value={line.description}
+          ariaLabel={`${copy.budgetDescriptionLabel}, ${line.description}`}
+          className="ui-inline-title"
+          onCommit={(next) => {
+            const trimmed = next.trim()
+            if (trimmed && trimmed !== line.description) {
+              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { description: trimmed } })
+            }
+          }}
+        />
+        <InlineInput
+          value={line.notes}
+          ariaLabel={`${copy.budgetNotesLabel}, ${line.description}`}
+          placeholder="Add note…"
+          className="ui-inline-label-muted"
+          onCommit={(next) => {
+            if (next !== line.notes) {
+              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { notes: next } })
+            }
+          }}
+        />
+      </td>
 
-      <div className="budget-line-fields">
-        <label>
-          {copy.budgetDescriptionLabel}
-          <input
-            type="text"
-            aria-label={`${copy.budgetDescriptionLabel}, ${line.description}`}
-            key={`${line.id}:desc:${line.description}`}
-            defaultValue={line.description}
-            onBlur={(e) => {
-              const next = e.target.value.trim()
-              if (!next || next === line.description) {
-                e.target.value = line.description
-                return
-              }
-              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { description: next } })
-            }}
-          />
-        </label>
-
-        <label>
-          {copy.budgetLinkModeLabel}
+      <td>
+        <div className="ui-row-flex">
           <select
+            className="ui-select-pill"
             aria-label={`${copy.budgetLinkModeLabel}, ${line.description}`}
             value={item.effectiveLinkKind}
             onChange={(e) => {
@@ -605,12 +769,10 @@ function BudgetLineRow({
               </option>
             ))}
           </select>
-        </label>
 
-        {needsCastTarget(item.effectiveLinkKind) ? (
-          <label>
-            {copy.budgetLinkTargetCast}
+          {needsCastTarget(item.effectiveLinkKind) ? (
             <select
+              className="ui-select-pill"
               aria-label={`${copy.budgetLinkTargetCast}, ${line.description}`}
               value={line.linkedId ?? ''}
               onChange={(e) =>
@@ -628,13 +790,11 @@ function BudgetLineRow({
                 </option>
               ))}
             </select>
-          </label>
-        ) : null}
+          ) : null}
 
-        {item.effectiveLinkKind === 'location-days' ? (
-          <label>
-            {copy.budgetLinkTargetLocation}
+          {item.effectiveLinkKind === 'location-days' ? (
             <select
+              className="ui-select-pill"
               aria-label={`${copy.budgetLinkTargetLocation}, ${line.description}`}
               value={line.linkedId ?? ''}
               onChange={(e) =>
@@ -652,126 +812,100 @@ function BudgetLineRow({
                 </option>
               ))}
             </select>
-          </label>
-        ) : null}
+          ) : null}
+        </div>
+      </td>
 
-        <label>
-          {copy.budgetRateLabel}
-          <input
-            type="number"
-            min={0}
-            step="any"
-            aria-label={`${copy.budgetRateLabel}, ${line.description}`}
-            key={`${line.id}:rate:${line.rate}`}
-            defaultValue={String(line.rate)}
-            onBlur={(e) => {
-              const next = Number(e.target.value)
-              if (!Number.isFinite(next) || next < 0) {
-                e.target.value = String(line.rate)
-                return
-              }
-              if (next === line.rate) return
-              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { rate: next } })
-            }}
-          />
-        </label>
-
+      <td className="ui-sheet-num">
         {item.isLinked ? (
-          <div className="budget-auto-qty-wrap">
-            <span className="budget-stat-label">{copy.budgetQuantityLabel}</span>
-            <span className="budget-auto-badge" data-testid={`budget-line-qty-${line.id}`}>
-              {fill(copy.budgetAutoQtyBadge, {
-                qty: String(item.resolvedQuantity),
-                unit: item.resolvedQuantity === 1 ? 'day' : 'days',
-              })}
-            </span>
-          </div>
+          <span className="budget-auto-badge" data-testid={`budget-line-qty-${line.id}`}>
+            {fill(copy.budgetAutoQtyBadge, {
+              qty: String(item.resolvedQuantity),
+              unit: item.resolvedQuantity === 1 ? 'day' : 'days',
+            })}
+          </span>
         ) : (
-          <label>
-            {copy.budgetQuantityLabel}
-            <input
-              type="number"
-              min={0}
-              step="any"
-              aria-label={`${copy.budgetQuantityLabel}, ${line.description}`}
-              key={`${line.id}:qty:${line.quantity}`}
-              defaultValue={String(line.quantity)}
-              onBlur={(e) => {
-                const next = Number(e.target.value)
-                if (!Number.isFinite(next) || next < 0) {
-                  e.target.value = String(line.quantity)
-                  return
-                }
-                if (next === line.quantity) return
+          <SheetNumberCell
+            value={line.quantity}
+            ariaLabel={`${copy.budgetQuantityLabel}, ${line.description}`}
+            onCommit={(next) => {
+              if (next !== null) {
                 onCommand({ type: 'update-budget-line', lineId: line.id, patch: { quantity: next } })
-              }}
-            />
-          </label>
+              }
+            }}
+          />
         )}
+      </td>
 
-        <label>
-          {copy.budgetUnitLabel}
-          <select
-            aria-label={`${copy.budgetUnitLabel}, ${line.description}`}
-            value={line.unit}
-            onChange={(e) =>
-              onCommand({
-                type: 'update-budget-line',
-                lineId: line.id,
-                patch: { unit: e.target.value as BudgetUnit },
-              })
+      <td className="ui-sheet-num">
+        <SheetNumberCell
+          value={line.rate}
+          ariaLabel={`${copy.budgetRateLabel}, ${line.description}`}
+          onCommit={(next) => {
+            if (next !== null) {
+              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { rate: next } })
             }
-          >
-            {budgetUnits.map((itemUnit) => (
-              <option key={itemUnit} value={itemUnit}>
-                {budgetUnitLabels[itemUnit]}
-              </option>
-            ))}
-          </select>
-        </label>
+          }}
+        />
+      </td>
 
-        <label>
-          {copy.budgetActualLabel}
-          <input
-            type="number"
-            min={0}
-            step="any"
-            aria-label={`${copy.budgetActualLabel}, ${line.description}`}
-            key={`${line.id}:actual:${line.actual ?? ''}`}
-            defaultValue={line.actual !== undefined ? String(line.actual) : ''}
-            onBlur={(e) => {
-              const raw = e.target.value.trim()
-              if (raw === '') {
-                if (line.actual !== undefined) {
-                  onCommand({ type: 'update-budget-line', lineId: line.id, patch: { actual: null } })
-                }
-                return
-              }
-              const next = Number(raw)
-              if (!Number.isFinite(next) || next < 0) {
-                e.target.value = line.actual !== undefined ? String(line.actual) : ''
-                return
-              }
-              if (next === line.actual) return
-              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { actual: next } })
-            }}
-          />
-        </label>
+      <td>
+        <select
+          className="ui-select-pill"
+          aria-label={`${copy.budgetUnitLabel}, ${line.description}`}
+          value={line.unit}
+          onChange={(e) =>
+            onCommand({
+              type: 'update-budget-line',
+              lineId: line.id,
+              patch: { unit: e.target.value as BudgetUnit },
+            })
+          }
+        >
+          {budgetUnits.map((itemUnit) => (
+            <option key={itemUnit} value={itemUnit}>
+              {budgetUnitLabels[itemUnit]}
+            </option>
+          ))}
+        </select>
+      </td>
 
-        <label>
-          {copy.budgetNotesLabel}
-          <input
-            type="text"
-            aria-label={`${copy.budgetNotesLabel}, ${line.description}`}
-            key={`${line.id}:notes:${line.notes}`}
-            defaultValue={line.notes}
-            onBlur={(e) => {
-              if (e.target.value === line.notes) return
-              onCommand({ type: 'update-budget-line', lineId: line.id, patch: { notes: e.target.value } })
-            }}
-          />
-        </label>
-      </div>
-    </li>
+      <td className="ui-sheet-num" data-testid={`budget-line-estimated-${line.id}`}>
+        <strong>{money(item.estimated)}</strong>
+      </td>
+
+      <td className="ui-sheet-num">
+        <SheetNumberCell
+          value={line.actual}
+          allowEmpty
+          placeholder="—"
+          ariaLabel={`${copy.budgetActualLabel}, ${line.description}`}
+          onCommit={(next) =>
+            onCommand({ type: 'update-budget-line', lineId: line.id, patch: { actual: next } })
+          }
+        />
+      </td>
+
+      <td className="ui-sheet-num">
+        <strong
+          style={{ color: item.variance < 0 ? 'var(--color-danger)' : undefined }}
+          data-negative={item.variance < 0 ? 'true' : undefined}
+        >
+          {money(item.variance)}
+        </strong>
+      </td>
+
+      <td>
+        <button
+          type="button"
+          className="ui-ghost-cue"
+          aria-label={`${copy.budgetRemoveLineAction}, ${line.description}`}
+          title={copy.budgetRemoveLineAction}
+          onClick={() => onCommand({ type: 'remove-budget-line', lineId: line.id })}
+        >
+          ×
+        </button>
+      </td>
+    </tr>
   )
 }

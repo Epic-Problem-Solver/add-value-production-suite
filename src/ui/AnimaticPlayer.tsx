@@ -37,6 +37,7 @@ import {
 } from '../visual/animatic'
 import { importStoryboardToSequence } from '../visual/previs-timeline'
 import { copy } from './copy'
+import { SegmentedControl, ToggleSwitch } from './controls'
 import { MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 import { setExporting as markExporting } from './update'
@@ -371,10 +372,11 @@ export function AnimaticPlayer({
 
   return (
     <div className="animatic-panel">
-      <div className="element-form">
+      <div className="element-form ui-row-flex">
         <label>
-          {copy.animaticAspectRatio}
+          <span className="ui-inline-label-muted">{copy.animaticAspectRatio}</span>
           <select
+            className="ui-select-pill"
             value={aspectRatio}
             onChange={(event) =>
               onCommand({
@@ -392,8 +394,9 @@ export function AnimaticPlayer({
           </select>
         </label>
         <label>
-          {copy.animaticFpsLabel}
+          <span className="ui-inline-label-muted">{copy.animaticFpsLabel}</span>
           <select
+            className="ui-select-pill"
             value={String(fps)}
             onChange={(event) =>
               onCommand({
@@ -410,14 +413,11 @@ export function AnimaticPlayer({
             ))}
           </select>
         </label>
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={showOverlay}
-            onChange={(event) => setShowOverlay(event.target.checked)}
-          />
-          {copy.animaticShowOverlay}
-        </label>
+        <ToggleSwitch
+          checked={showOverlay}
+          label={copy.animaticShowOverlay}
+          onChange={setShowOverlay}
+        />
         <button type="button" onClick={() => void exportEdl()}>
           {copy.animaticExportEdl}
         </button>
@@ -547,32 +547,49 @@ export function AnimaticPlayer({
                 </span>
               </button>
               <label className="animatic-duration-field">
-                {copy.animaticDurationSec}
+                <span className="ui-prop-label">{copy.animaticDurationSec}</span>
                 <input
                   type="number"
+                  className="ui-inline-input ui-cell-num"
                   min={0.1}
                   step={0.5}
                   aria-label={`${copy.animaticDurationSec} ${segment.frame.number}`}
                   key={`${segment.frame.id}:dur:${frameDurationSec(segment.frame)}`}
                   defaultValue={String(frameDurationSec(segment.frame))}
                   onBlur={(event) => updateFrameDuration(segment.frame.id, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      updateFrameDuration(segment.frame.id, event.currentTarget.value)
+                      event.currentTarget.blur()
+                    }
+                  }}
                 />
               </label>
               <label className="animatic-duration-field">
-                {copy.pipelineFrames}
+                <span className="ui-prop-label">{copy.pipelineFrames}</span>
                 <input
                   type="number"
+                  className="ui-inline-input ui-cell-num"
                   min={1}
                   step={1}
                   aria-label={`${copy.pipelineFrames} ${segment.frame.number}`}
                   key={`${segment.frame.id}:frames:${Math.round(frameDurationSec(segment.frame) * fps)}`}
                   defaultValue={String(Math.round(frameDurationSec(segment.frame) * fps))}
                   onBlur={(event) => updateFrameCount(segment.frame.id, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      updateFrameCount(segment.frame.id, event.currentTarget.value)
+                      event.currentTarget.blur()
+                    }
+                  }}
                 />
               </label>
               <label className="animatic-duration-field">
-                {copy.animaticCameraMove}
+                <span className="ui-prop-label">{copy.animaticCameraMove}</span>
                 <select
+                  className="ui-select-pill"
                   aria-label={`${copy.animaticCameraMove} ${segment.frame.number}`}
                   value={detectCameraMovePreset(segment.frame.cameraMove)}
                   onChange={(event) =>
@@ -593,19 +610,19 @@ export function AnimaticPlayer({
 
       <section className="animatic-audio-section">
         <h2>{copy.animaticAudioHeading}</h2>
-        <div className="element-form">
-          <label>
-            {copy.animaticAudioKind}
-            <select value={audioKind} onChange={(event) => setAudioKind(event.target.value as AnimaticAudioKind)}>
-              {animaticAudioKinds.map((kind) => (
-                <option key={kind} value={kind}>
-                  {audioKindLabel(kind)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {copy.animaticAudioUpload}
+        <div className="element-form ui-row-flex">
+          <SegmentedControl<AnimaticAudioKind>
+            size="sm"
+            ariaLabel={copy.animaticAudioKind}
+            value={audioKind}
+            options={animaticAudioKinds.map((kind) => ({
+              value: kind,
+              label: audioKindLabel(kind),
+            }))}
+            onChange={setAudioKind}
+          />
+          <label className="ui-drop-tile">
+            <span>{copy.animaticAudioUpload}</span>
             <input type="file" accept="audio/*" onChange={(event) => void onUploadAudio(event)} />
           </label>
         </div>
@@ -616,41 +633,60 @@ export function AnimaticPlayer({
               <li key={track.id} className="animatic-track-row">
                 <span className="project-group-badge">{audioKindLabel(track.kind)}</span>
                 <span className="animatic-track-name">{track.name}</span>
-                <label>
-                  {copy.animaticAudioStart}
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    aria-label={`${copy.animaticAudioStart} ${track.name}`}
-                    key={`${track.id}:start:${track.startSec}`}
-                    defaultValue={String(track.startSec)}
-                    onBlur={(event) => {
-                      const parsed = Number(event.target.value)
-                      if (!Number.isFinite(parsed) || parsed < 0) return
+                <div className="ui-row-flex">
+                  <label>
+                    <span className="ui-inline-label-muted">{copy.animaticAudioStart}</span>
+                    <input
+                      type="number"
+                      className="ui-inline-input ui-cell-num"
+                      min={0}
+                      step={0.5}
+                      aria-label={`${copy.animaticAudioStart} ${track.name}`}
+                      key={`${track.id}:start:${track.startSec}`}
+                      defaultValue={String(track.startSec)}
+                      onBlur={(event) => {
+                        const parsed = Number(event.target.value)
+                        if (!Number.isFinite(parsed) || parsed < 0) return
+                        updateTracks(
+                          tracks.map((item) => (item.id === track.id ? { ...item, startSec: parsed } : item)),
+                        )
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ui-now-btn"
+                    title="Set start to current playhead"
+                    onClick={() => {
+                      const snapped = Math.round(clampedSec * 10) / 10
                       updateTracks(
-                        tracks.map((item) => (item.id === track.id ? { ...item, startSec: parsed } : item)),
+                        tracks.map((item) => (item.id === track.id ? { ...item, startSec: snapped } : item)),
                       )
                     }}
-                  />
-                </label>
+                  >
+                    Playhead
+                  </button>
+                </div>
                 <label>
-                  {copy.animaticAudioVolume}
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    aria-label={`${copy.animaticAudioVolume} ${track.name}`}
-                    value={track.volume}
-                    onChange={(event) =>
-                      updateTracks(
-                        tracks.map((item) =>
-                          item.id === track.id ? { ...item, volume: Number(event.target.value) } : item,
-                        ),
-                      )
-                    }
-                  />
+                  <span className="ui-inline-label-muted">{copy.animaticAudioVolume}</span>
+                  <div className="ui-range-row">
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      aria-label={`${copy.animaticAudioVolume} ${track.name}`}
+                      value={track.volume}
+                      onChange={(event) =>
+                        updateTracks(
+                          tracks.map((item) =>
+                            item.id === track.id ? { ...item, volume: Number(event.target.value) } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <span className="ui-range-val">{`${Math.round(track.volume * 100)}%`}</span>
+                  </div>
                 </label>
                 <button
                   type="button"

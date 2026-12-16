@@ -25,6 +25,7 @@ import {
   type DoodDay,
   type DoodTrackerRow,
 } from '../schedule/dood'
+import { SegmentedControl, ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 import { setExporting as markExporting } from './update'
 
@@ -37,12 +38,20 @@ interface SelectedCell {
 }
 
 const AUTO_DROP_OPTIONS = [
-  { value: '0', label: copy.doodAutoDropOff },
-  { value: '2', label: copy.doodAutoDrop2 },
-  { value: '3', label: copy.doodAutoDrop3 },
-  { value: '5', label: copy.doodAutoDrop5 },
-  { value: '7', label: copy.doodAutoDrop7 },
+  { value: '0', label: 'Off', title: copy.doodAutoDropOff },
+  { value: '2', label: '2d', title: copy.doodAutoDrop2 },
+  { value: '3', label: '3d', title: copy.doodAutoDrop3 },
+  { value: '5', label: '5d', title: copy.doodAutoDrop5 },
+  { value: '7', label: '7d', title: copy.doodAutoDrop7 },
 ] as const
+
+const CAST_FILTER_OPTIONS: readonly { value: CastFilterKind; label: string }[] = [
+  { value: 'all', label: copy.doodFilterAll },
+  { value: 'holds', label: copy.doodFilterHolds },
+  { value: 'idle', label: copy.doodFilterIdle },
+  { value: 'travel-rehearsal', label: copy.doodFilterTravelRehearsal },
+  { value: 'conflicts', label: copy.doodFilterConflicts },
+]
 
 function nonShootKindLabel(kind: NonShootDayKind): string {
   switch (kind) {
@@ -313,8 +322,9 @@ export function DayOutOfDays({
         <div className="dood-schedule-bar">
           {activeProject.schedules.length > 1 ? (
             <label>
-              {copy.switchSchedule}
+              <span className="ui-inline-label-muted">{copy.switchSchedule}</span>
               <select
+                className="ui-select-pill"
                 value={activeSchedule.id}
                 onChange={(event) =>
                   onCommand({ type: 'set-active-schedule', scheduleId: event.target.value })
@@ -399,8 +409,8 @@ export function DayOutOfDays({
       {/* Filter, drop/pickup rule, and export toolbar */}
       <div className="dood-toolbar">
         <div className="dood-toolbar-group">
-          <label>
-            {copy.doodSearchCast}
+          <label className="ui-search-pill">
+            <span className="sr-only">{copy.doodSearchCast}</span>
             <input
               type="search"
               placeholder={copy.doodSearchPlaceholder}
@@ -408,40 +418,31 @@ export function DayOutOfDays({
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
-          <label>
-            {copy.doodFilterLabel}
-            <select
+          <div className="ui-prop-item">
+            <span className="ui-prop-label">{copy.doodFilterLabel}</span>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={copy.doodFilterLabel}
               value={filterKind}
-              onChange={(event) => setFilterKind(event.target.value as CastFilterKind)}
-            >
-              <option value="all">{copy.doodFilterAll}</option>
-              <option value="holds">{copy.doodFilterHolds}</option>
-              <option value="idle">{copy.doodFilterIdle}</option>
-              <option value="travel-rehearsal">{copy.doodFilterTravelRehearsal}</option>
-              <option value="conflicts">{copy.doodFilterConflicts}</option>
-            </select>
-          </label>
-          <label>
-            {copy.doodAutoDropLabel}
-            <select
-              value={autoDropValue}
-              onChange={(event) => handleAutoDropChange(event.target.value)}
-            >
-              {AUTO_DROP_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="dood-checkbox-label">
-            <input
-              type="checkbox"
-              checked={includeUnscheduled}
-              onChange={(event) => setIncludeUnscheduled(event.target.checked)}
+              options={CAST_FILTER_OPTIONS}
+              onChange={setFilterKind}
             />
-            {copy.doodShowUnscheduled}
-          </label>
+          </div>
+          <div className="ui-prop-item">
+            <span className="ui-prop-label">{copy.doodAutoDropLabel}</span>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={copy.doodAutoDropLabel}
+              value={autoDropValue}
+              options={AUTO_DROP_OPTIONS}
+              onChange={handleAutoDropChange}
+            />
+          </div>
+          <ToggleSwitch
+            checked={includeUnscheduled}
+            label={copy.doodShowUnscheduled}
+            onChange={setIncludeUnscheduled}
+          />
         </div>
 
         <div className="dood-toolbar-actions">
@@ -805,9 +806,9 @@ export function DayOutOfDays({
           <p className="dood-editor-meta">{copy.doodNonShootNeedDate}</p>
         ) : (
           <div className="dood-non-shoot-body">
-            <form className="dood-non-shoot-form" onSubmit={addNonShootDay}>
+            <form className="dood-non-shoot-form ui-quick-add" onSubmit={addNonShootDay}>
               <label>
-                {copy.nonShootDate}
+                <span className="ui-inline-label-muted">{copy.nonShootDate}</span>
                 <input
                   type="date"
                   value={nonShootDate}
@@ -815,8 +816,9 @@ export function DayOutOfDays({
                 />
               </label>
               <label>
-                {copy.nonShootKind}
+                <span className="ui-inline-label-muted">{copy.nonShootKind}</span>
                 <select
+                  className="ui-select-pill"
                   value={nonShootKind}
                   onChange={(event) => setNonShootKind(event.target.value as NonShootDayKind)}
                 >
@@ -828,7 +830,7 @@ export function DayOutOfDays({
                 </select>
               </label>
               <label>
-                {copy.nonShootLabel}
+                <span className="ui-inline-label-muted">{copy.nonShootLabel}</span>
                 <input
                   type="text"
                   value={nonShootLabel}

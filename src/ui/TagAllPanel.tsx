@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { Command, Element, Project } from '../model'
 import { buildTagAllCommand, findUntaggedOccurrences } from '../model/tag-all'
+import { ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 
 export function TagAllPanel({
@@ -16,6 +17,7 @@ export function TagAllPanel({
   onDone: (count: number) => void
   onClose: () => void
 }) {
+  const phraseId = useId()
   const [phrase, setPhrase] = useState(element.name)
   const [wholeWord, setWholeWord] = useState(true)
   const [excludedKeys, setExcludedKeys] = useState<string[]>([])
@@ -52,29 +54,43 @@ export function TagAllPanel({
       aria-label={fill(copy.tagAllHeading, { name: element.name })}
     >
       <h4>{fill(copy.tagAllHeading, { name: element.name })}</h4>
-      <div className="tag-all-controls">
-        <label>
-          {copy.tagAllPhrase}
+      <div className="tag-all-controls ui-row-flex">
+        <div className="ui-search-pill">
+          <label htmlFor={phraseId} className="sr-only">
+            {copy.tagAllPhrase}
+          </label>
           <input
+            id={phraseId}
             type="text"
+            placeholder={copy.tagAllPhrase}
             value={phrase}
             onChange={(event) => {
               setPhrase(event.target.value)
               setExcludedKeys([])
             }}
           />
-        </label>
-        <label className="choice">
-          <input
-            type="checkbox"
-            checked={wholeWord}
-            onChange={(event) => {
-              setWholeWord(event.target.checked)
-              setExcludedKeys([])
-            }}
-          />
-          {copy.tagAllWholeWord}
-        </label>
+          {phrase ? (
+            <button
+              type="button"
+              className="ui-ghost-cue"
+              aria-label={copy.clearSearch}
+              onClick={() => {
+                setPhrase('')
+                setExcludedKeys([])
+              }}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+        <ToggleSwitch
+          checked={wholeWord}
+          label={copy.tagAllWholeWord}
+          onChange={(next) => {
+            setWholeWord(next)
+            setExcludedKeys([])
+          }}
+        />
       </div>
       {matches.length === 0 ? (
         <p className="help">{copy.tagAllNoMatches}</p>

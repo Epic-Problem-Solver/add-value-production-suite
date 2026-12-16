@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   calendarEventKinds,
   newId,
@@ -14,6 +14,7 @@ import {
   saveCalendarIcs,
   type CalendarEntry,
 } from '../schedule/ics'
+import { SegmentedControl } from './controls'
 import { copy, fill } from './copy'
 
 const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
@@ -133,6 +134,8 @@ function CalendarWorkspace({
   const [eventEndDate, setEventEndDate] = useState('')
   const [eventLocationId, setEventLocationId] = useState('')
   const [eventNotes, setEventNotes] = useState('')
+  const eventTitleRef = useRef<HTMLInputElement>(null)
+  const eventFormRef = useRef<HTMLFormElement>(null)
 
   // Prep tasks state
   const [taskTitle, setTaskTitle] = useState('')
@@ -207,6 +210,12 @@ function CalendarWorkspace({
     setEventEndDate(event.endDate ?? '')
     setEventLocationId(event.locationId ?? '')
     setEventNotes(event.notes)
+  }
+
+  function pickCalendarDate(iso: string) {
+    setEventDate(iso)
+    eventFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    eventTitleRef.current?.focus()
   }
 
   function submitEvent(formEvent: FormEvent) {
@@ -320,22 +329,15 @@ function CalendarWorkspace({
           className="calendar-section"
         >
           <div className="calendar-toolbar">
-            <div className="calendar-view-switch" role="group" aria-label="Calendar view">
-              <button
-                type="button"
-                aria-pressed={viewMode === 'month'}
-                onClick={() => setViewMode('month')}
-              >
-                {copy.calendarViewMonth}
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'agenda'}
-                onClick={() => setViewMode('agenda')}
-              >
-                {copy.calendarViewAgenda}
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="Calendar view"
+              value={viewMode}
+              options={[
+                { value: 'month', label: copy.calendarViewMonth },
+                { value: 'agenda', label: copy.calendarViewAgenda },
+              ]}
+              onChange={setViewMode}
+            />
 
             {viewMode === 'month' ? (
               <div className="calendar-month-nav">
@@ -372,9 +374,22 @@ function CalendarWorkspace({
                       className="calendar-cell"
                       data-outside={!cell.inMonth ? 'true' : undefined}
                       data-date={cell.iso}
+                      data-selected={eventDate === cell.iso ? 'true' : undefined}
                       role="gridcell"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => pickCalendarDate(cell.iso)}
                     >
-                      <span className="calendar-cell-day">{cell.dayNum}</span>
+                      <button
+                        type="button"
+                        className="calendar-cell-day ui-ghost-cue"
+                        aria-label={`Select ${cell.iso} for new event`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          pickCalendarDate(cell.iso)
+                        }}
+                      >
+                        {cell.dayNum}
+                      </button>
                       {dayEntries.length > 0 ? (
                         <ul className="calendar-cell-list">
                           {dayEntries.map((entry) => (
@@ -422,21 +437,38 @@ function CalendarWorkspace({
           )}
 
           <div className="calendar-forms-grid">
-            <form className="calendar-card" onSubmit={submitEvent}>
+            <form ref={eventFormRef} className="calendar-card" onSubmit={submitEvent}>
               <h2>{editingEventId ? copy.calendarEditEventHeading : copy.calendarAddEventHeading}</h2>
+              <div className="ui-chip-bar" role="group" aria-label="Event kind quick select">
+                {calendarEventKinds.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-pressed={eventKind === kind}
+                    onClick={() => setEventKind(kind)}
+                  >
+                    {eventKindCopy[kind]}
+                  </button>
+                ))}
+              </div>
               <div className="calendar-form-fields">
                 <label>
-                  {copy.calendarEventTitle}
+                  <span className="ui-inline-label-muted">{copy.calendarEventTitle}</span>
                   <input
+                    ref={eventTitleRef}
                     type="text"
+                    className="ui-inline-input ui-inline-title"
                     required
+                    placeholder={copy.calendarEventTitle}
                     value={eventTitle}
                     onChange={(e) => setEventTitle(e.target.value)}
                   />
                 </label>
                 <label>
-                  {copy.calendarEventKind}
+                  <span className="ui-inline-label-muted">{copy.calendarEventKind}</span>
                   <select
+                    className="ui-select-pill"
                     value={eventKind}
                     onChange={(e) => setEventKind(e.target.value as CalendarEventKind)}
                   >
@@ -448,7 +480,7 @@ function CalendarWorkspace({
                   </select>
                 </label>
                 <label>
-                  {copy.calendarEventDate}
+                  <span className="ui-inline-label-muted">{copy.calendarEventDate}</span>
                   <input
                     type="date"
                     required
@@ -457,7 +489,7 @@ function CalendarWorkspace({
                   />
                 </label>
                 <label>
-                  {copy.calendarEventEndDate}
+                  <span className="ui-inline-label-muted">{copy.calendarEventEndDate}</span>
                   <input
                     type="date"
                     min={eventDate}
@@ -466,8 +498,9 @@ function CalendarWorkspace({
                   />
                 </label>
                 <label>
-                  {copy.calendarEventLocation}
+                  <span className="ui-inline-label-muted">{copy.calendarEventLocation}</span>
                   <select
+                    className="ui-select-pill"
                     value={eventLocationId}
                     onChange={(e) => setEventLocationId(e.target.value)}
                   >
@@ -480,9 +513,11 @@ function CalendarWorkspace({
                   </select>
                 </label>
                 <label className="calendar-field-wide">
-                  {copy.calendarEventNotes}
+                  <span className="ui-inline-label-muted">{copy.calendarEventNotes}</span>
                   <textarea
                     rows={2}
+                    className="ui-inline-textarea"
+                    placeholder={copy.calendarEventNotes}
                     value={eventNotes}
                     onChange={(e) => setEventNotes(e.target.value)}
                   />
@@ -562,60 +597,62 @@ function CalendarWorkspace({
             })}
           </p>
 
-          <form className="calendar-card" onSubmit={submitTask}>
-            <h2>{copy.prepTasksHeading}</h2>
+          <form className="ui-quick-add" aria-label={copy.prepTasksHeading} onSubmit={submitTask}>
             <datalist id={deptListId}>
               {departmentSuggestions.map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
-            <div className="calendar-form-fields">
-              <label>
-                {copy.prepTaskTitle}
-                <input
-                  type="text"
-                  required
-                  value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                />
-              </label>
-              <label>
-                {copy.prepTaskDepartment}
-                <input
-                  type="text"
-                  list={deptListId}
-                  value={taskDept}
-                  onChange={(e) => setTaskDept(e.target.value)}
-                />
-              </label>
-              <label>
-                {copy.prepTaskDueDate}
-                <input
-                  type="date"
-                  value={taskDueDate}
-                  onChange={(e) => setTaskDueDate(e.target.value)}
-                />
-              </label>
-              <label className="calendar-field-wide">
-                {copy.prepTaskNotes}
-                <textarea
-                  rows={2}
-                  value={taskNotes}
-                  onChange={(e) => setTaskNotes(e.target.value)}
-                />
-              </label>
-            </div>
-            <div className="calendar-form-actions">
-              <button type="submit" className="primary">
-                {copy.prepTaskAddAction}
-              </button>
-            </div>
+            <label>
+              <span className="ui-inline-label-muted">{copy.prepTaskTitle}</span>
+              <input
+                type="text"
+                required
+                placeholder={copy.prepTaskTitle}
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+              />
+            </label>
+            <label>
+              <span className="ui-inline-label-muted">{copy.prepTaskDepartment}</span>
+              <input
+                type="text"
+                list={deptListId}
+                placeholder={copy.prepTaskDepartment}
+                value={taskDept}
+                onChange={(e) => setTaskDept(e.target.value)}
+              />
+            </label>
+            <label>
+              <span className="ui-inline-label-muted">{copy.prepTaskDueDate}</span>
+              <input
+                type="date"
+                value={taskDueDate}
+                onChange={(e) => setTaskDueDate(e.target.value)}
+              />
+            </label>
+            <label>
+              <span className="ui-inline-label-muted">{copy.prepTaskNotes}</span>
+              <input
+                type="text"
+                placeholder={copy.prepTaskNotes}
+                value={taskNotes}
+                onChange={(e) => setTaskNotes(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="primary">
+              {copy.prepTaskAddAction}
+            </button>
           </form>
 
           <div className="prep-toolbar">
             <label>
-              {copy.prepTaskFilterDepartment}
-              <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+              <span className="ui-inline-label-muted">{copy.prepTaskFilterDepartment}</span>
+              <select
+                className="ui-select-pill"
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+              >
                 <option value="">{copy.prepAllDepartments}</option>
                 {taskDepartments.map((dept) => (
                   <option key={dept} value={dept}>
@@ -625,8 +662,9 @@ function CalendarWorkspace({
               </select>
             </label>
             <label>
-              {copy.prepTaskFilterStatus}
+              <span className="ui-inline-label-muted">{copy.prepTaskFilterStatus}</span>
               <select
+                className="ui-select-pill"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | 'open' | 'done')}
               >

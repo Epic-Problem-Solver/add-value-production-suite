@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import { estimate, estimateSentence, shootSummary } from '../estimate/estimate'
 import { newId, type AtomicCommand, type Command, type Element, type Project, type Scene } from '../model'
+import { StepperInput } from './controls'
 import { copy, fill } from './copy'
 
 export function Estimator({
@@ -12,6 +13,7 @@ export function Estimator({
   scene: Scene
   onCommand: (command: Command) => void
 }) {
+  const paceId = useId()
   const sentence = useMemo(() => estimateSentence(shootSummary(project)), [project])
   const pages = project.settings.eighthsPerDay / 8
   const suggested = useMemo(() => {
@@ -101,26 +103,24 @@ export function Estimator({
       <div className="estimate-bar">
         <p className="estimate-summary">{sentence}</p>
         <div className="estimate-controls">
-          <label className="estimate-pace">
-            <span>{copy.pagesPerDay}</span>
-            <input
-              type="number"
+          <div className="estimate-pace ui-row-flex">
+            <label htmlFor={paceId} className="ui-inline-label-muted">
+              {copy.pagesPerDay}
+            </label>
+            <StepperInput
+              id={paceId}
+              value={pages}
               min={1}
               step={1}
-              key={project.settings.eighthsPerDay}
-              defaultValue={String(pages)}
-              onBlur={(event) => {
-                const next = Number(event.target.value)
-                if (!Number.isFinite(next) || next < 1) {
-                  event.target.value = String(pages)
-                  return
-                }
+              unit="pg/day"
+              ariaLabel={copy.pagesPerDay}
+              onChange={(next) => {
                 const eighths = Math.max(8, Math.round(next * 8))
                 if (eighths === project.settings.eighthsPerDay) return
                 onCommand({ type: 'set-settings', settings: { eighthsPerDay: eighths } })
               }}
             />
-          </label>
+          </div>
           <button type="button" className="primary" onClick={readScript}>
             {copy.readScript}
           </button>

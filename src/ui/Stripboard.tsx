@@ -62,6 +62,7 @@ import {
 import { formatEighths, stripLabel, stripPaper } from '../schedule/paper'
 import { sortScheduleStrips, type StripSortKey } from '../schedule/sort'
 import { dayTotals, formatClock, type DayTotal } from '../schedule/totals'
+import { SegmentedControl } from './controls'
 import { copy, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { DayOutOfDays } from './DayOutOfDays'
@@ -956,10 +957,14 @@ export function Stripboard({
       ) : null}
       {project && schedule ? (
         <>
-          <form className="element-form" onSubmit={renameSchedule}>
+          <form className="element-form ui-row-flex" onSubmit={renameSchedule}>
             <label>
-              {copy.switchSchedule}
-              <select value={schedule.id} onChange={(event) => switchSchedule(event.target.value)}>
+              <span className="ui-inline-label-muted">{copy.switchSchedule}</span>
+              <select
+                className="ui-select-pill"
+                value={schedule.id}
+                onChange={(event) => switchSchedule(event.target.value)}
+              >
                 {project.schedules.map((item) => (
                   <option key={item.id} value={item.id}>
                     {scheduleOptionLabel(item)}
@@ -968,9 +973,10 @@ export function Stripboard({
               </select>
             </label>
             <label>
-              {copy.scheduleName}
+              <span className="ui-inline-label-muted">{copy.scheduleName}</span>
               <input
                 type="text"
+                className="ui-inline-input ui-inline-title"
                 value={nameValue}
                 onChange={(event) => setNameEdit(event.target.value)}
               />
@@ -982,7 +988,7 @@ export function Stripboard({
               {copy.duplicateSchedule}
             </button>
             <label>
-              {copy.scheduleStartDate}
+              <span className="ui-inline-label-muted">{copy.scheduleStartDate}</span>
               <input
                 type="date"
                 value={schedule.startDate ?? ''}
@@ -990,13 +996,26 @@ export function Stripboard({
               />
             </label>
             <label>
-              {copy.shootUnit}
+              <span className="ui-inline-label-muted">{copy.shootUnit}</span>
               <input
                 type="text"
+                className="ui-inline-input"
                 list="shoot-unit-presets"
                 value={unitValue}
+                placeholder="Main Unit"
                 onChange={(event) => setUnitEdit(event.target.value)}
                 onBlur={(event) => commitUnit(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    commitUnit(event.currentTarget.value)
+                    event.currentTarget.blur()
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault()
+                    setUnitEdit(null)
+                    event.currentTarget.blur()
+                  }
+                }}
               />
             </label>
             <datalist id="shoot-unit-presets">
@@ -1009,29 +1028,16 @@ export function Stripboard({
             </button>
           </form>
           <div className="strip-view-switcher">
-            <div className="strip-toggle-group" role="group" aria-label={copy.stripViewLabel}>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'board'}
-                onClick={() => setViewMode('board')}
-              >
-                {copy.stripViewBoard}
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'geo'}
-                onClick={() => setViewMode('geo')}
-              >
-                {copy.stripViewGeo}
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'dood'}
-                onClick={() => setViewMode('dood')}
-              >
-                {copy.stripViewDood}
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel={copy.stripViewLabel}
+              value={viewMode}
+              options={[
+                { value: 'board', label: copy.stripViewBoard },
+                { value: 'geo', label: copy.stripViewGeo },
+                { value: 'dood', label: copy.stripViewDood },
+              ]}
+              onChange={setViewMode}
+            />
           </div>
           {viewMode === 'geo' ? (
             <GeoStripboard
@@ -1047,20 +1053,32 @@ export function Stripboard({
             <DayOutOfDays project={project} onCommand={onCommand} embedded />
           ) : (
             <>
-          <form className="element-form" onSubmit={addManual}>
+          <form className="element-form ui-quick-add" onSubmit={addManual}>
             <label>
-              {copy.stripTitle}
-              <input type="text" value={title} onChange={(event) => setTitle(event.target.value)} />
+              <span className="ui-inline-label-muted">{copy.stripTitle}</span>
+              <input
+                type="text"
+                value={title}
+                placeholder={copy.stripTitle}
+                onChange={(event) => setTitle(event.target.value)}
+              />
             </label>
             <label>
-              {copy.eighths}
-              <input type="number" min={0} step={1} value={eighths} onChange={(event) => setEighths(event.target.value)} />
+              <span className="ui-inline-label-muted">{copy.eighths}</span>
+              <input
+                type="number"
+                className="ui-cell-num"
+                min={0}
+                step={1}
+                value={eighths}
+                onChange={(event) => setEighths(event.target.value)}
+              />
             </label>
             <button type="submit" disabled={!ready}>
               {copy.addStrip}
             </button>
           </form>
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <button
               type="button"
               aria-pressed={splitView}
@@ -1070,8 +1088,12 @@ export function Stripboard({
             </button>
             {splitView ? (
               <label>
-                {copy.rightPaneLabel}
-                <select value={effectiveRightPane} onChange={(event) => setRightPane(event.target.value)}>
+                <span className="ui-inline-label-muted">{copy.rightPaneLabel}</span>
+                <select
+                  className="ui-select-pill"
+                  value={effectiveRightPane}
+                  onChange={(event) => setRightPane(event.target.value)}
+                >
                   <option value="boneyard">{copy.paneBoneyard}</option>
                   {otherSchedules.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1081,22 +1103,16 @@ export function Stripboard({
                 </select>
               </label>
             ) : null}
-            <div className="strip-toggle-group" role="group" aria-label={copy.stripDensityLabel}>
-              <button
-                type="button"
-                aria-pressed={stripDensity === 'compact'}
-                onClick={() => setStripDensity('compact')}
-              >
-                {copy.stripCompact}
-              </button>
-              <button
-                type="button"
-                aria-pressed={stripDensity === 'detailed'}
-                onClick={() => setStripDensity('detailed')}
-              >
-                {copy.stripDetailed}
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={copy.stripDensityLabel}
+              value={stripDensity}
+              options={[
+                { value: 'compact', label: copy.stripCompact },
+                { value: 'detailed', label: copy.stripDetailed },
+              ]}
+              onChange={setStripDensity}
+            />
             <button type="button" onClick={() => setZoom((current) => stepZoom(current, -1))} disabled={zoom === zoomSteps[0]}>
               {copy.zoomOut}
             </button>
@@ -1104,8 +1120,12 @@ export function Stripboard({
               {copy.zoomIn}
             </button>
             <label>
-              {copy.sortStrips}
-              <select value={sortKey} onChange={(event) => setSortKey(event.target.value as StripSortKey)}>
+              <span className="ui-inline-label-muted">{copy.sortStrips}</span>
+              <select
+                className="ui-select-pill"
+                value={sortKey}
+                onChange={(event) => setSortKey(event.target.value as StripSortKey)}
+              >
                 <option value="set">{copy.sortBySet}</option>
                 <option value="location">{copy.sortLocation}</option>
                 <option value="int-ext">{copy.sortIntExt}</option>
@@ -1115,8 +1135,16 @@ export function Stripboard({
               </select>
             </label>
             <label>
-              {copy.sortThenBy}
-              <select value={sortKey2} onChange={(event) => setSortKey2(event.target.value as StripSortKey | '')}>
+              <span className="ui-inline-label-muted">{copy.sortThenBy}</span>
+              <select
+                className="ui-select-pill"
+                value={sortKey2}
+                onChange={(event) => {
+                  const next = event.target.value as StripSortKey | ''
+                  setSortKey2(next)
+                  if (!next) setSortKey3('')
+                }}
+              >
                 <option value="">{copy.sortNone}</option>
                 <option value="set">{copy.sortBySet}</option>
                 <option value="location">{copy.sortLocation}</option>
@@ -1126,32 +1154,47 @@ export function Stripboard({
                 <option value="story-day">{copy.sortStoryDay}</option>
               </select>
             </label>
-            <label>
-              {copy.sortAndBy}
-              <select value={sortKey3} onChange={(event) => setSortKey3(event.target.value as StripSortKey | '')}>
-                <option value="">{copy.sortNone}</option>
-                <option value="set">{copy.sortBySet}</option>
-                <option value="location">{copy.sortLocation}</option>
-                <option value="int-ext">{copy.sortIntExt}</option>
-                <option value="day-night">{copy.sortDayNight}</option>
-                <option value="cast">{copy.sortCast}</option>
-                <option value="story-day">{copy.sortStoryDay}</option>
-              </select>
-            </label>
+            {sortKey2 ? (
+              <label>
+                <span className="ui-inline-label-muted">{copy.sortAndBy}</span>
+                <select
+                  className="ui-select-pill"
+                  value={sortKey3}
+                  onChange={(event) => setSortKey3(event.target.value as StripSortKey | '')}
+                >
+                  <option value="">{copy.sortNone}</option>
+                  <option value="set">{copy.sortBySet}</option>
+                  <option value="location">{copy.sortLocation}</option>
+                  <option value="int-ext">{copy.sortIntExt}</option>
+                  <option value="day-night">{copy.sortDayNight}</option>
+                  <option value="cast">{copy.sortCast}</option>
+                  <option value="story-day">{copy.sortStoryDay}</option>
+                </select>
+              </label>
+            ) : null}
             <button type="button" onClick={sortBoard} disabled={strips.length === 0}>
               {copy.sortStrips}
             </button>
             <button type="button" onClick={() => addDay(focusedId)}>
               {copy.addDayBreak}
             </button>
-            <form className="element-form" onSubmit={addBanner}>
+            <form className="element-form ui-quick-add" onSubmit={addBanner}>
               <label>
-                {copy.bannerText}
-                <input type="text" value={bannerText} onChange={(event) => setBannerText(event.target.value)} />
+                <span className="ui-inline-label-muted">{copy.bannerText}</span>
+                <input
+                  type="text"
+                  value={bannerText}
+                  placeholder={copy.bannerText}
+                  onChange={(event) => setBannerText(event.target.value)}
+                />
               </label>
               <label>
-                {copy.bannerType}
-                <select value={bannerKind} onChange={(event) => setBannerKind(event.target.value as BannerType)}>
+                <span className="ui-inline-label-muted">{copy.bannerType}</span>
+                <select
+                  className="ui-select-pill"
+                  value={bannerKind}
+                  onChange={(event) => setBannerKind(event.target.value as BannerType)}
+                >
                   <option value="meal">{copy.bannerMeal}</option>
                   <option value="move">{copy.bannerMove}</option>
                   <option value="note">{copy.bannerNote}</option>
@@ -1166,8 +1209,9 @@ export function Stripboard({
             <section className="strip-filter-bar" aria-label={copy.filterBarHeading}>
               {episodes.length > 0 ? (
                 <label>
-                  {copy.stripboardEpisodeFilter}
+                  <span className="ui-inline-label-muted">{copy.stripboardEpisodeFilter}</span>
                   <select
+                    className="ui-select-pill"
                     aria-label={copy.stripboardEpisodeFilter}
                     value={episodeFilterValue}
                     onChange={(event) => onEpisodeFilterChange(event.target.value)}
@@ -1187,8 +1231,9 @@ export function Stripboard({
                 </label>
               ) : null}
               <label>
-                {copy.filterCast}
+                <span className="ui-inline-label-muted">{copy.filterCast}</span>
                 <select
+                  className="ui-select-pill"
                   value={filter.castId}
                   onChange={(event) => setFilter((current) => ({ ...current, castId: event.target.value }))}
                 >
@@ -1201,8 +1246,9 @@ export function Stripboard({
                 </select>
               </label>
               <label>
-                {copy.filterLocation}
+                <span className="ui-inline-label-muted">{copy.filterLocation}</span>
                 <select
+                  className="ui-select-pill"
                   value={filter.locationId}
                   onChange={(event) => setFilter((current) => ({ ...current, locationId: event.target.value }))}
                 >
@@ -1215,8 +1261,9 @@ export function Stripboard({
                 </select>
               </label>
               <label>
-                {copy.filterElement}
+                <span className="ui-inline-label-muted">{copy.filterElement}</span>
                 <select
+                  className="ui-select-pill"
                   value={filter.elementId}
                   onChange={(event) => setFilter((current) => ({ ...current, elementId: event.target.value }))}
                 >
@@ -1228,21 +1275,22 @@ export function Stripboard({
                   ))}
                 </select>
               </label>
+              <SegmentedControl<'' | IntExt>
+                size="sm"
+                ariaLabel={copy.filterIntExt}
+                value={filter.intExt}
+                options={[
+                  { value: '', label: copy.filterAll },
+                  { value: 'INT', label: 'INT' },
+                  { value: 'EXT', label: 'EXT' },
+                  { value: 'INT/EXT', label: 'INT/EXT' },
+                ]}
+                onChange={(intExt) => setFilter((current) => ({ ...current, intExt }))}
+              />
               <label>
-                {copy.filterIntExt}
+                <span className="ui-inline-label-muted">{copy.filterDayNight}</span>
                 <select
-                  value={filter.intExt}
-                  onChange={(event) => setFilter((current) => ({ ...current, intExt: event.target.value as '' | IntExt }))}
-                >
-                  <option value="">{copy.filterAll}</option>
-                  <option value="INT">INT</option>
-                  <option value="EXT">EXT</option>
-                  <option value="INT/EXT">INT/EXT</option>
-                </select>
-              </label>
-              <label>
-                {copy.filterDayNight}
-                <select
+                  className="ui-select-pill"
                   value={filter.dayNight}
                   onChange={(event) =>
                     setFilter((current) => ({ ...current, dayNight: event.target.value as '' | 'day' | 'night' }))
@@ -1255,8 +1303,9 @@ export function Stripboard({
               </label>
               {storyDays.length > 0 ? (
                 <label>
-                  {copy.filterStoryDay}
+                  <span className="ui-inline-label-muted">{copy.filterStoryDay}</span>
                   <select
+                    className="ui-select-pill"
                     value={filter.storyDay}
                     onChange={(event) => setFilter((current) => ({ ...current, storyDay: event.target.value }))}
                   >
@@ -1269,22 +1318,16 @@ export function Stripboard({
                   </select>
                 </label>
               ) : null}
-              <div className="strip-toggle-group" role="group" aria-label={copy.filterModeLabel}>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === 'highlight'}
-                  onClick={() => setFilterMode('highlight')}
-                >
-                  {copy.filterHighlight}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === 'isolate'}
-                  onClick={() => setFilterMode('isolate')}
-                >
-                  {copy.filterIsolate}
-                </button>
-              </div>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={copy.filterModeLabel}
+                value={filterMode}
+                options={[
+                  { value: 'highlight', label: copy.filterHighlight },
+                  { value: 'isolate', label: copy.filterIsolate },
+                ]}
+                onChange={setFilterMode}
+              />
               {filterActive ? (
                 <>
                   <span className="help" role="status">
@@ -1311,9 +1354,9 @@ export function Stripboard({
             <div className="strip-drawer-body">
               <section aria-label={copy.nonShootDaysHeading}>
                 <h3>{copy.nonShootDaysHeading}</h3>
-                <form className="element-form" onSubmit={addNonShootDay}>
+                <form className="element-form ui-quick-add" onSubmit={addNonShootDay}>
                   <label>
-                    {copy.nonShootDate}
+                    <span className="ui-inline-label-muted">{copy.nonShootDate}</span>
                     <input
                       type="date"
                       value={nonShootDate}
@@ -1321,8 +1364,9 @@ export function Stripboard({
                     />
                   </label>
                   <label>
-                    {copy.nonShootKind}
+                    <span className="ui-inline-label-muted">{copy.nonShootKind}</span>
                     <select
+                      className="ui-select-pill"
                       value={nonShootKind}
                       onChange={(event) => setNonShootKind(event.target.value as NonShootDayKind)}
                     >
@@ -1334,10 +1378,11 @@ export function Stripboard({
                     </select>
                   </label>
                   <label>
-                    {copy.nonShootLabel}
+                    <span className="ui-inline-label-muted">{copy.nonShootLabel}</span>
                     <input
                       type="text"
                       value={nonShootLabel}
+                      placeholder={copy.nonShootLabel}
                       onChange={(event) => setNonShootLabel(event.target.value)}
                     />
                   </label>
@@ -1368,10 +1413,14 @@ export function Stripboard({
               {blackoutEntities.length > 0 ? (
                 <section aria-label={copy.blackoutDates}>
                   <h3>{copy.blackoutDates}</h3>
-                  <form className="element-form" onSubmit={addQuickBlackout}>
+                  <form className="element-form ui-quick-add" onSubmit={addQuickBlackout}>
                     <label>
-                      {copy.blackoutDates}
-                      <select value={blackoutTarget} onChange={(event) => setBlackoutTarget(event.target.value)}>
+                      <span className="ui-inline-label-muted">{copy.blackoutDates}</span>
+                      <select
+                        className="ui-select-pill"
+                        value={blackoutTarget}
+                        onChange={(event) => setBlackoutTarget(event.target.value)}
+                      >
                         <option value="">{copy.filterAll}</option>
                         {blackoutEntities.map((item) => (
                           <option key={item.key} value={item.key}>
@@ -1381,7 +1430,7 @@ export function Stripboard({
                       </select>
                     </label>
                     <label>
-                      {copy.blackoutDateInput}
+                      <span className="ui-inline-label-muted">{copy.blackoutDateInput}</span>
                       <input
                         type="date"
                         value={blackoutDate}
@@ -1453,57 +1502,87 @@ export function Stripboard({
               </section>
             </div>
           </details>
-          {strips.length > 0 ? (
-            <div className="element-form">
-              <label>
-                {copy.shootLocation}
-                <select value={bulkLocation} onChange={(event) => setBulkLocation(event.target.value)}>
-                  <option value="">{copy.noShootLocation}</option>
-                  {project.locations.map((location) => (
-                    <option key={location.id} value={location.id}>
-                      {location.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" disabled={bulkLocation.length === 0 || !selectedStrips.some((strip) => strip.kind === 'scene')} onClick={assignLocation}>
-                {copy.assignLocation}
+          {strips.length > 0 && selectedStrips.length > 0 ? (
+            <div className="element-form ui-floating-bar">
+              <div className="ui-row-flex">
+                <strong className="ui-inline-label-muted">
+                  {selectedStrips.length} selected
+                </strong>
+                <label>
+                  <span className="ui-inline-label-muted">{copy.shootLocation}</span>
+                  <select
+                    className="ui-select-pill"
+                    value={bulkLocation}
+                    onChange={(event) => setBulkLocation(event.target.value)}
+                  >
+                    <option value="">{copy.noShootLocation}</option>
+                    {project.locations.map((location) => (
+                      <option key={location.id} value={location.id}>
+                        {location.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={bulkLocation.length === 0 || !selectedStrips.some((strip) => strip.kind === 'scene')}
+                  onClick={assignLocation}
+                >
+                  {copy.assignLocation}
+                </button>
+                {cast.length > 0 ? (
+                  <>
+                    <label>
+                      <span className="ui-inline-label-muted">{copy.sortCast}</span>
+                      <select
+                        className="ui-select-pill"
+                        value={bulkCast}
+                        onChange={(event) => setBulkCast(event.target.value)}
+                      >
+                        <option value="">{copy.sortCast}</option>
+                        {cast.map((element) => (
+                          <option key={element.id} value={element.id}>
+                            {element.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={bulkCast.length === 0 || selectedStrips.length === 0}
+                      onClick={assignCast}
+                    >
+                      {copy.assignCast}
+                    </button>
+                  </>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="ui-ghost-cue"
+                onClick={() => setSelected([])}
+              >
+                {copy.clearFilters}
               </button>
-              {cast.length > 0 ? (
-                <>
-                  <label>
-                    {copy.sortCast}
-                    <select value={bulkCast} onChange={(event) => setBulkCast(event.target.value)}>
-                      <option value="">{copy.sortCast}</option>
-                      {cast.map((element) => (
-                        <option key={element.id} value={element.id}>
-                          {element.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="button" disabled={bulkCast.length === 0 || selectedStrips.length === 0} onClick={assignCast}>
-                    {copy.assignCast}
-                  </button>
-                </>
-              ) : null}
             </div>
           ) : null}
           {project && editingScene ? (
             <>
               <ScenePanel project={project} scene={editingScene} onCommand={onCommand} />
-              <fieldset>
+              <fieldset className="ui-segmented-fieldset">
                 <legend>{copy.sortCast}</legend>
-                {cast.map((element) => (
-                  <label key={element.id}>
-                    <input
-                      type="checkbox"
-                      checked={editingScene.elementIds.includes(element.id)}
-                      onChange={() => toggleCast(editingScene, element.id)}
-                    />
-                    {element.name}
-                  </label>
-                ))}
+                <div className="ui-chip-bar">
+                  {cast.map((element) => (
+                    <label key={element.id} className="choice-pill">
+                      <input
+                        type="checkbox"
+                        checked={editingScene.elementIds.includes(element.id)}
+                        onChange={() => toggleCast(editingScene, element.id)}
+                      />
+                      <span>{element.name}</span>
+                    </label>
+                  ))}
+                </div>
               </fieldset>
             </>
           ) : null}

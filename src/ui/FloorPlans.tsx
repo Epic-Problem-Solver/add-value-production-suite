@@ -1,4 +1,5 @@
 import {
+  useId,
   useMemo,
   useRef,
   useState,
@@ -33,7 +34,10 @@ import {
 } from '../visual/floorplan'
 import { copy } from './copy'
 import { contributeContextMenu } from './context-menu'
+import { InlineInput, StepperInput } from './controls'
 import { setExporting as markExporting } from './update'
+
+const QUICK_LENSES = ['18mm', '24mm', '35mm', '50mm', '85mm', '135mm'] as const
 
 function kindLabel(kind: FloorPlanItemKind): string {
   switch (kind) {
@@ -61,6 +65,7 @@ export function FloorPlans({
   project: Project | undefined
   onCommand: (command: Command) => void
 }) {
+  const planNameId = useId()
   const [planName, setPlanName] = useState('')
   const [planSceneId, setPlanSceneId] = useState('')
   const [activeId, setActiveId] = useState('')
@@ -271,25 +276,30 @@ export function FloorPlans({
   return (
     <section className="visual-screen">
       <form
-        className="element-form ui-card visual-create-card"
+        className={plans.length === 0 ? 'element-form ui-card visual-create-card' : 'ui-quick-add'}
         onSubmit={(event) => {
           event.preventDefault()
           createPlan()
         }}
       >
-        <label>
+        <label htmlFor={planNameId} className={plans.length === 0 ? undefined : 'sr-only'}>
           {copy.floorPlanName}
-          <input
-            type="text"
-            value={planName}
-            placeholder={copy.floorPlanPlaceholder}
-            onChange={(event) => setPlanName(event.target.value)}
-          />
         </label>
+        <input
+          id={planNameId}
+          type="text"
+          value={planName}
+          placeholder={copy.floorPlanPlaceholder}
+          onChange={(event) => setPlanName(event.target.value)}
+        />
         {scenes.length > 0 ? (
           <label>
-            {copy.shotScene}
-            <select value={planSceneId} onChange={(event) => setPlanSceneId(event.target.value)}>
+            <span className={plans.length === 0 ? 'ui-inline-label-muted' : 'sr-only'}>{copy.shotScene}</span>
+            <select
+              className="ui-select-pill"
+              value={planSceneId}
+              onChange={(event) => setPlanSceneId(event.target.value)}
+            >
               <option value="">{copy.noScene}</option>
               {scenes.map((scene) => (
                 <option key={scene.id} value={scene.id}>
@@ -308,10 +318,11 @@ export function FloorPlans({
 
       {active ? (
         <>
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <label>
-              {copy.selectFloorPlan}
+              <span className="ui-inline-label-muted">{copy.selectFloorPlan}</span>
               <select
+                className="ui-select-pill"
                 value={active.id}
                 onChange={(event) => {
                   setActiveId(event.target.value)
@@ -327,8 +338,9 @@ export function FloorPlans({
             </label>
             {scenes.length > 0 ? (
               <label>
-                {copy.shotScene}
+                <span className="ui-inline-label-muted">{copy.shotScene}</span>
                 <select
+                  className="ui-select-pill"
                   aria-label={`${copy.shotScene} (${active.name})`}
                   value={active.sceneId ?? ''}
                   onChange={(event) =>
@@ -348,22 +360,19 @@ export function FloorPlans({
                 </select>
               </label>
             ) : null}
-            <label>
-              {copy.floorPlanNotes}
-              <input
-                type="text"
-                key={`${active.id}:notes:${active.notes}`}
-                defaultValue={active.notes}
-                onBlur={(event) => {
-                  if (event.target.value === active.notes) return
-                  onCommand({
-                    type: 'update-floor-plan',
-                    floorPlanId: active.id,
-                    patch: { notes: event.target.value },
-                  })
-                }}
-              />
-            </label>
+            <InlineInput
+              key={active.id}
+              ariaLabel={copy.floorPlanNotes}
+              placeholder={copy.floorPlanNotes}
+              value={active.notes}
+              onCommit={(next) => {
+                onCommand({
+                  type: 'update-floor-plan',
+                  floorPlanId: active.id,
+                  patch: { notes: next },
+                })
+              }}
+            />
             <button type="button" disabled={holding} onClick={() => void exportPdf()}>
               {copy.exportFloorPlanPdf}
             </button>
@@ -372,6 +381,7 @@ export function FloorPlans({
             </button>
             <button
               type="button"
+              className="btn-danger"
               onClick={() => {
                 onCommand({ type: 'remove-floor-plan', floorPlanId: active.id })
                 setActiveId('')
@@ -583,33 +593,36 @@ export function FloorPlans({
               {selectedItem ? (
                 <div className="floorplan-inspector-fields">
                   <span className="project-group-badge">{kindLabel(selectedItem.kind)}</span>
-                  <label>
-                    {copy.floorPlanItemLabel}
-                    <input
-                      type="text"
-                      key={`${selectedItem.id}:label:${selectedItem.label}`}
-                      defaultValue={selectedItem.label}
-                      onBlur={(event) => {
-                        if (event.target.value === selectedItem.label) return
-                        patchItem(selectedItem.id, (cur) => ({ ...cur, label: event.target.value }))
-                      }}
+                  <div className="ui-prop-item">
+                    <span className="ui-prop-label">{copy.floorPlanItemLabel}</span>
+                    <InlineInput
+                      key={selectedItem.id}
+                      className="ui-inline-title"
+                      ariaLabel={copy.floorPlanItemLabel}
+                      placeholder={copy.floorPlanItemLabel}
+                      value={selectedItem.label}
+                      onCommit={(next) =>
+                        patchItem(selectedItem.id, (cur) => ({ ...cur, label: next }))
+                      }
                     />
-                  </label>
+                  </div>
                   <div className="floorplan-rotate-row">
-                    <label>
-                      {copy.floorPlanItemRotation}
-                      <input
-                        type="number"
+                    <div className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.floorPlanItemRotation}</span>
+                      <FloorPlanStepper
+                        value={Math.round(selectedItem.rotation)}
+                        min={-360}
+                        max={720}
                         step={5}
-                        key={`${selectedItem.id}:rot:${selectedItem.rotation}`}
-                        defaultValue={String(Math.round(selectedItem.rotation))}
-                        onBlur={(event) => {
-                          const parsed = Number(event.target.value)
-                          if (!Number.isFinite(parsed)) return
-                          patchItem(selectedItem.id, (cur) => ({ ...cur, rotation: normalizeAngle(parsed) }))
-                        }}
+                        unit="°"
+                        ariaLabel={copy.floorPlanItemRotation}
+                        decreaseLabel="Step angle counter-clockwise"
+                        increaseLabel="Step angle clockwise"
+                        onChange={(next) =>
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, rotation: normalizeAngle(next) }))
+                        }
                       />
-                    </label>
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -628,97 +641,116 @@ export function FloorPlans({
                     </button>
                   </div>
                   <div className="floorplan-coord-row">
-                    <label>
-                      {copy.floorPlanItemX}
-                      <input
-                        type="number"
+                    <div className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.floorPlanItemX}</span>
+                      <StepperInput
+                        value={Math.round(selectedItem.x)}
+                        min={0}
+                        max={active.width}
                         step={10}
-                        key={`${selectedItem.id}:x:${selectedItem.x}`}
-                        defaultValue={String(Math.round(selectedItem.x))}
-                        onBlur={(event) => {
-                          const parsed = Number(event.target.value)
-                          if (!Number.isFinite(parsed)) return
-                          const pos = clampToPlan(parsed, selectedItem.y, active.width, active.height)
+                        ariaLabel={copy.floorPlanItemX}
+                        onChange={(next) => {
+                          const pos = clampToPlan(next, selectedItem.y, active.width, active.height)
                           patchItem(selectedItem.id, (cur) => ({ ...cur, x: pos.x }))
                         }}
                       />
-                    </label>
-                    <label>
-                      {copy.floorPlanItemY}
-                      <input
-                        type="number"
+                    </div>
+                    <div className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.floorPlanItemY}</span>
+                      <StepperInput
+                        value={Math.round(selectedItem.y)}
+                        min={0}
+                        max={active.height}
                         step={10}
-                        key={`${selectedItem.id}:y:${selectedItem.y}`}
-                        defaultValue={String(Math.round(selectedItem.y))}
-                        onBlur={(event) => {
-                          const parsed = Number(event.target.value)
-                          if (!Number.isFinite(parsed)) return
-                          const pos = clampToPlan(selectedItem.x, parsed, active.width, active.height)
+                        ariaLabel={copy.floorPlanItemY}
+                        onChange={(next) => {
+                          const pos = clampToPlan(selectedItem.x, next, active.width, active.height)
                           patchItem(selectedItem.id, (cur) => ({ ...cur, y: pos.y }))
                         }}
                       />
-                    </label>
+                    </div>
                   </div>
                   {selectedItem.kind === 'camera' ? (
-                    <div className="floorplan-coord-row">
-                      <label>
-                        {copy.floorPlanItemLens}
-                        <select
-                          value={selectedItem.lens ?? '35mm'}
-                          onChange={(event) => {
-                            const lens = event.target.value
-                            patchItem(selectedItem.id, (cur) => ({
-                              ...cur,
-                              lens,
-                              fovDeg: lensToFovDeg(lens),
-                            }))
-                          }}
-                        >
-                          {shotLenses.map((lens) => (
-                            <option key={lens} value={lens}>
+                    <>
+                      <div className="ui-prop-item">
+                        <div className="ui-row-between">
+                          <span className="ui-prop-label">{copy.floorPlanItemLens}</span>
+                          <select
+                            className="ui-select-pill"
+                            aria-label={copy.floorPlanItemLens}
+                            value={selectedItem.lens ?? '35mm'}
+                            onChange={(event) => {
+                              const lens = event.target.value
+                              patchItem(selectedItem.id, (cur) => ({
+                                ...cur,
+                                lens,
+                                fovDeg: lensToFovDeg(lens),
+                              }))
+                            }}
+                          >
+                            {shotLenses.map((lens) => (
+                              <option key={lens} value={lens}>
+                                {lens}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="ui-chip-bar" role="group" aria-label="Focal length presets">
+                          {QUICK_LENSES.map((lens) => (
+                            <button
+                              key={lens}
+                              type="button"
+                              className="ui-chip-btn"
+                              aria-pressed={(selectedItem.lens ?? '35mm') === lens}
+                              onClick={() =>
+                                patchItem(selectedItem.id, (cur) => ({
+                                  ...cur,
+                                  lens,
+                                  fovDeg: lensToFovDeg(lens),
+                                }))
+                              }
+                            >
                               {lens}
-                            </option>
+                            </button>
                           ))}
-                        </select>
-                      </label>
-                      <label>
-                        {copy.floorPlanItemFov}
-                        <input
-                          type="number"
+                        </div>
+                      </div>
+                      <div className="ui-prop-item">
+                        <span className="ui-prop-label">{copy.floorPlanItemFov}</span>
+                        <FloorPlanStepper
+                          value={Math.round(selectedItem.fovDeg ?? 54)}
                           min={5}
                           max={160}
                           step={1}
-                          key={`${selectedItem.id}:fov:${selectedItem.fovDeg ?? 54}`}
-                          defaultValue={String(Math.round(selectedItem.fovDeg ?? 54))}
-                          onBlur={(event) => {
-                            const parsed = Number(event.target.value)
-                            if (!Number.isFinite(parsed) || parsed < 5 || parsed > 160) return
-                            patchItem(selectedItem.id, (cur) => ({ ...cur, fovDeg: parsed }))
-                          }}
+                          unit="°"
+                          ariaLabel={copy.floorPlanItemFov}
+                          decreaseLabel="Narrow field of view"
+                          increaseLabel="Widen field of view"
+                          onChange={(next) =>
+                            patchItem(selectedItem.id, (cur) => ({ ...cur, fovDeg: next }))
+                          }
                         />
-                      </label>
-                    </div>
+                      </div>
+                    </>
                   ) : null}
                   {selectedItem.kind === 'wall' || selectedItem.kind === 'door' || selectedItem.kind === 'arrow' ? (
-                    <label>
-                      {copy.floorPlanItemLength}
-                      <input
-                        type="number"
+                    <div className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.floorPlanItemLength}</span>
+                      <StepperInput
+                        value={Math.round(selectedItem.length ?? 100)}
                         min={20}
                         max={600}
                         step={10}
-                        key={`${selectedItem.id}:len:${selectedItem.length ?? 100}`}
-                        defaultValue={String(Math.round(selectedItem.length ?? 100))}
-                        onBlur={(event) => {
-                          const parsed = Number(event.target.value)
-                          if (!Number.isFinite(parsed) || parsed < 20) return
-                          patchItem(selectedItem.id, (cur) => ({ ...cur, length: parsed }))
-                        }}
+                        ariaLabel={copy.floorPlanItemLength}
+                        onChange={(next) =>
+                          patchItem(selectedItem.id, (cur) => ({ ...cur, length: next }))
+                        }
                       />
-                    </label>
+                    </div>
                   ) : null}
                   <button
                     type="button"
+                    className="btn-danger"
                     onClick={() => {
                       updateItems(active.items.filter((entry) => entry.id !== selectedItem.id))
                       setSelectedId(null)
@@ -754,6 +786,109 @@ export function FloorPlans({
         </>
       ) : null}
     </section>
+  )
+}
+
+function FloorPlanStepper({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  unit,
+  ariaLabel,
+  decreaseLabel,
+  increaseLabel,
+}: {
+  value: number
+  onChange: (next: number) => void
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  ariaLabel: string
+  decreaseLabel: string
+  increaseLabel: string
+}) {
+  const [text, setText] = useState(String(value))
+  const [prev, setPrev] = useState(value)
+  if (value !== prev) {
+    setPrev(value)
+    setText(String(value))
+  }
+
+  function clamp(next: number): number {
+    let clamped = next
+    if (min !== undefined) clamped = Math.max(min, clamped)
+    if (max !== undefined) clamped = Math.min(max, clamped)
+    return Math.round(clamped * 1000) / 1000
+  }
+
+  function stepBy(delta: number) {
+    const next = clamp(value + delta)
+    setText(String(next))
+    if (next !== value) onChange(next)
+  }
+
+  function commitText(raw: string) {
+    const parsed = Number(raw)
+    if (!Number.isFinite(parsed)) {
+      setText(String(value))
+      return
+    }
+    const next = clamp(parsed)
+    setText(String(next))
+    if (next !== value) onChange(next)
+  }
+
+  return (
+    <div className="ui-stepper">
+      <button
+        type="button"
+        className="ui-stepper-btn"
+        aria-label={decreaseLabel}
+        disabled={min !== undefined && value <= min}
+        onClick={() => stepBy(-step)}
+      >
+        −
+      </button>
+      <input
+        type="number"
+        className="ui-stepper-input"
+        value={text}
+        min={min}
+        max={max}
+        step={step}
+        aria-label={ariaLabel}
+        onChange={(event) => {
+          const raw = event.target.value
+          setText(raw)
+          const parsed = Number(raw)
+          if (raw.trim() !== '' && Number.isFinite(parsed)) {
+            const clamped = clamp(parsed)
+            if (clamped !== value) onChange(clamped)
+          }
+        }}
+        onBlur={() => commitText(text)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commitText(text)
+            event.currentTarget.blur()
+          }
+        }}
+      />
+      {unit ? <span className="ui-stepper-unit">{unit}</span> : null}
+      <button
+        type="button"
+        className="ui-stepper-btn"
+        aria-label={increaseLabel}
+        disabled={max !== undefined && value >= max}
+        onClick={() => stepBy(step)}
+      >
+        +
+      </button>
+    </div>
   )
 }
 

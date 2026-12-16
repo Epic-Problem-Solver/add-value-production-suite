@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import type { ImportedScript } from '../import/script'
 import { saveFullBundleZip } from '../export/full-bundle'
 import { saveBundleFile } from '../export/save-bundle'
@@ -26,6 +26,7 @@ import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import type { ProjectSearchHit } from '../search/project-search'
 import { ContextMenuLayer } from './ContextMenu'
+import { InlineInput, SegmentedControl, SegmentedRadioGroup, StepperInput, ToggleSwitch } from './controls'
 import {
   consumeContextMenuContributions,
   contributeContextMenu,
@@ -1924,31 +1925,16 @@ function Appearance({
     { value: 'dark', label: copy.themeDark },
   ]
   return (
-    <section>
+    <section className="settings-form">
       <h2>{copy.appearance}</h2>
-      <fieldset>
-        <legend>{copy.theme}</legend>
-        {options.map((option) => (
-          <label key={option.value} className="choice">
-            <input
-              type="radio"
-              name="theme"
-              value={option.value}
-              checked={choice === option.value}
-              onChange={() => onChoice(option.value)}
-            />
-            {option.label}
-          </label>
-        ))}
-      </fieldset>
-      <label className="choice">
-        <input
-          type="checkbox"
-          checked={tooltipsEnabled}
-          onChange={(event) => onTooltips(event.target.checked)}
-        />
-        {copy.helpTipsSetting}
-      </label>
+      <SegmentedRadioGroup
+        name="theme"
+        legend={copy.theme}
+        value={choice}
+        options={options}
+        onChange={onChoice}
+      />
+      <ToggleSwitch checked={tooltipsEnabled} onChange={onTooltips} label={copy.helpTipsSetting} />
       <p className="help">{copy.themeHelp}</p>
       {persistenceDenied ? <p className="help">{copy.storageMayClear}</p> : null}
       <p className="layout-line" data-testid="layout-line">
@@ -2037,6 +2023,21 @@ function ExportProject({
   )
 }
 
+const commonTimeZones = [
+  'America/Los_Angeles',
+  'America/Denver',
+  'America/Chicago',
+  'America/New_York',
+  'America/Toronto',
+  'America/Vancouver',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+  'UTC',
+] as const
+
 function EditorPrefsPanel({
   scriptInk,
   saveReminderMin,
@@ -2051,25 +2052,32 @@ function EditorPrefsPanel({
   return (
     <section className="settings-form">
       <h2>{copy.editorHeading}</h2>
-      <label>
-        {copy.scriptTextStyle}
-        <select value={scriptInk} onChange={(event) => onInk(event.target.value as ScriptInkMode)}>
-          <option value="default">{copy.scriptInkDefault}</option>
-          <option value="accent-headings">{copy.scriptInkAccentHeadings}</option>
-          <option value="muted-action">{copy.scriptInkMutedAction}</option>
-        </select>
-      </label>
-      <label>
-        {copy.saveReminderLabel}
-        <select
-          value={String(saveReminderMin)}
-          onChange={(event) => onReminder(Number(event.target.value) as SaveReminderMinutes)}
-        >
-          <option value="0">{copy.saveReminderOff}</option>
-          <option value="30">{copy.saveReminder30}</option>
-          <option value="60">{copy.saveReminder60}</option>
-        </select>
-      </label>
+      <div className="ui-prop-item">
+        <span className="ui-prop-label">{copy.scriptTextStyle}</span>
+        <SegmentedControl
+          value={scriptInk}
+          ariaLabel={copy.scriptTextStyle}
+          options={[
+            { value: 'default', label: copy.scriptInkDefault },
+            { value: 'accent-headings', label: copy.scriptInkAccentHeadings },
+            { value: 'muted-action', label: copy.scriptInkMutedAction },
+          ]}
+          onChange={onInk}
+        />
+      </div>
+      <div className="ui-prop-item">
+        <span className="ui-prop-label">{copy.saveReminderLabel}</span>
+        <SegmentedControl
+          value={String(saveReminderMin) as '0' | '30' | '60'}
+          ariaLabel={copy.saveReminderLabel}
+          options={[
+            { value: '0', label: copy.saveReminderOff },
+            { value: '30', label: copy.saveReminder30 },
+            { value: '60', label: copy.saveReminder60 },
+          ]}
+          onChange={(next) => onReminder(Number(next) as SaveReminderMinutes)}
+        />
+      </div>
     </section>
   )
 }
@@ -2081,6 +2089,13 @@ function ProjectSettingsPanel({
   project: Project
   onCommand: (command: Command) => void
 }) {
+  const paperId = useId()
+  const companyId = useId()
+  const hoursId = useId()
+  const tzId = useId()
+  const tzListId = useId()
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
   function changePaper(paper: 'letter' | 'a4') {
     if (paper === project.settings.paper) return
     const profile = profileForPaper(paper)
@@ -2111,64 +2126,92 @@ function ProjectSettingsPanel({
   return (
     <section className="settings-form">
       <h2>{copy.projectSettingsHeading}</h2>
-      <label>
-        {copy.paperSize}
-        <select
-          value={project.settings.paper}
-          onChange={(event) => changePaper(event.target.value as 'letter' | 'a4')}
-        >
-          <option value="letter">{copy.paperLetter}</option>
-          <option value="a4">{copy.paperA4}</option>
-        </select>
-      </label>
-      <label>
-        {copy.productionCompany}
-        <input
-          type="text"
-          key={`${project.id}:company:${project.company ?? ''}`}
-          defaultValue={project.company ?? ''}
-          onBlur={(event) => {
-            const next = event.target.value.trim()
-            if (next === (project.company ?? '')) return
-            onCommand({ type: 'set-project-meta', company: next.length === 0 ? null : next })
-          }}
-        />
-      </label>
-      <label>
-        {copy.dayLengthHours}
-        <input
-          type="number"
-          min={1}
-          step={0.5}
-          key={`${project.id}:hours:${project.settings.dayLengthHours}`}
-          defaultValue={String(project.settings.dayLengthHours)}
-          onBlur={(event) => {
-            const hours = Number(event.target.value)
-            if (!Number.isFinite(hours) || hours <= 0) {
-              event.target.value = String(project.settings.dayLengthHours)
-              return
-            }
-            if (hours === project.settings.dayLengthHours) return
-            onCommand({ type: 'set-settings', settings: { dayLengthHours: hours } })
-          }}
-        />
-      </label>
-      <label>
-        {copy.timeZone}
-        <input
-          type="text"
-          key={`${project.id}:tz:${project.settings.timeZone}`}
-          defaultValue={project.settings.timeZone}
-          onBlur={(event) => {
-            const next = event.target.value.trim()
-            if (!next || next === project.settings.timeZone) {
-              event.target.value = project.settings.timeZone
-              return
-            }
-            onCommand({ type: 'set-settings', settings: { timeZone: next } })
-          }}
-        />
-      </label>
+      <div className="ui-prop-grid">
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={paperId}>
+            {copy.paperSize}
+          </label>
+          <select
+            id={paperId}
+            className="ui-select-pill"
+            value={project.settings.paper}
+            onChange={(event) => changePaper(event.target.value as 'letter' | 'a4')}
+          >
+            <option value="letter">{copy.paperLetter}</option>
+            <option value="a4">{copy.paperA4}</option>
+          </select>
+        </div>
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={companyId}>
+            {copy.productionCompany}
+          </label>
+          <InlineInput
+            id={companyId}
+            key={`${project.id}:company:${project.company ?? ''}`}
+            value={project.company ?? ''}
+            placeholder={copy.productionCompany}
+            onCommit={(raw) => {
+              const next = raw.trim()
+              if (next === (project.company ?? '')) return
+              onCommand({ type: 'set-project-meta', company: next.length === 0 ? null : next })
+            }}
+          />
+        </div>
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={hoursId}>
+            {copy.dayLengthHours}
+          </label>
+          <StepperInput
+            id={hoursId}
+            value={project.settings.dayLengthHours}
+            min={1}
+            max={24}
+            step={0.5}
+            unit="hrs"
+            ariaLabel={copy.dayLengthHours}
+            onChange={(hours) => {
+              if (!Number.isFinite(hours) || hours <= 0 || hours === project.settings.dayLengthHours) return
+              onCommand({ type: 'set-settings', settings: { dayLengthHours: hours } })
+            }}
+          />
+        </div>
+        <div className="ui-prop-item">
+          <div className="ui-row-between">
+            <label className="ui-prop-label" htmlFor={tzId}>
+              {copy.timeZone}
+            </label>
+            <button
+              type="button"
+              className="ui-chip-btn"
+              disabled={project.settings.timeZone === localZone}
+              onClick={() => {
+                if (localZone && localZone !== project.settings.timeZone) {
+                  onCommand({ type: 'set-settings', settings: { timeZone: localZone } })
+                }
+              }}
+            >
+              Use local
+            </button>
+          </div>
+          <InlineInput
+            id={tzId}
+            list={tzListId}
+            key={`${project.id}:tz:${project.settings.timeZone}`}
+            value={project.settings.timeZone}
+            placeholder={localZone}
+            onCommit={(raw) => {
+              const next = raw.trim()
+              if (!next || next === project.settings.timeZone) return
+              onCommand({ type: 'set-settings', settings: { timeZone: next } })
+            }}
+          />
+          <datalist id={tzListId}>
+            {commonTimeZones.map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+        </div>
+      </div>
     </section>
   )
 }

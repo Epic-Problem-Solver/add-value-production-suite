@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { newId, type Command, type Contact, type Location, type LocationPatch, type Project } from '../model'
 import { nominatim } from '../net/nominatim'
 import { listContacts } from '../store/db'
@@ -6,6 +6,13 @@ import { copy, fill } from './copy'
 import { MediaThumb } from './media'
 
 const OFFLINE_ID = 'location-lookup-offline'
+
+function handleEnterCommit(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    event.currentTarget.blur()
+  }
+}
 
 export function Locations({
   project,
@@ -33,7 +40,7 @@ export function Locations({
 
   if (!project) {
     return (
-      <section className="locations-form">
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', width: '100%' }}>
         <p>{copy.locationsEmpty}</p>
       </section>
     )
@@ -41,9 +48,9 @@ export function Locations({
 
   const groups = groupsOf(project)
   return (
-    <section className="locations-form">
-      {project.locations.length === 0 ? <p>{copy.locationsEmpty}</p> : null}
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', width: '100%', minWidth: 0 }}>
       <AddLocationForm key={project.id} onCommand={onCommand} />
+      {project.locations.length === 0 ? <p>{copy.locationsEmpty}</p> : null}
       <datalist id="location-groups">
         {groups.map((group) => (
           <option key={group} value={group} />
@@ -58,17 +65,25 @@ export function Locations({
           onCommand={onCommand}
         />
       ))}
-      <p>{copy.mapAttribution}</p>
-      {online ? null : <p id={OFFLINE_ID}>{copy.lookupOffline}</p>}
+      <p className="help" style={{ margin: 0 }}>
+        {copy.mapAttribution}
+      </p>
+      {online ? null : (
+        <p id={OFFLINE_ID} className="ui-inline-label-muted" style={{ margin: 0 }}>
+          {copy.lookupOffline}
+        </p>
+      )}
     </section>
   )
 }
 
 function AddLocationForm({ onCommand }: { onCommand: (command: Command) => void }) {
   const [name, setName] = useState('')
+  const inputId = useId()
 
   return (
     <form
+      className="ui-quick-add"
       aria-label={copy.addLocation}
       onSubmit={(event) => {
         event.preventDefault()
@@ -81,11 +96,19 @@ function AddLocationForm({ onCommand }: { onCommand: (command: Command) => void 
         setName('')
       }}
     >
-      <label>
+      <label htmlFor={inputId} className="sr-only">
         {copy.locationName}
-        <input value={name} onChange={(event) => setName(event.target.value)} />
       </label>
-      <button type="submit" disabled={name.trim().length === 0}>
+      <input
+        id={inputId}
+        type="text"
+        className="ui-inline-input"
+        style={{ flex: '1 1 14rem' }}
+        placeholder={`+ ${copy.locationName}…`}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <button type="submit" className="primary" disabled={name.trim().length === 0}>
         {copy.addLocation}
       </button>
     </form>
@@ -103,6 +126,7 @@ function LocationCard({
   online: boolean
   onCommand: (command: Command) => void
 }) {
+  const addressInputId = useId()
   const addressRef = useRef<HTMLInputElement>(null)
   const latRef = useRef<HTMLInputElement>(null)
   const lonRef = useRef<HTMLInputElement>(null)
@@ -118,7 +142,8 @@ function LocationCard({
   const [coordsReady, setCoordsReady] = useState(
     () => location.lat !== undefined && location.lon !== undefined,
   )
-  const knownContact = contacts.some((contact) => contact.id === location.contactId)
+  const contactObj = contacts.find((contact) => contact.id === location.contactId)
+  const knownContact = Boolean(contactObj)
   const hospitalKey = [
     location.hospital?.name ?? '',
     location.hospital?.address ?? '',
@@ -206,6 +231,14 @@ function LocationCard({
     const current = location.hospital
     if (current && current.name === name && current.address === address && current.phone === phone) return
     send({ hospital: { name, address, phone, source: 'manual' } })
+  }
+
+  function addBlackoutValue(raw: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return
+    const existing = location.blackoutDates ?? []
+    if (existing.includes(raw)) return
+    const next = [...existing, raw].sort()
+    send({ blackoutDates: next })
   }
 
   function draftPatch(): LocationPatch {
@@ -303,151 +336,273 @@ function LocationCard({
   }
 
   return (
-    <article aria-label={location.name}>
-      <label>
-        {copy.locationName}
-        <input
-          key={`${location.id}:name:${location.name}`}
-          defaultValue={location.name}
-          onBlur={(event) => commitName(event.target)}
-        />
-      </label>
-      <label>
-        {copy.address}
-        <input
-          ref={addressRef}
-          key={`${location.id}:address:${location.address}`}
-          defaultValue={location.address}
-          onChange={(event) => setAddressBlank(event.target.value.trim().length === 0)}
-          onBlur={(event) => commitText('address', location.address, event.target)}
-        />
-      </label>
-      <label>
-        {copy.latitude}
-        <input
-          ref={latRef}
-          key={`${location.id}:lat:${location.lat ?? ''}`}
-          defaultValue={location.lat ?? ''}
-          inputMode="decimal"
-          onChange={syncCoords}
-          onBlur={(event) => commitCoord('lat', location.lat, event.target)}
-        />
-      </label>
-      <label>
-        {copy.longitude}
-        <input
-          ref={lonRef}
-          key={`${location.id}:lon:${location.lon ?? ''}`}
-          defaultValue={location.lon ?? ''}
-          inputMode="decimal"
-          onChange={syncCoords}
-          onBlur={(event) => commitCoord('lon', location.lon, event.target)}
-        />
-      </label>
-      {location.lat !== undefined && location.lon !== undefined ? (
-        <a href={mapHref(location.lat, location.lon)} target="_blank" rel="noreferrer">
-          {`${location.lat}, ${location.lon}`}
-        </a>
-      ) : (
-        <p>{copy.noMapLink}</p>
-      )}
-      <label>
-        {copy.parking}
-        <input
-          key={`${location.id}:parking:${location.parking}`}
-          defaultValue={location.parking}
-          onBlur={(event) => commitText('parking', location.parking, event.target)}
-        />
-      </label>
-      <label>
-        {copy.locationContact}
-        <select
-          value={knownContact ? (location.contactId ?? '') : ''}
-          onChange={(event) => {
-            const contactId = event.target.value
-            send({ contactId: contactId.length === 0 ? null : contactId })
-          }}
-        >
-          <option value=""></option>
-          {contacts.map((contact) => (
-            <option key={contact.id} value={contact.id}>
-              {contact.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {copy.scoutingNotes}
+    <article
+      className="ui-card"
+      aria-label={location.name}
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="ui-row-between">
+        <div className="ui-row-flex" style={{ flex: '1 1 16rem', minWidth: 0 }}>
+          <input
+            type="text"
+            aria-label={copy.locationName}
+            className="ui-inline-input ui-inline-title"
+            style={{ flex: '1 1 10rem' }}
+            key={`${location.id}:name:${location.name}`}
+            defaultValue={location.name}
+            onKeyDown={handleEnterCommit}
+            onBlur={(event) => commitName(event.target)}
+          />
+          <input
+            type="text"
+            aria-label={copy.locationGroup}
+            className="ui-inline-input"
+            style={{ width: '9rem', flex: '0 1 9rem' }}
+            placeholder={copy.locationGroup}
+            key={`${location.id}:group:${location.group ?? ''}`}
+            defaultValue={location.group ?? ''}
+            list="location-groups"
+            onKeyDown={handleEnterCommit}
+            onBlur={(event) => commitGroup(event.target)}
+          />
+        </div>
+
+        <div className="ui-row-flex">
+          {location.lat !== undefined && location.lon !== undefined ? (
+            <a
+              className="ui-pill-btn"
+              data-tone="accent"
+              href={mapHref(location.lat, location.lon)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {`${location.lat}, ${location.lon}`}
+            </a>
+          ) : (
+            <span className="ui-inline-label-muted">{copy.noMapLink}</span>
+          )}
+          {contactObj ? (
+            <span className="ui-pill-btn" data-tone="muted" style={{ cursor: 'default' }}>
+              {contactObj.name}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="ui-ghost-cue"
+            onClick={() => onCommand({ type: 'remove-location', locationId: location.id })}
+          >
+            {copy.removeLocation}
+          </button>
+        </div>
+      </div>
+
+      <div className="ui-prop-grid">
+        <div className="ui-prop-item">
+          <label htmlFor={addressInputId} className="ui-prop-label">
+            {copy.address}
+          </label>
+          <div className="ui-row-flex" style={{ flexWrap: 'nowrap' }}>
+            <input
+              id={addressInputId}
+              ref={addressRef}
+              type="text"
+              className="ui-inline-input"
+              placeholder="Street address…"
+              key={`${location.id}:address:${location.address}`}
+              defaultValue={location.address}
+              onKeyDown={handleEnterCommit}
+              onChange={(event) => setAddressBlank(event.target.value.trim().length === 0)}
+              onBlur={(event) => commitText('address', location.address, event.target)}
+            />
+            <button
+              type="button"
+              disabled={lookUpDisabled}
+              aria-describedby={online ? undefined : OFFLINE_ID}
+              onClick={() => {
+                void lookUpAddress()
+              }}
+            >
+              {copy.lookUpAddress}
+            </button>
+          </div>
+        </div>
+
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.parking}</span>
+          <input
+            type="text"
+            className="ui-inline-input"
+            placeholder="Basecamp / crew parking…"
+            key={`${location.id}:parking:${location.parking}`}
+            defaultValue={location.parking}
+            onKeyDown={handleEnterCommit}
+            onBlur={(event) => commitText('parking', location.parking, event.target)}
+          />
+        </label>
+
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.locationContact}</span>
+          <select
+            className="ui-select-pill"
+            value={knownContact ? (location.contactId ?? '') : ''}
+            onChange={(event) => {
+              const contactId = event.target.value
+              send({ contactId: contactId.length === 0 ? null : contactId })
+            }}
+          >
+            <option value="">None</option>
+            {contacts.map((contact) => (
+              <option key={contact.id} value={contact.id}>
+                {contact.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className="ui-prop-item">
+        <span className="ui-prop-label">{copy.scoutingNotes}</span>
         <textarea
+          rows={2}
+          className="ui-inline-textarea"
+          placeholder="Power, sound, sun direction, load-in notes…"
           key={`${location.id}:notes:${location.scoutingNotes}`}
           defaultValue={location.scoutingNotes}
           onBlur={(event) => commitText('scoutingNotes', location.scoutingNotes, event.target)}
         />
       </label>
-      <label>
-        {copy.locationGroup}
-        <input
-          key={`${location.id}:group:${location.group ?? ''}`}
-          defaultValue={location.group ?? ''}
-          list="location-groups"
-          onBlur={(event) => commitGroup(event.target)}
-        />
-      </label>
-      <label>
-        {copy.hospitalName}
-        <input
-          ref={hospitalNameRef}
-          key={`${location.id}:hname:${hospitalKey}`}
-          defaultValue={location.hospital?.name ?? ''}
-          onBlur={commitHospital}
-        />
-      </label>
-      <label>
-        {copy.hospitalAddress}
-        <input
-          ref={hospitalAddressRef}
-          key={`${location.id}:haddress:${hospitalKey}`}
-          defaultValue={location.hospital?.address ?? ''}
-          onBlur={commitHospital}
-        />
-      </label>
-      <label>
-        {copy.hospitalPhone}
-        <input
-          ref={hospitalPhoneRef}
-          key={`${location.id}:hphone:${hospitalKey}`}
-          defaultValue={location.hospital?.phone ?? ''}
-          onBlur={commitHospital}
-        />
-      </label>
-      <fieldset className="availability-box">
-        <legend>{copy.blackoutDates}</legend>
-        <div className="availability-row">
-          <label>
-            {copy.blackoutDateInput}
+
+      <details className="ui-submenu-disclosure" open>
+        <summary>
+          GPS coordinates &amp; nearest hospital
+          {location.hospital?.name ? ` — ${location.hospital.name}` : ''}
+        </summary>
+        <div className="ui-submenu-body">
+          <div className="ui-prop-grid">
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.latitude}</span>
+              <input
+                ref={latRef}
+                type="text"
+                className="ui-inline-input"
+                placeholder="39.7000"
+                key={`${location.id}:lat:${location.lat ?? ''}`}
+                defaultValue={location.lat ?? ''}
+                inputMode="decimal"
+                onKeyDown={handleEnterCommit}
+                onChange={syncCoords}
+                onBlur={(event) => commitCoord('lat', location.lat, event.target)}
+              />
+            </label>
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.longitude}</span>
+              <input
+                ref={lonRef}
+                type="text"
+                className="ui-inline-input"
+                placeholder="-86.1000"
+                key={`${location.id}:lon:${location.lon ?? ''}`}
+                defaultValue={location.lon ?? ''}
+                inputMode="decimal"
+                onKeyDown={handleEnterCommit}
+                onChange={syncCoords}
+                onBlur={(event) => commitCoord('lon', location.lon, event.target)}
+              />
+            </label>
+          </div>
+
+          <div className="ui-prop-grid">
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.hospitalName}</span>
+              <input
+                ref={hospitalNameRef}
+                type="text"
+                className="ui-inline-input"
+                placeholder="Nearest ER…"
+                key={`${location.id}:hname:${hospitalKey}`}
+                defaultValue={location.hospital?.name ?? ''}
+                onKeyDown={handleEnterCommit}
+                onBlur={commitHospital}
+              />
+            </label>
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.hospitalAddress}</span>
+              <input
+                ref={hospitalAddressRef}
+                type="text"
+                className="ui-inline-input"
+                placeholder="Hospital address…"
+                key={`${location.id}:haddress:${hospitalKey}`}
+                defaultValue={location.hospital?.address ?? ''}
+                onKeyDown={handleEnterCommit}
+                onBlur={commitHospital}
+              />
+            </label>
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.hospitalPhone}</span>
+              <input
+                ref={hospitalPhoneRef}
+                type="tel"
+                className="ui-inline-input"
+                placeholder="Emergency desk…"
+                key={`${location.id}:hphone:${hospitalKey}`}
+                defaultValue={location.hospital?.phone ?? ''}
+                onKeyDown={handleEnterCommit}
+                onBlur={commitHospital}
+              />
+            </label>
+          </div>
+
+          <div className="ui-row-flex">
+            <button
+              type="button"
+              disabled={hospitalDisabled}
+              aria-describedby={online ? undefined : OFFLINE_ID}
+              onClick={() => {
+                void findHospital()
+              }}
+            >
+              {copy.findHospital}
+            </button>
+          </div>
+        </div>
+      </details>
+
+      <div className="ui-row-between">
+        <div className="ui-row-flex">
+          <span className="ui-prop-label">{copy.blackoutDates}</span>
+          <label className="ui-row-flex">
+            <span className="sr-only">{copy.blackoutDateInput}</span>
             <input
               type="date"
+              className="ui-inline-input"
+              style={{ width: 'auto' }}
               value={blackoutDraft}
-              onChange={(event) => setBlackoutDraft(event.target.value)}
+              onChange={(event) => {
+                const val = event.target.value
+                setBlackoutDraft(val)
+                if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+                  addBlackoutValue(val)
+                }
+              }}
             />
           </label>
           <button
             type="button"
-            disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
+            className="ui-ghost-cue"
             onClick={() => {
-              if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
-              const next = [...new Set([...(location.blackoutDates ?? []), blackoutDraft])].sort()
-              send({ blackoutDates: next })
+              addBlackoutValue(blackoutDraft)
               setBlackoutDraft('')
             }}
           >
             {copy.addBlackoutDate}
           </button>
         </div>
+
         {(location.blackoutDates?.length ?? 0) === 0 ? (
-          <p className="help">{copy.noBlackoutDates}</p>
+          <span className="help">{copy.noBlackoutDates}</span>
         ) : (
-          <ul className="date-pill-list">
+          <ul className="date-pill-list" style={{ margin: 0 }}>
             {(location.blackoutDates ?? []).map((date) => (
               <li key={date} className="date-pill">
                 <span>{date}</span>
@@ -465,7 +620,8 @@ function LocationCard({
             ))}
           </ul>
         )}
-      </fieldset>
+      </div>
+
       {(location.photos?.length ?? 0) > 0 ? (
         <div className="location-scout-photos" aria-label="Scout photos">
           {(location.photos ?? []).map((hash, idx) => (
@@ -473,35 +629,10 @@ function LocationCard({
           ))}
         </div>
       ) : null}
-      <p role="status">{status}</p>
-      <div className="location-actions">
-        <button
-          type="button"
-          disabled={lookUpDisabled}
-          aria-describedby={online ? undefined : OFFLINE_ID}
-          onClick={() => {
-            void lookUpAddress()
-          }}
-        >
-          {copy.lookUpAddress}
-        </button>
-        <button
-          type="button"
-          disabled={hospitalDisabled}
-          aria-describedby={online ? undefined : OFFLINE_ID}
-          onClick={() => {
-            void findHospital()
-          }}
-        >
-          {copy.findHospital}
-        </button>
-        <button
-          type="button"
-          onClick={() => onCommand({ type: 'remove-location', locationId: location.id })}
-        >
-          {copy.removeLocation}
-        </button>
-      </div>
+
+      <p role="status" className="ui-inline-label-muted" style={{ margin: 0 }}>
+        {status}
+      </p>
     </article>
   )
 }

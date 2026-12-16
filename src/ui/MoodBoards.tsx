@@ -53,6 +53,7 @@ import {
 } from '../visual/palette'
 import { copy } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
+import { InlineInput, InlineTextarea, SegmentedControl } from './controls'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
 import { setExporting as markExporting } from './update'
@@ -122,6 +123,7 @@ export function MoodBoards({
   const [boardTargetId, setBoardTargetId] = useState('')
   const [scopeFilter, setScopeFilter] = useState<'' | MoodBoardScope>('')
   const [activeId, setActiveId] = useState('')
+  const [renamingBoardId, setRenamingBoardId] = useState<string | null>(null)
   const [boardsOpen, setBoardsOpen] = useState(true)
   const [createFormOpen, setCreateFormOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(true)
@@ -199,6 +201,7 @@ export function MoodBoards({
 
   const switchBoard = useCallback((nextBoardId: string) => {
     setActiveId(nextBoardId)
+    setRenamingBoardId(null)
     setSelectedId(null)
     const saved = viewportsByBoard.current.get(nextBoardId)
     setViewport(saved ? { ...saved } : { ...DEFAULT_VIEWPORT })
@@ -785,6 +788,16 @@ export function MoodBoards({
     '--wb-pan-x': viewport.panX,
     '--wb-pan-y': viewport.panY,
     '--wb-zoom': viewport.zoom,
+    '--color-bg': 'var(--wb-bg)',
+    '--color-surface': 'var(--wb-surface)',
+    '--color-surface-2': 'var(--wb-surface-2)',
+    '--color-text': 'var(--wb-text)',
+    '--color-text-muted': 'var(--wb-text-muted)',
+    '--color-border': 'var(--wb-border)',
+    '--color-hairline': 'var(--wb-hairline)',
+    '--color-hairline-strong': 'var(--wb-hairline-strong)',
+    '--color-accent': 'var(--wb-accent)',
+    '--color-on-accent': 'var(--wb-on-accent)',
   } as CSSProperties
 
   return (
@@ -919,7 +932,44 @@ export function MoodBoards({
               <span className="moodboard-title-sep" aria-hidden="true">
                 /
               </span>
-              <span className="moodboard-active-name">{active.name}</span>
+              {renamingBoardId === active.id ? (
+                <input
+                  type="text"
+                  autoFocus
+                  className="ui-inline-input ui-inline-title"
+                  aria-label={copy.moodBoardName}
+                  defaultValue={active.name}
+                  onBlur={(event) => {
+                    const trimmed = event.target.value.trim()
+                    if (trimmed && trimmed !== active.name) {
+                      onCommand({
+                        type: 'update-mood-board',
+                        moodBoardId: active.id,
+                        patch: { name: trimmed },
+                      })
+                    }
+                    setRenamingBoardId(null)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      event.currentTarget.blur()
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setRenamingBoardId(null)
+                    }
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="moodboard-active-name ui-ghost-cue"
+                  title="Click to rename board"
+                  onClick={() => setRenamingBoardId(active.id)}
+                >
+                  {active.name}
+                </button>
+              )}
               <span className="moodboard-scope-pill">{targetSummary(active)}</span>
             </>
           ) : null}
@@ -1099,20 +1149,22 @@ export function MoodBoards({
 
             {boards.length > 0 ? (
               <div className="moodboard-drawer-section">
-                <label>
-                  {copy.filterByScope}
-                  <select
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.filterByScope}</span>
+                  <SegmentedControl<'' | MoodBoardScope>
+                    size="sm"
+                    ariaLabel={copy.filterByScope}
                     value={scopeFilter}
-                    onChange={(event) => setScopeFilter(event.target.value as '' | MoodBoardScope)}
-                  >
-                    <option value="">{copy.allScopes}</option>
-                    {moodBoardScopes.map((scope) => (
-                      <option key={scope} value={scope}>
-                        {scopeLabel(scope)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: '', label: copy.allScopes },
+                      ...moodBoardScopes.map((scope) => ({
+                        value: scope,
+                        label: scopeLabel(scope),
+                      })),
+                    ]}
+                    onChange={(next) => setScopeFilter(next)}
+                  />
+                </div>
 
                 {filteredBoards.length === 0 ? (
                   <p className="moodboard-empty-note">{copy.moodBoardNoMatchingBoards}</p>
@@ -1185,22 +1237,23 @@ export function MoodBoards({
 
                 {active ? (
                   <>
-                    <label>
-                      {copy.moodBoardNotes}
-                      <input
-                        type="text"
-                        key={`${active.id}:notes:${active.notes}`}
-                        defaultValue={active.notes}
-                        onBlur={(event) => {
-                          if (event.target.value === active.notes) return
+                    <div className="ui-prop-item">
+                      <span className="ui-prop-label">{copy.moodBoardNotes}</span>
+                      <InlineTextarea
+                        key={active.id}
+                        ariaLabel={copy.moodBoardNotes}
+                        placeholder={copy.moodBoardNotes}
+                        rows={2}
+                        value={active.notes}
+                        onCommit={(next) => {
                           onCommand({
                             type: 'update-mood-board',
                             moodBoardId: active.id,
-                            patch: { notes: event.target.value },
+                            patch: { notes: next },
                           })
                         }}
                       />
-                    </label>
+                    </div>
                     <div className="moodboard-drawer-actions">
                       <button
                         type="button"
@@ -1245,6 +1298,7 @@ export function MoodBoards({
                 <label>
                   {copy.moodBoardScope}
                   <select
+                    className="ui-select-pill"
                     value={boardScope}
                     onChange={(event) => {
                       setBoardScope(event.target.value as MoodBoardScope)
@@ -1261,7 +1315,11 @@ export function MoodBoards({
                 {createTargets.length > 0 ? (
                   <label>
                     {copy.moodBoardTarget}
-                    <select value={boardTargetId} onChange={(event) => setBoardTargetId(event.target.value)}>
+                    <select
+                      className="ui-select-pill"
+                      value={boardTargetId}
+                      onChange={(event) => setBoardTargetId(event.target.value)}
+                    >
                       <option value="">{copy.moodBoardNoTarget}</option>
                       {createTargets.map((option) => (
                         <option key={option.id} value={option.id}>
@@ -1481,29 +1539,26 @@ export function MoodBoards({
                       ) : null}
                       <div className="frame-meta">
                         <label>
-                          {copy.moodItemCaption}
-                          <input
-                            type="text"
-                            aria-label={`${copy.moodItemCaption} ${index + 1}`}
-                            key={`${item.id}:caption:${item.caption}`}
-                            defaultValue={item.caption}
-                            onBlur={(event) => {
-                              if (event.target.value === item.caption) return
-                              patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                            }}
+                          <span className="sr-only">{copy.moodItemCaption}</span>
+                          <InlineInput
+                            className="ui-inline-title"
+                            ariaLabel={`${copy.moodItemCaption} ${index + 1}`}
+                            placeholder={copy.moodItemCaption}
+                            value={item.caption}
+                            onCommit={(next) =>
+                              patchItem(item.id, (current) => ({ ...current, caption: next }))
+                            }
                           />
                         </label>
                         <label>
-                          {copy.moodItemNotes}
-                          <input
-                            type="text"
-                            aria-label={`${copy.moodItemNotes} ${index + 1}`}
-                            key={`${item.id}:notes:${item.notes}`}
-                            defaultValue={item.notes}
-                            onBlur={(event) => {
-                              if (event.target.value === item.notes) return
-                              patchItem(item.id, (current) => ({ ...current, notes: event.target.value }))
-                            }}
+                          <span className="sr-only">{copy.moodItemNotes}</span>
+                          <InlineInput
+                            ariaLabel={`${copy.moodItemNotes} ${index + 1}`}
+                            placeholder={copy.moodItemNotes}
+                            value={item.notes}
+                            onCommit={(next) =>
+                              patchItem(item.id, (current) => ({ ...current, notes: next }))
+                            }
                           />
                         </label>
                       </div>
@@ -1540,43 +1595,36 @@ export function MoodBoards({
 
                   {kind === 'note' ? (
                     <div className="moodboard-note-body">
-                      <input
-                        type="text"
-                        aria-label={`${copy.moodBoardNoteTitle} ${index + 1}`}
+                      <InlineInput
+                        ariaLabel={`${copy.moodBoardNoteTitle} ${index + 1}`}
                         placeholder={copy.moodBoardNoteTitle}
-                        key={`${item.id}:caption:${item.caption}`}
-                        defaultValue={item.caption}
-                        onBlur={(event) => {
-                          if (event.target.value === item.caption) return
-                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                        }}
+                        value={item.caption}
+                        onCommit={(next) =>
+                          patchItem(item.id, (current) => ({ ...current, caption: next }))
+                        }
                       />
-                      <textarea
-                        aria-label={`${copy.moodBoardNoteBody} ${index + 1}`}
+                      <InlineTextarea
+                        ariaLabel={`${copy.moodBoardNoteBody} ${index + 1}`}
                         placeholder={copy.moodBoardNoteBody}
-                        key={`${item.id}:notes:${item.notes}`}
-                        defaultValue={item.notes}
-                        onBlur={(event) => {
-                          if (event.target.value === item.notes) return
-                          patchItem(item.id, (current) => ({ ...current, notes: event.target.value }))
-                        }}
+                        rows={3}
+                        value={item.notes}
+                        onCommit={(next) =>
+                          patchItem(item.id, (current) => ({ ...current, notes: next }))
+                        }
                       />
                     </div>
                   ) : null}
 
                   {kind === 'heading' ? (
                     <div className="moodboard-heading-body">
-                      <input
-                        type="text"
+                      <InlineInput
                         className="moodboard-heading-input"
-                        aria-label={`${copy.moodBoardHeadingText} ${index + 1}`}
+                        ariaLabel={`${copy.moodBoardHeadingText} ${index + 1}`}
                         placeholder={copy.moodBoardHeadingText}
-                        key={`${item.id}:caption:${item.caption}`}
-                        defaultValue={item.caption}
-                        onBlur={(event) => {
-                          if (event.target.value === item.caption) return
-                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                        }}
+                        value={item.caption}
+                        onCommit={(next) =>
+                          patchItem(item.id, (current) => ({ ...current, caption: next }))
+                        }
                       />
                     </div>
                   ) : null}
@@ -1606,32 +1654,26 @@ export function MoodBoards({
                       <span className="moodboard-swatch-rgb">
                         {formatSwatchLabel(item.swatch ?? DEFAULT_SWATCH)}
                       </span>
-                      <input
-                        type="text"
-                        aria-label={`${copy.moodItemCaption} ${index + 1}`}
+                      <InlineInput
+                        ariaLabel={`${copy.moodItemCaption} ${index + 1}`}
                         placeholder={copy.moodItemCaption}
-                        key={`${item.id}:caption:${item.caption}`}
-                        defaultValue={item.caption}
-                        onBlur={(event) => {
-                          if (event.target.value === item.caption) return
-                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                        }}
+                        value={item.caption}
+                        onCommit={(next) =>
+                          patchItem(item.id, (current) => ({ ...current, caption: next }))
+                        }
                       />
                     </div>
                   ) : null}
 
                   {kind === 'frame' ? (
                     <div className="moodboard-frame-head">
-                      <input
-                        type="text"
-                        aria-label={`${copy.moodBoardFrameLabel} ${index + 1}`}
+                      <InlineInput
+                        ariaLabel={`${copy.moodBoardFrameLabel} ${index + 1}`}
                         placeholder={copy.moodBoardFrameLabel}
-                        key={`${item.id}:caption:${item.caption}`}
-                        defaultValue={item.caption}
-                        onBlur={(event) => {
-                          if (event.target.value === item.caption) return
-                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                        }}
+                        value={item.caption}
+                        onCommit={(next) =>
+                          patchItem(item.id, (current) => ({ ...current, caption: next }))
+                        }
                       />
                     </div>
                   ) : null}

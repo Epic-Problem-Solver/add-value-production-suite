@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { newId, type Command, type Project, type Scene } from '../model'
+import { InlineInput, InlineTextarea } from './controls'
 import { copy } from './copy'
+
+const minutePresets = [15, 30, 45, 60, 90] as const
 
 export function ScenePanel({
   project,
@@ -13,7 +16,29 @@ export function ScenePanel({
 }) {
   const [locationName, setLocationName] = useState('')
   const [addingLocation, setAddingLocation] = useState(false)
+  const setId = useId()
+  const storyDayId = useId()
+  const locationSelectId = useId()
+  const newLocationId = useId()
+  const notesId = useId()
+  const synopsisId = useId()
+  const prepId = useId()
+  const shootId = useId()
   const showAddLocation = addingLocation || project.locations.length === 0
+
+  const existingStoryDays = useMemo(() => {
+    const seen = new Set<string>()
+    const days: string[] = []
+    for (const item of project.scenes) {
+      const value = item.storyDay?.trim()
+      if (!value) continue
+      const key = value.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      days.push(value)
+    }
+    return days
+  }, [project.scenes])
 
   function patch(next: Command) {
     onCommand(next)
@@ -35,19 +60,21 @@ export function ScenePanel({
     })
   }
 
-  function commitMinutes(raw: string, current: number | undefined, field: 'estPrepMin' | 'estShootMin', input: HTMLInputElement) {
+  function commitMinutes(raw: string, current: number | undefined, field: 'estPrepMin' | 'estShootMin') {
     const trimmed = raw.trim()
     if (trimmed.length === 0) {
       if (current === undefined) return
       patch({ type: 'update-scene', sceneId: scene.id, patch: { [field]: null } })
       return
     }
-    if (!/^\d+$/.test(trimmed)) {
-      input.value = current === undefined ? '' : String(current)
-      return
-    }
+    if (!/^\d+$/.test(trimmed)) return
     const minutes = Number(trimmed)
     if (minutes === current) return
+    patch({ type: 'update-scene', sceneId: scene.id, patch: { [field]: minutes } })
+  }
+
+  function setPresetMinutes(minutes: number, current: number | undefined, field: 'estPrepMin' | 'estShootMin') {
+    if (current === minutes) return
     patch({ type: 'update-scene', sceneId: scene.id, patch: { [field]: minutes } })
   }
 
@@ -69,32 +96,67 @@ export function ScenePanel({
     setAddingLocation(false)
   }
 
+  const timeParts: string[] = []
+  if (scene.estPrepMin !== undefined) timeParts.push(`Prep ${scene.estPrepMin}m`)
+  if (scene.estShootMin !== undefined) timeParts.push(`Shoot ${scene.estShootMin}m`)
+  const timeSummary = timeParts.join(' · ')
+
   return (
     <section className="scene-panel ui-card">
       <h2>{scene.heading}</h2>
-      <div className="field-grid-2">
-        <label>
-          {copy.setName}
-          <input
-            key={`${scene.id}:set:${scene.set}`}
-            defaultValue={scene.set}
-            onBlur={(event) => commitText(scene.set, event.target.value, 'set')}
+      <div className="ui-prop-grid">
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={setId}>
+            {copy.setName}
+          </label>
+          <InlineInput
+            id={setId}
+            key={`${scene.id}:set`}
+            value={scene.set}
+            placeholder={copy.setName}
+            onCommit={(next) => commitText(scene.set, next, 'set')}
           />
-        </label>
-        <label>
-          {copy.storyDay}
-          <input
-            key={`${scene.id}:day:${scene.storyDay ?? ''}`}
-            defaultValue={scene.storyDay ?? ''}
-            onBlur={(event) => commitStoryDay(event.target.value)}
+        </div>
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={storyDayId}>
+            {copy.storyDay}
+          </label>
+          <InlineInput
+            id={storyDayId}
+            key={`${scene.id}:day`}
+            value={scene.storyDay ?? ''}
+            placeholder={copy.storyDay}
+            onCommit={commitStoryDay}
           />
-        </label>
+          {existingStoryDays.length > 0 ? (
+            <div className="ui-chip-bar" aria-label={copy.storyDay}>
+              {existingStoryDays.slice(0, 6).map((day) => {
+                const active = (scene.storyDay ?? '').trim().toLowerCase() === day.toLowerCase()
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-pressed={active}
+                    onClick={() => commitStoryDay(day)}
+                  >
+                    {day}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+        </div>
       </div>
       {project.locations.length === 0 ? <p className="help">{copy.locationsEmpty}</p> : null}
-      <div className="scene-location-row">
-        <label>
-          {copy.shootLocation}
+      <div className="scene-location-row ui-row-flex">
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={locationSelectId}>
+            {copy.shootLocation}
+          </label>
           <select
+            id={locationSelectId}
+            className="ui-select-pill"
             value={scene.locationId ?? ''}
             onChange={(event) => {
               const locationId = event.target.value
@@ -112,11 +174,11 @@ export function ScenePanel({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {project.locations.length > 0 ? (
           <button
             type="button"
-            className="btn-ghost"
+            className="ui-ghost-cue"
             aria-expanded={addingLocation}
             onClick={() => setAddingLocation((open) => !open)}
           >
@@ -126,59 +188,112 @@ export function ScenePanel({
       </div>
       {showAddLocation ? (
         <form
-          className="scene-add-location-form"
+          className="scene-add-location-form ui-quick-add"
           onSubmit={(event) => {
             event.preventDefault()
             addLocation()
           }}
         >
-          <label>
+          <label htmlFor={newLocationId} className="sr-only">
             {copy.locationName}
-            <input value={locationName} onChange={(event) => setLocationName(event.target.value)} />
           </label>
+          <input
+            id={newLocationId}
+            className="ui-inline-input"
+            placeholder={copy.locationName}
+            value={locationName}
+            onChange={(event) => setLocationName(event.target.value)}
+          />
           <button type="submit" disabled={locationName.trim().length === 0}>
             {copy.addLocation}
           </button>
         </form>
       ) : null}
-      <label>
-        {copy.sceneNotes}
-        <textarea
-          key={`${scene.id}:notes:${scene.notes}`}
-          defaultValue={scene.notes}
-          onBlur={(event) => commitText(scene.notes, event.target.value, 'notes')}
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={notesId}>
+          {copy.sceneNotes}
+        </label>
+        <InlineTextarea
+          id={notesId}
+          key={`${scene.id}:notes`}
+          value={scene.notes}
+          placeholder={copy.sceneNotes}
+          onCommit={(next) => commitText(scene.notes, next, 'notes')}
         />
-      </label>
+      </div>
       <details className="ui-submenu-disclosure">
-        <summary>{copy.breakdownMoreSceneDetails}</summary>
+        <summary>
+          <span>{copy.breakdownMoreSceneDetails}</span>
+          {timeSummary ? <span className="pill">{timeSummary}</span> : null}
+        </summary>
         <div className="ui-submenu-body">
-          <label>
-            {copy.synopsis}
-            <textarea
-              key={`${scene.id}:synopsis:${scene.synopsis}`}
-              defaultValue={scene.synopsis}
-              onBlur={(event) => commitText(scene.synopsis, event.target.value, 'synopsis')}
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={synopsisId}>
+              {copy.synopsis}
+            </label>
+            <InlineTextarea
+              id={synopsisId}
+              key={`${scene.id}:synopsis`}
+              value={scene.synopsis}
+              placeholder={copy.synopsis}
+              onCommit={(next) => commitText(scene.synopsis, next, 'synopsis')}
             />
-          </label>
-          <div className="field-grid-2">
-            <label>
-              {copy.prepMinutes}
-              <input
+          </div>
+          <div className="ui-prop-grid">
+            <div className="ui-prop-item">
+              <label className="ui-prop-label" htmlFor={prepId}>
+                {copy.prepMinutes}
+              </label>
+              <InlineInput
+                id={prepId}
                 inputMode="numeric"
                 key={`${scene.id}:prep:${scene.estPrepMin ?? ''}`}
-                defaultValue={scene.estPrepMin ?? ''}
-                onBlur={(event) => commitMinutes(event.target.value, scene.estPrepMin, 'estPrepMin', event.target)}
+                value={scene.estPrepMin === undefined ? '' : String(scene.estPrepMin)}
+                placeholder="0"
+                onCommit={(next) => commitMinutes(next, scene.estPrepMin, 'estPrepMin')}
               />
-            </label>
-            <label>
-              {copy.shootMinutes}
-              <input
+              <div className="ui-chip-bar">
+                {minutePresets.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-label={`${copy.prepMinutes} ${mins}m`}
+                    aria-pressed={scene.estPrepMin === mins}
+                    onClick={() => setPresetMinutes(mins, scene.estPrepMin, 'estPrepMin')}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="ui-prop-item">
+              <label className="ui-prop-label" htmlFor={shootId}>
+                {copy.shootMinutes}
+              </label>
+              <InlineInput
+                id={shootId}
                 inputMode="numeric"
                 key={`${scene.id}:shoot:${scene.estShootMin ?? ''}`}
-                defaultValue={scene.estShootMin ?? ''}
-                onBlur={(event) => commitMinutes(event.target.value, scene.estShootMin, 'estShootMin', event.target)}
+                value={scene.estShootMin === undefined ? '' : String(scene.estShootMin)}
+                placeholder="0"
+                onCommit={(next) => commitMinutes(next, scene.estShootMin, 'estShootMin')}
               />
-            </label>
+              <div className="ui-chip-bar">
+                {minutePresets.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-label={`${copy.shootMinutes} ${mins}m`}
+                    aria-pressed={scene.estShootMin === mins}
+                    onClick={() => setPresetMinutes(mins, scene.estShootMin, 'estShootMin')}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </details>

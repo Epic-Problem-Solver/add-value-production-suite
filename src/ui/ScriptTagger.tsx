@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { newId, type Command, type Element, type Project, type Scene } from '../model'
 import {
   occurrenceOf,
@@ -29,6 +29,10 @@ export function ScriptTagger({
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
+  const manualInputRef = useRef<HTMLInputElement>(null)
+  const manualNameId = useId()
+  const manualCategoryId = useId()
+  const editSceneTextId = useId()
   const selectionRef = useRef<QuoteSelection | null>(null)
   const [selection, setSelection] = useState<QuoteSelection | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -168,6 +172,20 @@ export function ScriptTagger({
     return () => window.removeEventListener('keydown', onKey)
   }, [menuOpen])
 
+  useEffect(() => {
+    if (manualOpen && !locked) {
+      manualInputRef.current?.focus()
+    }
+  }, [locked, manualOpen])
+
+  const existingSuggestions = useMemo(() => {
+    const onScene = new Set(scene.elementIds)
+    const needle = manualName.trim().toLowerCase()
+    return project.elements
+      .filter((item) => !onScene.has(item.id) && (needle.length === 0 || item.name.toLowerCase().includes(needle)))
+      .slice(0, 8)
+  }, [manualName, project.elements, scene.elementIds])
+
   function addManual() {
     const name = manualName.trim()
     const category = categoryById.get(manualCategory)
@@ -271,26 +289,75 @@ export function ScriptTagger({
             addManual()
           }}
         >
-          <div className="field-grid-2">
-            <label>
-              {copy.elementName}
+          <div className="ui-prop-grid">
+            <div className="ui-prop-item">
+              <label className="ui-prop-label" htmlFor={manualNameId}>
+                {copy.elementName}
+              </label>
               <input
+                ref={manualInputRef}
+                id={manualNameId}
                 type="text"
+                className="ui-inline-input"
+                placeholder={copy.elementName}
                 aria-label={`${copy.elementName}, this scene`}
                 value={manualName}
                 onChange={(event) => setManualName(event.target.value)}
               />
-            </label>
-            <label>
-              {copy.sceneCategory}
-              <select value={manualCategory} onChange={(event) => setManualCategory(event.target.value)}>
+              {existingSuggestions.length > 0 ? (
+                <div className="ui-chip-bar">
+                  {existingSuggestions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="ui-chip-btn"
+                      onClick={() => {
+                        setManualName(item.name)
+                        if (item.categoryIds[0]) setManualCategory(item.categoryIds[0])
+                        manualInputRef.current?.focus()
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div className="ui-prop-item">
+              <div className="ui-row-between">
+                <label className="ui-prop-label" htmlFor={manualCategoryId}>
+                  {copy.sceneCategory}
+                </label>
+                <select
+                  id={manualCategoryId}
+                  className="ui-select-pill"
+                  value={manualCategory}
+                  onChange={(event) => setManualCategory(event.target.value)}
+                >
+                  {project.categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="ui-chip-bar">
                 {project.categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
+                  <button
+                    key={category.id}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-pressed={manualCategory === category.id}
+                    onClick={() => setManualCategory(category.id)}
+                  >
+                    <span className="chip chip-sm" data-color={category.color}>
+                      {category.letter}
+                    </span>
+                    <span>{category.name}</span>
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
           </div>
           <div className="tagger-drawer-actions">
             <button
@@ -305,9 +372,13 @@ export function ScriptTagger({
       ) : null}
       {editTextOpen && !locked ? (
         <div className="tagger-drawer-form">
-          <label>
-            {copy.sceneText}
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={editSceneTextId}>
+              {copy.sceneText}
+            </label>
             <textarea
+              id={editSceneTextId}
+              className="ui-inline-textarea"
               key={`${scene.id}:${body}`}
               defaultValue={body}
               onBlur={(event) => {
@@ -316,7 +387,7 @@ export function ScriptTagger({
                 onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
               }}
             />
-          </label>
+          </div>
         </div>
       ) : null}
       {tagAllOpen && activeElement && project.script ? (

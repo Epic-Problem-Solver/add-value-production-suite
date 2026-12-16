@@ -14,6 +14,7 @@ import {
 import { effectivePrepStatus } from '../model/continuity'
 import { listContacts } from '../store/db'
 import { ContinuityMatrix } from './ContinuityMatrix'
+import { InlineInput, InlineTextarea, SegmentedControl } from './controls'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { copy, fill } from './copy'
 import { ExportElements } from './ExportElements'
@@ -72,7 +73,13 @@ export function Categories({
   const [tagAllOpenForId, setTagAllOpenForId] = useState<string | null>(null)
   const [contacts, setContacts] = useState<Contact[]>([])
   const profilePhotoInputRef = useRef<HTMLInputElement>(null)
+  const addCategoryId = useId()
+  const profileNameId = useId()
+  const profileNotesId = useId()
+  const profileStatusId = useId()
+  const profileVendorId = useId()
   const profileVendorListId = useId()
+  const blackoutDateId = useId()
 
   useEffect(() => {
     let cancel = false
@@ -233,20 +240,23 @@ export function Categories({
         <span className="meta-pill">{project.categories.length}</span>
       </div>
       <form
-        className="element-form categories-add-form"
+        className="element-form categories-add-form ui-quick-add"
         onSubmit={(event) => {
           event.preventDefault()
           addCategory()
         }}
       >
-        <label>
+        <label htmlFor={addCategoryId} className="sr-only">
           {copy.categoryName}
-          <input
-            type="text"
-            value={categoryName}
-            onChange={(event) => setCategoryName(event.target.value)}
-          />
         </label>
+        <input
+          id={addCategoryId}
+          type="text"
+          className="ui-inline-input"
+          placeholder={copy.categoryName}
+          value={categoryName}
+          onChange={(event) => setCategoryName(event.target.value)}
+        />
         <button type="submit" className="primary" disabled={categoryName.trim().length === 0}>
           {copy.addCategory}
         </button>
@@ -292,35 +302,27 @@ export function Categories({
               {category.letter}
             </span>
             <label className="category-name-field">
-              {copy.categoryName}
-              <input
-                type="text"
-                aria-label={`${copy.categoryName}, ${category.name}`}
+              <span className="sr-only">{copy.categoryName}</span>
+              <InlineInput
+                ariaLabel={`${copy.categoryName}, ${category.name}`}
                 key={`${category.id}-name-${category.name}`}
-                defaultValue={category.name}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (!next || next === category.name) {
-                    event.target.value = category.name
-                    return
-                  }
+                value={category.name}
+                onCommit={(raw) => {
+                  const next = raw.trim()
+                  if (!next || next === category.name) return
                   onCommand({ type: 'update-category', categoryId: category.id, patch: { name: next } })
                 }}
               />
             </label>
             <label className="category-letter-field">
-              {copy.categoryLetter}
-              <input
-                type="text"
-                aria-label={`${copy.categoryLetter}, ${category.name}`}
+              <span className="sr-only">{copy.categoryLetter}</span>
+              <InlineInput
+                ariaLabel={`${copy.categoryLetter}, ${category.name}`}
                 key={`${category.id}-letter-${category.letter}`}
-                defaultValue={category.letter}
-                onBlur={(event) => {
-                  const next = event.target.value.trim()
-                  if (!next || next === category.letter) {
-                    event.target.value = category.letter
-                    return
-                  }
+                value={category.letter}
+                onCommit={(raw) => {
+                  const next = raw.trim()
+                  if (!next || next === category.letter) return
                   onCommand({ type: 'update-category', categoryId: category.id, patch: { letter: next } })
                 }}
               />
@@ -627,73 +629,104 @@ export function Categories({
 
               {profile ? (
                 <section className="element-profile ui-card" aria-label={copy.elementProfile}>
+                  <h3 className="sr-only">{elementLabel(profile)}</h3>
                   <div className="ui-card-head">
-                    <h3>{elementLabel(profile)}</h3>
+                    <div className="ui-row-flex">
+                      {profile.castId ? <span className="meta-pill">{profile.castId}</span> : null}
+                      <label htmlFor={profileNameId} className="sr-only">
+                        {copy.profileName}
+                      </label>
+                      <InlineInput
+                        id={profileNameId}
+                        key={`${profile.id}:name:${profile.name}`}
+                        className="ui-inline-title-lg"
+                        value={profile.name}
+                        placeholder={copy.profileName}
+                        onCommit={(raw) => {
+                          const next = raw.trim()
+                          if (!next || next === profile.name) return
+                          onCommand({ type: 'update-element', elementId: profile.id, patch: { name: next } })
+                        }}
+                      />
+                    </div>
                     <button type="button" className="btn-ghost" onClick={() => onProfile(null)}>
                       {copy.close}
                     </button>
                   </div>
-                  <label>
-                    {copy.profileName}
-                    <input
-                      key={`${profile.id}:name:${profile.name}`}
-                      defaultValue={profile.name}
-                      onBlur={(event) => {
-                        const next = event.target.value.trim()
-                        if (!next || next === profile.name) {
-                          event.target.value = profile.name
-                          return
-                        }
-                        onCommand({ type: 'update-element', elementId: profile.id, patch: { name: next } })
-                      }}
-                    />
-                  </label>
-                  <label>
-                    {copy.elementNotes}
-                    <textarea
+                  <div className="ui-prop-item">
+                    <label className="ui-prop-label" htmlFor={profileNotesId}>
+                      {copy.elementNotes}
+                    </label>
+                    <InlineTextarea
+                      id={profileNotesId}
                       key={`${profile.id}:notes:${profile.notes}`}
-                      defaultValue={profile.notes}
-                      onBlur={(event) => {
-                        if (event.target.value === profile.notes) return
+                      value={profile.notes}
+                      placeholder={copy.elementNotes}
+                      onCommit={(next) => {
+                        if (next === profile.notes) return
                         onCommand({
                           type: 'update-element',
                           elementId: profile.id,
-                          patch: { notes: event.target.value },
+                          patch: { notes: next },
                         })
                       }}
                     />
-                  </label>
-                  <div className="element-prep-grid">
-                    <label>
-                      {copy.prepStatusLabel}
-                      <select
+                  </div>
+                  <div className="ui-prop-grid">
+                    <div className="ui-prop-item">
+                      <div className="ui-row-between">
+                        <label className="ui-prop-label" htmlFor={profileStatusId}>
+                          {copy.prepStatusLabel}
+                        </label>
+                        <select
+                          id={profileStatusId}
+                          className="ui-select-pill"
+                          value={effectivePrepStatus(profile)}
+                          onChange={(event) =>
+                            onCommand({
+                              type: 'update-element',
+                              elementId: profile.id,
+                              patch: { prepStatus: event.target.value as PrepStatus },
+                            })
+                          }
+                        >
+                          {prepStatuses.map((status) => (
+                            <option key={status} value={status}>
+                              {prepStatusCopy[status]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <SegmentedControl
+                        size="sm"
+                        ariaLabel={`${copy.prepStatusLabel} options`}
                         value={effectivePrepStatus(profile)}
-                        onChange={(event) =>
+                        options={prepStatuses.map((status) => ({
+                          value: status,
+                          label: prepStatusCopy[status],
+                        }))}
+                        onChange={(next) =>
                           onCommand({
                             type: 'update-element',
                             elementId: profile.id,
-                            patch: { prepStatus: event.target.value as PrepStatus },
+                            patch: { prepStatus: next },
                           })
                         }
-                      >
-                        {prepStatuses.map((status) => (
-                          <option key={status} value={status}>
-                            {prepStatusCopy[status]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {copy.prepVendorLabel}
-                      <input
-                        type="text"
+                      />
+                    </div>
+                    <div className="ui-prop-item">
+                      <label className="ui-prop-label" htmlFor={profileVendorId}>
+                        {copy.prepVendorLabel}
+                      </label>
+                      <InlineInput
+                        id={profileVendorId}
                         list={profileVendorListId}
                         placeholder={copy.prepVendorPlaceholder}
                         key={`${profile.id}:vendor:${profile.vendor ?? ''}`}
-                        defaultValue={profile.vendor ?? ''}
-                        onBlur={(event) => updateProfileVendor(profile, event.target.value)}
+                        value={profile.vendor ?? ''}
+                        onCommit={(next) => updateProfileVendor(profile, next)}
                       />
-                    </label>
+                    </div>
                   </div>
                   <datalist id={profileVendorListId}>
                     {contacts.map((contact) => (
@@ -701,22 +734,21 @@ export function Categories({
                     ))}
                   </datalist>
                   <div className="element-photo-box">
-                    <span>{copy.prepPhotoLabel}</span>
-                    <div className="prep-card-photo">
-                      <MediaThumb
-                        hash={profile.photo}
-                        alt={`${copy.prepPhotoLabel} — ${profile.name}`}
-                        className="element-photo-preview"
-                      />
-                      <input
-                        ref={profilePhotoInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="file-input"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        onChange={(event) => void onProfilePhotoSelected(profile, event)}
-                      />
+                    <span className="ui-prop-label">{copy.prepPhotoLabel}</span>
+                    <div className="prep-card-photo ui-row-flex">
+                      <label className="ui-avatar-drop" title={profile.photo ? copy.prepReplacePhoto : copy.prepUploadPhoto}>
+                        <MediaThumb
+                          hash={profile.photo}
+                          alt={`${copy.prepPhotoLabel} — ${profile.name}`}
+                          className="element-photo-preview"
+                        />
+                        <input
+                          ref={profilePhotoInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(event) => void onProfilePhotoSelected(profile, event)}
+                        />
+                      </label>
                       <button type="button" onClick={() => profilePhotoInputRef.current?.click()}>
                         {profile.photo ? copy.prepReplacePhoto : copy.prepUploadPhoto}
                       </button>
@@ -798,28 +830,49 @@ export function Categories({
                     </div>
                   </details>
                   <details className="ui-submenu-disclosure">
-                    <summary>{copy.blackoutDates}</summary>
+                    <summary>
+                      <span>{copy.blackoutDates}</span>
+                      {(profile.blackoutDates?.length ?? 0) > 0 ? (
+                        <span className="meta-pill">{profile.blackoutDates?.length}</span>
+                      ) : null}
+                    </summary>
                     <div className="ui-submenu-body">
-                      <div className="availability-row">
-                        <label>
+                      <div className="availability-row ui-quick-add">
+                        <label htmlFor={blackoutDateId} className="ui-inline-label-muted">
                           {copy.blackoutDateInput}
-                          <input
-                            type="date"
-                            value={blackoutDraft}
-                            onChange={(event) => setBlackoutDraft(event.target.value)}
-                          />
                         </label>
+                        <input
+                          id={blackoutDateId}
+                          type="date"
+                          value={blackoutDraft}
+                          onChange={(event) => {
+                            const val = event.target.value
+                            setBlackoutDraft(val)
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+                              if (!(profile.blackoutDates ?? []).includes(val)) {
+                                const next = [...new Set([...(profile.blackoutDates ?? []), val])].sort()
+                                onCommand({
+                                  type: 'update-element',
+                                  elementId: profile.id,
+                                  patch: { blackoutDates: next },
+                                })
+                              }
+                            }
+                          }}
+                        />
                         <button
                           type="button"
                           disabled={!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)}
                           onClick={() => {
                             if (!/^\d{4}-\d{2}-\d{2}$/.test(blackoutDraft)) return
-                            const next = [...new Set([...(profile.blackoutDates ?? []), blackoutDraft])].sort()
-                            onCommand({
-                              type: 'update-element',
-                              elementId: profile.id,
-                              patch: { blackoutDates: next },
-                            })
+                            if (!(profile.blackoutDates ?? []).includes(blackoutDraft)) {
+                              const next = [...new Set([...(profile.blackoutDates ?? []), blackoutDraft])].sort()
+                              onCommand({
+                                type: 'update-element',
+                                elementId: profile.id,
+                                patch: { blackoutDates: next },
+                              })
+                            }
                             setBlackoutDraft('')
                           }}
                         >

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { pickProjectFile } from '../files/save'
 import {
   DEFAULT_PRESET_ID,
@@ -45,6 +45,7 @@ export function Home({
   ])
   const [creatingProject, setCreatingProject] = useState(false)
   const [openName, setOpenName] = useState('')
+  const groupListId = useId()
   const openRef = useRef<HTMLInputElement>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -298,12 +299,25 @@ export function Home({
           </div>
         ) : null}
         {shown.length > 0 ? (
-          <ul className="project-list">
-            {shown.map((row) => (
-              <ProjectRow
-                key={row.project.id}
-                row={row}
-                renaming={renamingId === row.project.id}
+          <>
+            <datalist id={groupListId}>
+              {[
+                ...new Set(
+                  (records ?? [])
+                    .map((item) => item.project.group?.trim() ?? '')
+                    .filter((group) => group.length > 0),
+                ),
+              ].map((group) => (
+                <option key={group} value={group} />
+              ))}
+            </datalist>
+            <ul className="project-list">
+              {shown.map((row) => (
+                <ProjectRow
+                  key={row.project.id}
+                  row={row}
+                  groupListId={groupListId}
+                  renaming={renamingId === row.project.id}
                 menuOpen={openMenuId === row.project.id}
                 onToggleMenu={() =>
                   setOpenMenuId((current) => (current === row.project.id ? null : row.project.id))
@@ -340,6 +354,7 @@ export function Home({
               />
             ))}
           </ul>
+          </>
         ) : null}
       </section>
 
@@ -522,6 +537,7 @@ export function Home({
 
 function ProjectRow({
   row,
+  groupListId,
   renaming,
   menuOpen,
   onToggleMenu,
@@ -536,6 +552,7 @@ function ProjectRow({
   onDelete,
 }: {
   row: StoredProject
+  groupListId: string
   renaming: boolean
   menuOpen: boolean
   onToggleMenu: () => void
@@ -689,10 +706,13 @@ function ProjectRow({
               <hr className="project-menu-divider" />
 
               <label className="project-menu-group" htmlFor={`group-${project.id}`}>
-                {copy.group}
+                <span className="ui-prop-label">{copy.group}</span>
                 <input
                   id={`group-${project.id}`}
                   type="text"
+                  className="ui-inline-input"
+                  list={groupListId}
+                  placeholder={copy.group}
                   defaultValue={project.group ?? ''}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.currentTarget.blur()
@@ -775,11 +795,12 @@ function TitleField({
 
   return (
     <label htmlFor={id}>
-      {copy.projectTitle}
+      <span className="sr-only">{copy.projectTitle}</span>
       <input
         ref={inputRef}
         id={id}
         type="text"
+        className="ui-inline-input ui-inline-title"
         defaultValue={title}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
           if (event.key === 'Escape') {

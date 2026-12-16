@@ -15,6 +15,7 @@ import {
   type Project,
   type ProjectPresetId,
 } from '../model'
+import { ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 import { moduleLabels, navPhases } from './modules'
 
@@ -135,7 +136,7 @@ function ToolkitBody({
       </div>
 
       {showFilter ? (
-        <label className="toolkit-filter">
+        <label className="toolkit-filter ui-search-pill">
           <span className="sr-only">{copy.workspaceFilterToolsPlaceholder}</span>
           <input
             ref={filterInputRef}
@@ -144,6 +145,19 @@ function ToolkitBody({
             placeholder={copy.workspaceFilterToolsPlaceholder}
             onChange={(event) => setFilter(event.target.value)}
           />
+          {filter ? (
+            <button
+              type="button"
+              className="ui-ghost-cue"
+              aria-label={copy.clearSearch}
+              onClick={() => {
+                setFilter('')
+                filterInputRef?.current?.focus()
+              }}
+            >
+              ×
+            </button>
+          ) : null}
         </label>
       ) : null}
 
@@ -165,22 +179,19 @@ function ToolkitBody({
                   const hasSavedData = !isShown && meta.hasData(project)
                   return (
                     <li key={key} className={isShown ? 'toolkit-tool-row active' : 'toolkit-tool-row'}>
-                      <label className="toolkit-tool-toggle">
-                        <input
-                          type="checkbox"
+                      <div className="toolkit-tool-toggle">
+                        <ToggleSwitch
                           checked={isShown}
-                          onChange={(event) => toggleTool(key, event.target.checked)}
+                          onChange={(next) => toggleTool(key, next)}
+                          label={moduleLabels[key]}
                         />
                         <span className="toolkit-tool-info">
-                          <span className="toolkit-tool-title-line">
-                            <strong>{moduleLabels[key]}</strong>
-                            {hasSavedData ? (
-                              <span className="toolkit-data-badge">{copy.workspaceHasDataBadge}</span>
-                            ) : null}
-                          </span>
+                          {hasSavedData ? (
+                            <span className="toolkit-data-badge">{copy.workspaceHasDataBadge}</span>
+                          ) : null}
                           <span className="toolkit-tool-summary">{meta.summary}</span>
                         </span>
-                      </label>
+                      </div>
                       {onOpenModule ? (
                         <button
                           type="button"

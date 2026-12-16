@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { emailProblem, phoneProblem } from '../contacts/check'
 import { parseContactsCsv, saveContactsCsv } from '../export/contacts-csv'
 import {
@@ -24,6 +24,7 @@ import {
   saveContact,
   saveMedia,
 } from '../store/db'
+import { SegmentedControl, SegmentedRadioGroup } from './controls'
 import { copy, fill } from './copy'
 import { setExporting as markExporting } from './update'
 
@@ -31,6 +32,18 @@ const shareLabel: Record<ShareOnCallSheet, string> = {
   'name-role': copy.shareNameRole,
   'name-role-phone': copy.shareNameRolePhone,
   'name-role-phone-email': copy.shareNameRolePhoneEmail,
+}
+
+const shareOptions = shareModes.map((mode) => ({
+  value: mode,
+  label: shareLabel[mode],
+}))
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase()
 }
 
 export function Contacts({
@@ -47,12 +60,15 @@ export function Contacts({
   const [status, setStatus] = useState('')
   const [toolsStatus, setToolsStatus] = useState('')
   const [filterScope, setFilterScope] = useState<'all' | 'project'>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [watermark, setWatermark] = useState('')
   const [exportingCrew, setExportingCrew] = useState(false)
   const csvInputRef = useRef<HTMLInputElement>(null)
   const [projectDepartmentName, setProjectDepartmentName] = useState('')
   const [companyDepartmentName, setCompanyDepartmentName] = useState('')
   const [roleDraft, setRoleDraft] = useState<Record<string, string>>({})
+  const projDeptInputId = useId()
+  const compDeptInputId = useId()
 
   useEffect(() => {
     let cancel = false
@@ -82,7 +98,48 @@ export function Contacts({
     }
   }, [])
 
-  if (contacts === null || company === null) return <section className="contacts-form" />
+  const assignedSet = useMemo(
+    () => new Set((project?.contacts ?? []).map((ref) => ref.contactId)),
+    [project?.contacts],
+  )
+
+  const departmentById = useMemo(
+    () => new Map((project?.departments ?? []).map((dept) => [dept.id, dept.name])),
+    [project?.departments],
+  )
+
+  const visibleContacts = useMemo(() => {
+    const list = contacts ?? []
+    const scoped =
+      project && filterScope === 'project'
+        ? list.filter((contact) => assignedSet.has(contact.id))
+        : list
+    const needle = searchQuery.trim().toLowerCase()
+    if (!needle) return scoped
+    return scoped.filter((contact) => {
+      const refs = (project?.contacts ?? [])
+        .filter((ref) => ref.contactId === contact.id)
+        .map((ref) => `${departmentById.get(ref.departmentId) ?? ''} ${ref.role}`)
+        .join(' ')
+      const hay = [contact.name, contact.phone ?? '', contact.email ?? '', contact.notes, refs]
+        .join(' ')
+        .toLowerCase()
+      return hay.includes(needle)
+    })
+  }, [assignedSet, contacts, departmentById, filterScope, project, searchQuery])
+
+  if (contacts === null || company === null) {
+    return (
+      <section
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--space-4)',
+          width: '100%',
+        }}
+      />
+    )
+  }
 
   function replaceContact(next: Contact) {
     setContacts((rows) => sortByName((rows ?? []).map((row) => (row.id === next.id ? next : row))))
@@ -254,100 +311,140 @@ export function Contacts({
     }
   }
 
-  const assignedSet = new Set((project?.contacts ?? []).map((ref) => ref.contactId))
-  const visibleContacts =
-    project && filterScope === 'project' ? contacts.filter((contact) => assignedSet.has(contact.id)) : contacts
-
   return (
-    <section className="contacts-form">
-      <p className="help">{copy.deviceContactsNote}</p>
-      {project ? (
-        <div className="contact-filter" role="group" aria-label="Contacts filter">
-          <button
-            type="button"
-            className={filterScope === 'all' ? 'primary' : undefined}
-            aria-pressed={filterScope === 'all'}
-            onClick={() => setFilterScope('all')}
-          >
-            {copy.contactsFilterAll}
-          </button>
-          <button
-            type="button"
-            className={filterScope === 'project' ? 'primary' : undefined}
-            aria-pressed={filterScope === 'project'}
-            onClick={() => setFilterScope('project')}
-          >
-            {copy.contactsFilterProject}
-          </button>
+    <section
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--space-4)',
+        width: '100%',
+        minWidth: 0,
+      }}
+    >
+      <div className="ui-row-between">
+        <p className="help" style={{ margin: 0 }}>
+          {copy.deviceContactsNote}
+        </p>
+        <div className="ui-row-flex">
+          {project ? (
+            <SegmentedControl
+              value={filterScope}
+              ariaLabel="Contacts filter"
+              size="sm"
+              options={[
+                { value: 'all', label: copy.contactsFilterAll },
+                { value: 'project', label: copy.contactsFilterProject },
+              ]}
+              onChange={setFilterScope}
+            />
+          ) : null}
+          <label className="ui-search-pill">
+            <span className="sr-only">Search contacts</span>
+            <input
+              type="search"
+              placeholder="Search contacts…"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+          </label>
         </div>
-      ) : null}
-      {contacts.length === 0 ? <p>{copy.contactsEmpty}</p> : null}
+      </div>
+
       <AddContactForm
         status={status}
         onStatus={setStatus}
         onAdded={(contact) => setContacts((rows) => sortByName([...(rows ?? []), contact]))}
       />
-      {visibleContacts.map((contact) => (
-        <ContactCard
-          key={contact.id}
-          contact={contact}
-          project={project}
-          projects={projects}
-          onCommand={onCommand}
-          onSaved={replaceContact}
-          onRemoved={(id) => setContacts((rows) => (rows ?? []).filter((row) => row.id !== id))}
-        />
-      ))}
-      <section className="contacts-tools" aria-label={copy.contactsTools}>
-        <label>
-          {copy.importContactsCsv}
-          <input
-            ref={csvInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={(event) => {
-              void onImportCsv(event.target.files?.item(0) ?? undefined)
-            }}
-          />
-        </label>
-        <div className="contact-actions">
+
+      {contacts.length === 0 ? (
+        <p>{copy.contactsEmpty}</p>
+      ) : visibleContacts.length === 0 ? (
+        <p className="help">No contacts match your filter.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+          {visibleContacts.map((contact) => (
+            <ContactCard
+              key={contact.id}
+              contact={contact}
+              project={project}
+              projects={projects}
+              onCommand={onCommand}
+              onSaved={replaceContact}
+              onRemoved={(id) => setContacts((rows) => (rows ?? []).filter((row) => row.id !== id))}
+            />
+          ))}
+        </div>
+      )}
+
+      <section className="ui-card" aria-label={copy.contactsTools}>
+        <div className="ui-row-flex">
+          <label className="ui-drop-tile">
+            <span>{copy.importContactsCsv}</span>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => {
+                void onImportCsv(event.target.files?.item(0) ?? undefined)
+              }}
+            />
+          </label>
           <button type="button" disabled={visibleContacts.length === 0} onClick={() => void onExportCsv()}>
             {copy.exportContactsCsv}
           </button>
-        </div>
-        <label>
-          {copy.crewListWatermark}
-          <input
-            type="text"
-            value={watermark}
-            onChange={(event) => setWatermark(event.target.value)}
-            placeholder="Confidential — Crew use only"
-          />
-        </label>
-        <div className="contact-actions">
+          <label className="ui-prop-item" style={{ flex: '1 1 12rem' }}>
+            <span className="ui-prop-label">{copy.crewListWatermark}</span>
+            <input
+              type="text"
+              className="ui-inline-input"
+              value={watermark}
+              onChange={(event) => setWatermark(event.target.value)}
+              placeholder="Confidential — Crew use only"
+            />
+          </label>
           <button
             type="button"
+            className="primary"
             disabled={visibleContacts.length === 0 || exportingCrew}
             onClick={() => void onExportCrewPdf()}
           >
             {copy.exportCrewListPdf}
           </button>
         </div>
-        {toolsStatus ? <p role="status">{toolsStatus}</p> : null}
+        {toolsStatus ? (
+          <p role="status" className="ui-inline-label-muted" style={{ margin: 0 }}>
+            {toolsStatus}
+          </p>
+        ) : null}
       </section>
+
       {project ? (
-        <section aria-label={copy.projectDepartments}>
-          <label>
-            {copy.departmentName}
-            <input value={projectDepartmentName} onChange={(event) => setProjectDepartmentName(event.target.value)} />
-          </label>
-          <button
-            type="button"
-            disabled={projectDepartmentName.trim().length === 0}
-            onClick={() => void addProjectDepartment()}
+        <section className="ui-card" aria-label={copy.projectDepartments}>
+          <div className="ui-card-head">
+            <h2>{copy.projectDepartments}</h2>
+          </div>
+          <form
+            className="ui-quick-add"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void addProjectDepartment()
+            }}
           >
-            {copy.addDepartment}
-          </button>
+            <label htmlFor={projDeptInputId} className="sr-only">
+              {copy.departmentName}
+            </label>
+            <input
+              id={projDeptInputId}
+              className="ui-inline-input"
+              style={{ flex: '1 1 12rem' }}
+              placeholder={copy.departmentName}
+              value={projectDepartmentName}
+              onChange={(event) => setProjectDepartmentName(event.target.value)}
+            />
+            <button type="submit" disabled={projectDepartmentName.trim().length === 0}>
+              {copy.addDepartment}
+            </button>
+          </form>
           {(project.departments ?? []).map((department) => (
             <DepartmentBlock
               key={department.id}
@@ -360,18 +457,33 @@ export function Contacts({
           ))}
         </section>
       ) : null}
-      <section aria-label={copy.companyDepartments}>
-        <label>
-          {copy.departmentName}
-          <input value={companyDepartmentName} onChange={(event) => setCompanyDepartmentName(event.target.value)} />
-        </label>
-        <button
-          type="button"
-          disabled={companyDepartmentName.trim().length === 0}
-          onClick={() => void addCompanyDepartment()}
+
+      <section className="ui-card" aria-label={copy.companyDepartments}>
+        <div className="ui-card-head">
+          <h2>{copy.companyDepartments}</h2>
+        </div>
+        <form
+          className="ui-quick-add"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void addCompanyDepartment()
+          }}
         >
-          {copy.addCompanyDepartment}
-        </button>
+          <label htmlFor={compDeptInputId} className="sr-only">
+            {copy.departmentName}
+          </label>
+          <input
+            id={compDeptInputId}
+            className="ui-inline-input"
+            style={{ flex: '1 1 12rem' }}
+            placeholder={copy.departmentName}
+            value={companyDepartmentName}
+            onChange={(event) => setCompanyDepartmentName(event.target.value)}
+          />
+          <button type="submit" disabled={companyDepartmentName.trim().length === 0}>
+            {copy.addCompanyDepartment}
+          </button>
+        </form>
         {company.map((department) => (
           <DepartmentBlock
             key={department.id}
@@ -441,62 +553,120 @@ function AddContactForm({
   }
 
   return (
-    <form aria-label={copy.addContact} onSubmit={(event) => void onSubmit(event)}>
-      <label>
-        {copy.contactName}
-        <input value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label>
-        {copy.phone}
-        <input
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          aria-invalid={phoneError ? true : undefined}
-          aria-describedby={phoneError ? 'add-phone-error' : undefined}
+    <form
+      className="ui-card"
+      aria-label={copy.addContact}
+      noValidate
+      onSubmit={(event) => void onSubmit(event)}
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="ui-prop-grid">
+        <label className="ui-prop-item">
+          <span className="ui-prop-label">{copy.contactName}</span>
+          <input
+            type="text"
+            className="ui-inline-input"
+            placeholder="Full name…"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+
+        <div className="ui-prop-item">
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.phone}</span>
+            <input
+              type="tel"
+              className="ui-inline-input"
+              placeholder="+1 555 0100"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              aria-invalid={phoneError ? true : undefined}
+              aria-describedby={phoneError ? 'add-phone-error' : undefined}
+            />
+          </label>
+          {phoneError ? (
+            <p className="ui-inline-error" id="add-phone-error">
+              {phoneError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="ui-prop-item">
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.email}</span>
+            <input
+              type="email"
+              className="ui-inline-input"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailError ? 'add-email-error' : undefined}
+            />
+          </label>
+          {emailError ? (
+            <p className="ui-inline-error" id="add-email-error">
+              {emailError}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="ui-row-between">
+        <SegmentedRadioGroup
+          name="share-new"
+          legend={copy.showOnCallSheets}
+          value={share}
+          options={shareOptions}
+          onChange={setShare}
         />
-      </label>
-      {phoneError ? (
-        <p className="error" id="add-phone-error">
-          {phoneError}
-        </p>
-      ) : null}
-      <label>
-        {copy.email}
-        <input
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          aria-invalid={emailError ? true : undefined}
-          aria-describedby={emailError ? 'add-email-error' : undefined}
-        />
-      </label>
-      {emailError ? (
-        <p className="error" id="add-email-error">
-          {emailError}
-        </p>
-      ) : null}
-      <label>
-        {copy.contactNotes}
-        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
-      </label>
-      <label>
-        {copy.photo}
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          onChange={(event) => {
-            const file = event.target.files?.item(0)
-            if (!file) return
-            void storePhoto(file).then(setPhoto)
-          }}
-        />
-      </label>
-      {photo ? <ContactPhoto hash={photo} /> : null}
-      <ShareFields name="share-new" value={share} onChange={setShare} />
-      <button type="submit" disabled={name.trim().length === 0}>
-        {copy.addContact}
-      </button>
-      <p role="status">{status}</p>
+        <div className="ui-row-flex">
+          <p role="status" className="ui-inline-label-muted" style={{ margin: 0 }}>
+            {status}
+          </p>
+          <button type="submit" className="primary" disabled={name.trim().length === 0}>
+            {copy.addContact}
+          </button>
+        </div>
+      </div>
+
+      <details className="ui-submenu-disclosure">
+        <summary>Notes &amp; photo (optional)</summary>
+        <div className="ui-submenu-body">
+          <div className="ui-prop-grid">
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.contactNotes}</span>
+              <textarea
+                rows={2}
+                className="ui-inline-textarea"
+                placeholder="Agent, kit, dietary, or emergency notes…"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </label>
+            <div className="ui-prop-item">
+              <span className="ui-prop-label">{copy.photo}</span>
+              <div className="ui-row-flex">
+                <label className="ui-drop-tile">
+                  <span>{photo ? 'Replace photo' : copy.photo}</span>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(event) => {
+                      const file = event.target.files?.item(0)
+                      if (!file) return
+                      void storePhoto(file).then(setPhoto)
+                    }}
+                  />
+                </label>
+                {photo ? <ContactPhoto hash={photo} compact /> : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
     </form>
   )
 }
@@ -516,6 +686,7 @@ function ContactCard({
   onSaved: (contact: Contact) => void
   onRemoved: (id: string) => void
 }) {
+  const [expanded, setExpanded] = useState(false)
   const [name, setName] = useState(contact.name)
   const [phone, setPhone] = useState(contact.phone ?? '')
   const [email, setEmail] = useState(contact.email ?? '')
@@ -654,112 +825,241 @@ function ContactCard({
   }
 
   return (
-    <article aria-label={contact.name}>
-      <p>{contact.name}</p>
-      {assigned.length > 0 ? (
-        <ul>
-          {assigned.map((ref) => {
-            const department = departments.find((item) => item.id === ref.departmentId)
-            return (
-              <li key={`${ref.departmentId}\0${ref.role}`}>{department ? `${department.name} ${ref.role}` : ref.role}</li>
-            )
-          })}
-        </ul>
-      ) : null}
-      {contact.phone ? <p>{contact.phone}</p> : null}
-      <ContactPhoto hash={contact.photo} />
-      <label>
-        {copy.contactName}
-        <input value={name} onChange={(event) => setName(event.target.value)} onBlur={() => void saveFields()} />
-      </label>
-      <label>
-        {copy.phone}
-        <input
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          onBlur={() => void saveFields()}
-          aria-invalid={phoneError ? true : undefined}
-          aria-describedby={phoneError ? `${contact.id}-phone-error` : undefined}
-        />
-      </label>
-      {phoneError ? (
-        <p className="error" id={`${contact.id}-phone-error`}>
-          {phoneError}
-        </p>
-      ) : null}
-      <label>
-        {copy.email}
-        <input
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          onBlur={() => void saveFields()}
-          aria-invalid={emailError ? true : undefined}
-          aria-describedby={emailError ? `${contact.id}-email-error` : undefined}
-        />
-      </label>
-      {emailError ? (
-        <p className="error" id={`${contact.id}-email-error`}>
-          {emailError}
-        </p>
-      ) : null}
-      <label>
-        {copy.contactNotes}
-        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} onBlur={() => void saveFields()} />
-      </label>
-      <ShareFields name={`share-${contact.id}`} value={share} onChange={(mode) => void onShare(mode)} />
-      <label>
-        {copy.photo}
-        <input
-          type="file"
-          accept="image/*"
-          onChange={(event) => {
-            void onPhoto(event.target.files?.item(0) ?? undefined)
-          }}
-        />
-      </label>
-      {project ? (
-        <>
-          <label>
-            {copy.department}
-            <select value={selectedDepartment ? departmentId : ''} onChange={(event) => setDepartmentId(event.target.value)}>
-              <option value="">{copy.department}</option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {copy.role}
+    <article className="ui-compact-row" aria-label={contact.name}>
+      <div className="ui-compact-row-head">
+        <div className="ui-row-flex" style={{ minWidth: 0 }}>
+          <label
+            className="ui-avatar-drop"
+            style={{ width: '2.5rem', height: '2.5rem', flexShrink: 0 }}
+            title={`${copy.photo} — ${contact.name}`}
+          >
+            {contact.photo ? (
+              <ContactPhoto hash={contact.photo} compact />
+            ) : (
+              <span className="ui-inline-label-muted" aria-hidden="true">
+                {initialsOf(contact.name)}
+              </span>
+            )}
+            <span className="sr-only">{copy.photo}</span>
             <input
-              list={`roles-${contact.id}`}
-              value={role}
-              onChange={(event) => setRole(event.target.value)}
+              type="file"
+              accept="image/*"
+              onChange={(event) => {
+                void onPhoto(event.target.files?.item(0) ?? undefined)
+              }}
             />
-            <datalist id={`roles-${contact.id}`}>
-              {(selectedDepartment?.roles ?? []).map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
           </label>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', minWidth: 0 }}>
+            <div className="ui-row-flex">
+              <strong>{contact.name}</strong>
+              {assigned.length > 0 ? (
+                <ul
+                  className="ui-chip-bar"
+                  style={{ listStyle: 'none', margin: 0, padding: 0 }}
+                >
+                  {assigned.map((ref) => {
+                    const department = departments.find((item) => item.id === ref.departmentId)
+                    return (
+                      <li
+                        key={`${ref.departmentId}\0${ref.role}`}
+                        className="ui-pill-btn"
+                        data-tone="accent"
+                        style={{ minHeight: 'auto', padding: '0 var(--space-2)', cursor: 'default' }}
+                      >
+                        {department ? `${department.name} ${ref.role}` : ref.role}
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : null}
+            </div>
+
+            {contact.phone || contact.email ? (
+              <div className="ui-row-flex" style={{ fontSize: 'var(--density-font-small)' }}>
+                {contact.phone ? (
+                  <a href={`tel:${contact.phone.replace(/\s+/g, '')}`}>{contact.phone}</a>
+                ) : null}
+                {contact.email ? <a href={`mailto:${contact.email}`}>{contact.email}</a> : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="ui-row-flex">
           <button
             type="button"
-            disabled={!selectedDepartment || role.trim().length === 0}
-            onClick={() => void assign()}
+            className="ui-ghost-cue"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
           >
+            {expanded ? 'Done' : 'Edit'}
+          </button>
+          <button type="button" className="ui-ghost-cue" onClick={() => void removeFromDevice()}>
+            {copy.removeFromDevice}
+          </button>
+        </div>
+      </div>
+
+      {project ? (
+        <form
+          className="ui-row-flex"
+          style={{
+            padding: '0 var(--space-3) var(--space-2)',
+            borderTop: 'var(--border-width) solid var(--color-hairline)',
+            paddingTop: 'var(--space-2)',
+          }}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void assign()
+          }}
+        >
+          <select
+            className="ui-select-pill"
+            aria-label={copy.department}
+            value={selectedDepartment ? departmentId : ''}
+            onChange={(event) => setDepartmentId(event.target.value)}
+          >
+            <option value="">{copy.department}</option>
+            {departments.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className="ui-inline-input"
+            style={{ width: '11rem', flex: '0 1 11rem' }}
+            aria-label={copy.role}
+            placeholder={copy.role}
+            list={`roles-${contact.id}`}
+            value={role}
+            onChange={(event) => setRole(event.target.value)}
+          />
+          <datalist id={`roles-${contact.id}`}>
+            {(selectedDepartment?.roles ?? []).map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+          <button type="submit" disabled={!selectedDepartment || role.trim().length === 0}>
             {copy.addToProject}
           </button>
           {assigned.length > 0 ? (
-            <button type="button" onClick={() => void removeFromProject()}>
+            <button type="button" className="ui-ghost-cue" onClick={() => void removeFromProject()}>
               {copy.removeFromProject}
             </button>
           ) : null}
-        </>
+        </form>
       ) : null}
-      <button type="button" onClick={() => void removeFromDevice()}>
-        {copy.removeFromDevice}
-      </button>
+
+      {expanded ? (
+        <div className="ui-compact-row-body">
+          <div className="ui-prop-grid">
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.contactName}</span>
+              <input
+                type="text"
+                className="ui-inline-input"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                onBlur={() => void saveFields()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void saveFields()
+                    event.currentTarget.blur()
+                  }
+                }}
+              />
+            </label>
+
+            <div className="ui-prop-item">
+              <label className="ui-prop-item">
+                <span className="ui-prop-label">{copy.phone}</span>
+                <input
+                  type="tel"
+                  className="ui-inline-input"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  onBlur={() => void saveFields()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void saveFields()
+                      event.currentTarget.blur()
+                    }
+                  }}
+                  aria-invalid={phoneError ? true : undefined}
+                  aria-describedby={phoneError ? `${contact.id}-phone-error` : undefined}
+                />
+              </label>
+              {phoneError ? (
+                <p className="ui-inline-error" id={`${contact.id}-phone-error`}>
+                  {phoneError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="ui-prop-item">
+              <label className="ui-prop-item">
+                <span className="ui-prop-label">{copy.email}</span>
+                <input
+                  type="email"
+                  className="ui-inline-input"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  onBlur={() => void saveFields()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void saveFields()
+                      event.currentTarget.blur()
+                    }
+                  }}
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? `${contact.id}-email-error` : undefined}
+                />
+              </label>
+              {emailError ? (
+                <p className="ui-inline-error" id={`${contact.id}-email-error`}>
+                  {emailError}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <label className="ui-prop-item">
+            <span className="ui-prop-label">{copy.contactNotes}</span>
+            <textarea
+              rows={2}
+              className="ui-inline-textarea"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              onBlur={() => void saveFields()}
+            />
+          </label>
+
+          <div className="ui-row-between">
+            <SegmentedRadioGroup
+              name={`share-${contact.id}`}
+              legend={copy.showOnCallSheets}
+              value={share}
+              options={shareOptions}
+              onChange={(mode) => void onShare(mode)}
+            />
+            <label className="ui-drop-tile">
+              <span>{contact.photo ? 'Replace photo' : copy.photo}</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  void onPhoto(event.target.files?.item(0) ?? undefined)
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      ) : null}
     </article>
   )
 }
@@ -779,56 +1079,64 @@ function DepartmentBlock({
   onRemove: () => void
   extra?: ReactNode
 }) {
+  const roleInputId = useId()
   return (
-    <div>
-      <p>{department.name}</p>
+    <div
+      className="ui-compact-row"
+      style={{ padding: 'var(--space-2) var(--space-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}
+    >
+      <div className="ui-row-between">
+        <strong>{department.name}</strong>
+        <div className="ui-row-flex">
+          {extra}
+          <button type="button" className="ui-ghost-cue" onClick={onRemove}>
+            {copy.removeDepartment}
+          </button>
+        </div>
+      </div>
+
       {department.roles.length > 0 ? (
-        <ul>
+        <ul className="ui-chip-bar" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {department.roles.map((item) => (
-            <li key={item}>{item}</li>
+            <li
+              key={item}
+              className="ui-pill-btn"
+              data-tone="muted"
+              style={{ minHeight: 'auto', padding: '0 var(--space-2)', cursor: 'default' }}
+            >
+              {item}
+            </li>
           ))}
         </ul>
       ) : null}
-      <label>
-        {copy.role}
-        <input value={role} onChange={(event) => onRole(event.target.value)} />
-      </label>
-      <div className="contact-actions">
-        <button type="button" disabled={role.trim().length === 0} onClick={onAddRole}>
+
+      <form
+        className="ui-quick-add"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onAddRole()
+        }}
+      >
+        <label htmlFor={roleInputId} className="sr-only">
+          {copy.role}
+        </label>
+        <input
+          id={roleInputId}
+          className="ui-inline-input"
+          style={{ flex: '1 1 10rem' }}
+          placeholder={`+ ${copy.role}`}
+          value={role}
+          onChange={(event) => onRole(event.target.value)}
+        />
+        <button type="submit" disabled={role.trim().length === 0}>
           {copy.addRole}
         </button>
-        <button type="button" onClick={onRemove}>
-          {copy.removeDepartment}
-        </button>
-        {extra}
-      </div>
+      </form>
     </div>
   )
 }
 
-function ShareFields({
-  name,
-  value,
-  onChange,
-}: {
-  name: string
-  value: ShareOnCallSheet
-  onChange: (value: ShareOnCallSheet) => void
-}) {
-  return (
-    <fieldset className="contact-share">
-      <legend>{copy.showOnCallSheets}</legend>
-      {shareModes.map((mode) => (
-        <label key={mode}>
-          <input type="radio" name={name} value={mode} checked={value === mode} onChange={() => onChange(mode)} />
-          {shareLabel[mode]}
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
-function ContactPhoto({ hash }: { hash: string | undefined }) {
+function ContactPhoto({ hash, compact = false }: { hash: string | undefined; compact?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!hash) return
@@ -852,7 +1160,17 @@ function ContactPhoto({ hash }: { hash: string | undefined }) {
     }
   }, [hash])
   if (!url) return null
-  return <img src={url} alt="" />
+  return (
+    <img
+      src={url}
+      alt=""
+      style={
+        compact
+          ? { width: '100%', height: '100%', objectFit: 'cover', display: 'block' }
+          : { maxWidth: '100%', display: 'block' }
+      }
+    />
+  )
 }
 
 function toContact(fields: {

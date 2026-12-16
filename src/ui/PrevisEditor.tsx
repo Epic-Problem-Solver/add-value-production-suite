@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -76,9 +77,62 @@ import {
   type ScreeningVideoFormat,
 } from '../visual/previs-video-export'
 import { copy, fill } from './copy'
+import { InlineInput, InlineTextarea, SegmentedControl } from './controls'
 import { MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 import { setExporting as markExporting } from './update'
+
+function SwitchControl({
+  checked,
+  label,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  label: string
+  disabled?: boolean
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <label className="ui-switch" data-checked={checked ? 'true' : 'false'}>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        style={{ inset: 0, width: '100%', height: '100%', cursor: disabled ? 'default' : 'pointer' }}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="ui-switch-track" aria-hidden="true" style={{ pointerEvents: 'none' }}>
+        <span className="ui-switch-thumb" />
+      </span>
+      <span className="ui-switch-label" style={{ pointerEvents: 'none' }}>
+        {label}
+      </span>
+    </label>
+  )
+}
+
+function transitionLabel(type: PrevisTransitionType): string {
+  switch (type) {
+    case 'cut':
+      return 'Cut'
+    case 'dissolve':
+      return 'Dissolve'
+    case 'fade':
+      return 'Fade'
+  }
+}
+
+function resolutionShortLabel(res: PrevisResolution): string {
+  switch (res) {
+    case '1280x720':
+      return '720p'
+    case '1920x1080':
+      return '1080p'
+    case '3840x2160':
+      return '4K'
+  }
+}
 
 type InspectorTab = 'clip' | 'sequence' | 'markers' | 'export'
 
@@ -101,6 +155,9 @@ export function PrevisEditor({
   project: Project | undefined
   onCommand: (command: Command) => void
 }) {
+  const newSeqInputId = useId()
+  const markerLabelId = useId()
+  const markerNotesId = useId()
   const [activeSeqId, setActiveSeqId] = useState('')
   const [newSeqName, setNewSeqName] = useState('')
   const [importBoardId, setImportBoardId] = useState('')
@@ -707,6 +764,10 @@ export function PrevisEditor({
     const stored = await storeMediaFile(file, 'previs.mp4')
     setCaptureMediaHash(stored.hash)
     setCaptureMediaCmd({ type: 'add-media', hash: stored.hash, media: stored.media })
+    const stem = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim()
+    if (stem) {
+      setCaptureTitle((current) => (current.trim().length === 0 ? stem : current))
+    }
     setStatus(`Attached ${file.name}.`)
   }
 
@@ -1048,31 +1109,33 @@ export function PrevisEditor({
       {/* Top sequence bar */}
       <div className="previs-seq-bar">
         <form
-          className="element-form"
+          className="ui-quick-add"
           onSubmit={(event) => {
             event.preventDefault()
             createSequence()
           }}
         >
-          <label>
+          <label htmlFor={newSeqInputId} className="sr-only">
             {copy.previsNewSequenceName}
-            <input
-              type="text"
-              value={newSeqName}
-              placeholder="Act 1 Assembly"
-              onChange={(event) => setNewSeqName(event.target.value)}
-            />
           </label>
+          <input
+            id={newSeqInputId}
+            type="text"
+            value={newSeqName}
+            placeholder="Act 1 Assembly"
+            onChange={(event) => setNewSeqName(event.target.value)}
+          />
           <button type="submit" className="primary">
             {copy.previsCreateSequence}
           </button>
         </form>
 
         {sequences.length > 0 && activeSeq ? (
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <label>
-              {copy.previsSelectSequence}
+              <span className="ui-inline-label-muted">{copy.previsSelectSequence}</span>
               <select
+                className="ui-select-pill"
                 value={activeSeq.id}
                 onChange={(event) => {
                   stopPlayback()
@@ -1093,6 +1156,7 @@ export function PrevisEditor({
             </button>
             <button
               type="button"
+              className="btn-danger"
               onClick={() => {
                 stopPlayback()
                 onCommand({ type: 'remove-previs-sequence', sequenceId: activeSeq.id })
@@ -1106,10 +1170,11 @@ export function PrevisEditor({
         ) : null}
 
         {storyboards.length > 0 ? (
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <label>
-              {copy.previsImportStoryboard}
+              <span className="ui-inline-label-muted">{copy.previsImportStoryboard}</span>
               <select
+                className="ui-select-pill"
                 value={importBoardId || storyboards[0]!.id}
                 onChange={(event) => setImportBoardId(event.target.value)}
               >
@@ -1125,7 +1190,7 @@ export function PrevisEditor({
             </button>
           </div>
         ) : null}
-        <label className="previs-otio-import-btn">
+        <label className="previs-otio-import-btn ui-drop-tile">
           <span>{copy.previsImportOtio}</span>
           <input
             type="file"
@@ -1189,7 +1254,11 @@ export function PrevisEditor({
             </label>
             <label>
               {copy.captureAttachScene}
-              <select value={captureSceneId} onChange={(event) => setCaptureSceneId(event.target.value)}>
+              <select
+                className="ui-select-pill"
+                value={captureSceneId}
+                onChange={(event) => setCaptureSceneId(event.target.value)}
+              >
                 <option value="">{copy.captureNoScene}</option>
                 {project.scenes.map((scene) => (
                   <option key={scene.id} value={scene.id}>
@@ -1198,11 +1267,12 @@ export function PrevisEditor({
                 ))}
               </select>
             </label>
-            <label>
-              {copy.capturePrevisPickMedia}
+            <label className="ui-drop-tile">
+              <span>{captureMediaHash ? 'Media attached — replace' : copy.capturePrevisPickMedia}</span>
               <input
                 type="file"
                 accept="image/*,video/*,audio/*"
+                aria-label={copy.capturePrevisPickMedia}
                 onChange={(event) => {
                   void onPickCaptureMedia(event.target.files?.[0])
                   event.target.value = ''
@@ -1467,23 +1537,26 @@ export function PrevisEditor({
           ) : inspectorTab === 'clip' ? (
             selectedClip ? (
               <div className="previs-inspector-body">
-                <label>
-                  {copy.previsClipName}
-                  <input
-                    type="text"
-                    key={`${selectedClip.id}:name:${selectedClip.name}`}
-                    defaultValue={selectedClip.name}
-                    onBlur={(event) => {
-                      const val = event.target.value.trim()
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.previsClipName}</span>
+                  <InlineInput
+                    key={selectedClip.id}
+                    className="ui-inline-title"
+                    ariaLabel={copy.previsClipName}
+                    placeholder={copy.previsClipName}
+                    value={selectedClip.name}
+                    onCommit={(next) => {
+                      const val = next.trim()
                       if (!val || val === selectedClip.name) return
                       updateSelectedClip((clip) => ({ ...clip, name: val }))
                     }}
                   />
-                </label>
+                </div>
 
                 <label>
                   {copy.previsClipTrack}
                   <select
+                    className="ui-select-pill"
                     value={selectedClip.trackId}
                     onChange={(event) => {
                       const moved = moveClip(activeSeq, selectedClip.id, event.target.value, selectedClip.startSec)
@@ -1551,10 +1624,12 @@ export function PrevisEditor({
                   </label>
                 ) : null}
 
-                <div className="previs-field-row">
-                  <label>
-                    {copy.previsClipTransIn}
+                <div className="ui-prop-item">
+                  <div className="ui-row-between">
+                    <span className="ui-prop-label">{copy.previsClipTransIn}</span>
                     <select
+                      className="ui-select-pill"
+                      aria-label={copy.previsClipTransIn}
                       value={selectedClip.transitionIn?.type ?? 'cut'}
                       onChange={(event) => {
                         const type = event.target.value as PrevisTransitionType
@@ -1573,37 +1648,37 @@ export function PrevisEditor({
                     >
                       {previsTransitionTypes.map((type) => (
                         <option key={type} value={type}>
-                          {type}
+                          {transitionLabel(type)}
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    {copy.previsClipTransOut}
-                    <select
-                      value={selectedClip.transitionOut?.type ?? 'cut'}
-                      onChange={(event) => {
-                        const type = event.target.value as PrevisTransitionType
-                        updateSelectedClip((clip) => {
-                          if (type === 'cut') {
-                            const copyClip = { ...clip }
-                            delete copyClip.transitionOut
-                            return copyClip
-                          }
-                          return {
-                            ...clip,
-                            transitionOut: { type, durationSec: clip.transitionOut?.durationSec || 0.5 },
-                          }
-                        })
-                      }}
-                    >
-                      {previsTransitionTypes.map((type) => (
-                        <option key={type} value={type}>
-                          {type}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  </div>
+                </div>
+
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.previsClipTransOut}</span>
+                  <SegmentedControl<PrevisTransitionType>
+                    size="sm"
+                    ariaLabel={copy.previsClipTransOut}
+                    value={selectedClip.transitionOut?.type ?? 'cut'}
+                    options={previsTransitionTypes.map((type) => ({
+                      value: type,
+                      label: transitionLabel(type),
+                    }))}
+                    onChange={(type) => {
+                      updateSelectedClip((clip) => {
+                        if (type === 'cut') {
+                          const copyClip = { ...clip }
+                          delete copyClip.transitionOut
+                          return copyClip
+                        }
+                        return {
+                          ...clip,
+                          transitionOut: { type, durationSec: clip.transitionOut?.durationSec || 0.5 },
+                        }
+                      })
+                    }}
+                  />
                 </div>
 
                 {selectedClip.transitionIn || selectedClip.transitionOut ? (
@@ -1635,29 +1710,35 @@ export function PrevisEditor({
                   <div className="previs-field-row">
                     <label>
                       {copy.previsClipOpacity}
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={selectedClip.opacity ?? 1}
-                        onChange={(event) =>
-                          updateSelectedClip((clip) => ({ ...clip, opacity: Number(event.target.value) }))
-                        }
-                      />
+                      <div className="ui-range-row">
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={selectedClip.opacity ?? 1}
+                          onChange={(event) =>
+                            updateSelectedClip((clip) => ({ ...clip, opacity: Number(event.target.value) }))
+                          }
+                        />
+                        <span className="ui-range-val">{`${Math.round((selectedClip.opacity ?? 1) * 100)}%`}</span>
+                      </div>
                     </label>
                     <label>
                       {copy.previsClipScale}
-                      <input
-                        type="range"
-                        min={0.25}
-                        max={2.5}
-                        step={0.05}
-                        value={selectedClip.scale ?? 1}
-                        onChange={(event) =>
-                          updateSelectedClip((clip) => ({ ...clip, scale: Number(event.target.value) }))
-                        }
-                      />
+                      <div className="ui-range-row">
+                        <input
+                          type="range"
+                          min={0.25}
+                          max={2.5}
+                          step={0.05}
+                          value={selectedClip.scale ?? 1}
+                          onChange={(event) =>
+                            updateSelectedClip((clip) => ({ ...clip, scale: Number(event.target.value) }))
+                          }
+                        />
+                        <span className="ui-range-val">{`${Math.round((selectedClip.scale ?? 1) * 100)}%`}</span>
+                      </div>
                     </label>
                   </div>
                 ) : null}
@@ -1666,48 +1747,48 @@ export function PrevisEditor({
                   <div className="previs-field-row">
                     <label>
                       {copy.previsClipVolume}
-                      <input
-                        type="range"
-                        min={0}
-                        max={2}
-                        step={0.05}
-                        value={selectedClip.volume ?? 1}
-                        onChange={(event) =>
-                          updateSelectedClip((clip) => ({ ...clip, volume: Number(event.target.value) }))
-                        }
-                      />
+                      <div className="ui-range-row">
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={selectedClip.volume ?? 1}
+                          onChange={(event) =>
+                            updateSelectedClip((clip) => ({ ...clip, volume: Number(event.target.value) }))
+                          }
+                        />
+                        <span className="ui-range-val">{`${Math.round((selectedClip.volume ?? 1) * 100)}%`}</span>
+                      </div>
                     </label>
-                    <label className="choice">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedClip.muted)}
-                        onChange={(event) =>
-                          updateSelectedClip((clip) => ({ ...clip, muted: event.target.checked }))
-                        }
-                      />
-                      {copy.previsClipMuted}
-                    </label>
+                    <SwitchControl
+                      checked={Boolean(selectedClip.muted)}
+                      label={copy.previsClipMuted}
+                      onChange={(next) => updateSelectedClip((clip) => ({ ...clip, muted: next }))}
+                    />
                   </div>
                 ) : null}
 
                 {selectedClip.kind === 'slate' ? (
-                  <label>
-                    {copy.previsClipSlateText}
-                    <input
-                      type="text"
-                      key={`${selectedClip.id}:slate:${selectedClip.slateText ?? ''}`}
-                      defaultValue={selectedClip.slateText ?? selectedClip.name}
-                      onBlur={(event) =>
-                        updateSelectedClip((clip) => ({ ...clip, slateText: event.target.value }))
+                  <div className="ui-prop-item">
+                    <span className="ui-prop-label">{copy.previsClipSlateText}</span>
+                    <InlineInput
+                      key={`${selectedClip.id}:slate`}
+                      ariaLabel={copy.previsClipSlateText}
+                      placeholder={copy.previsClipSlateText}
+                      value={selectedClip.slateText ?? selectedClip.name}
+                      onCommit={(next) =>
+                        updateSelectedClip((clip) => ({ ...clip, slateText: next }))
                       }
                     />
-                  </label>
+                  </div>
                 ) : null}
 
                 {scenes.length > 0 ? (
                   <label>
                     {copy.previsClipScene}
                     <select
+                      className="ui-select-pill"
                       value={selectedClip.sceneId ?? ''}
                       onChange={(event) => {
                         const val = event.target.value
@@ -1730,26 +1811,28 @@ export function PrevisEditor({
                 ) : null}
 
                 <div className="previs-field-row">
-                  <label>
-                    {copy.previsClipShotNumber}
-                    <input
-                      type="text"
-                      key={`${selectedClip.id}:shot:${selectedClip.shotNumber ?? ''}`}
-                      defaultValue={selectedClip.shotNumber ?? ''}
-                      onBlur={(event) => {
-                        const val = event.target.value.trim()
+                  <div className="ui-prop-item">
+                    <span className="ui-prop-label">{copy.previsClipShotNumber}</span>
+                    <InlineInput
+                      key={`${selectedClip.id}:shot`}
+                      ariaLabel={copy.previsClipShotNumber}
+                      placeholder={copy.previsClipShotNumber}
+                      value={selectedClip.shotNumber ?? ''}
+                      onCommit={(next) => {
+                        const val = next.trim()
                         updateSelectedClip((clip) => {
-                          const next = { ...clip }
-                          if (val) next.shotNumber = val
-                          else delete next.shotNumber
-                          return next
+                          const updated = { ...clip }
+                          if (val) updated.shotNumber = val
+                          else delete updated.shotNumber
+                          return updated
                         })
                       }}
                     />
-                  </label>
+                  </div>
                   <label>
                     {copy.previsClipShotSize}
                     <select
+                      className="ui-select-pill"
                       value={selectedClip.shotSize ?? ''}
                       onChange={(event) => {
                         const val = event.target.value
@@ -1771,17 +1854,19 @@ export function PrevisEditor({
                   </label>
                 </div>
 
-                <label>
-                  {copy.previsClipNotes}
-                  <textarea
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.previsClipNotes}</span>
+                  <InlineTextarea
+                    key={`${selectedClip.id}:notes`}
                     rows={2}
-                    key={`${selectedClip.id}:notes:${selectedClip.notes}`}
-                    defaultValue={selectedClip.notes}
-                    onBlur={(event) =>
-                      updateSelectedClip((clip) => ({ ...clip, notes: event.target.value }))
+                    ariaLabel={copy.previsClipNotes}
+                    placeholder={copy.previsClipNotes}
+                    value={selectedClip.notes}
+                    onCommit={(next) =>
+                      updateSelectedClip((clip) => ({ ...clip, notes: next }))
                     }
                   />
-                </label>
+                </div>
 
                 <div className="previs-clip-actions">
                   <button
@@ -1819,22 +1904,24 @@ export function PrevisEditor({
             )
           ) : inspectorTab === 'sequence' ? (
             <div className="previs-inspector-body">
-              <label>
-                {copy.previsNewSequenceName}
-                <input
-                  type="text"
-                  key={`${activeSeq.id}:seqname:${activeSeq.name}`}
-                  defaultValue={activeSeq.name}
-                  onBlur={(event) => {
-                    const val = event.target.value.trim()
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsNewSequenceName}</span>
+                <InlineInput
+                  key={activeSeq.id}
+                  className="ui-inline-title"
+                  ariaLabel={copy.previsNewSequenceName}
+                  value={activeSeq.name}
+                  onCommit={(next) => {
+                    const val = next.trim()
                     if (!val || val === activeSeq.name) return
                     commitSequence({ ...activeSeq, name: val })
                   }}
                 />
-              </label>
+              </div>
               <label>
                 {copy.previsSeqFps}
                 <select
+                  className="ui-select-pill"
                   value={String(activeSeq.fps)}
                   onChange={(event) =>
                     commitSequence({ ...activeSeq, fps: Number(event.target.value) as PrevisFramerate })
@@ -1847,88 +1934,112 @@ export function PrevisEditor({
                   ))}
                 </select>
               </label>
-              <label>
-                {copy.previsSeqResolution}
-                <select
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsSeqResolution}</span>
+                <SegmentedControl<PrevisResolution>
+                  size="sm"
+                  ariaLabel={copy.previsSeqResolution}
                   value={activeSeq.resolution}
-                  onChange={(event) =>
-                    commitSequence({ ...activeSeq, resolution: event.target.value as PrevisResolution })
-                  }
-                >
-                  {previsResolutions.map((res) => (
-                    <option key={res} value={res}>
-                      {res}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {copy.previsSeqAspect}
-                <select
+                  options={previsResolutions.map((res) => ({
+                    value: res,
+                    label: resolutionShortLabel(res),
+                    title: res,
+                  }))}
+                  onChange={(res) => commitSequence({ ...activeSeq, resolution: res })}
+                />
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsSeqAspect}</span>
+                <SegmentedControl<AspectRatio>
+                  size="sm"
+                  ariaLabel={copy.previsSeqAspect}
                   value={activeSeq.aspectRatio}
-                  onChange={(event) =>
-                    commitSequence({ ...activeSeq, aspectRatio: event.target.value as AspectRatio })
-                  }
-                >
-                  {aspectRatios.map((ratio) => (
-                    <option key={ratio} value={ratio}>
-                      {ratio}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {copy.previsSeqStartTc}
-                <input
-                  type="number"
-                  min={0}
-                  step={60}
-                  key={`${activeSeq.id}:tc:${activeSeq.startTimecodeSec}`}
-                  defaultValue={String(activeSeq.startTimecodeSec)}
-                  onBlur={(event) => {
-                    const val = Number(event.target.value)
-                    if (!Number.isFinite(val) || val < 0) return
-                    commitSequence({ ...activeSeq, startTimecodeSec: val })
-                  }}
+                  options={aspectRatios.map((ratio) => ({
+                    value: ratio,
+                    label: ratio,
+                  }))}
+                  onChange={(ratio) => commitSequence({ ...activeSeq, aspectRatio: ratio })}
                 />
-              </label>
-              <label>
-                {copy.previsSeqNotes}
-                <textarea
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsSeqStartTc}</span>
+                <div className="ui-row-flex">
+                  <input
+                    type="number"
+                    min={0}
+                    step={60}
+                    aria-label={copy.previsSeqStartTc}
+                    key={`${activeSeq.id}:tc:${activeSeq.startTimecodeSec}`}
+                    defaultValue={String(activeSeq.startTimecodeSec)}
+                    onBlur={(event) => {
+                      const val = Number(event.target.value)
+                      if (!Number.isFinite(val) || val < 0) return
+                      commitSequence({ ...activeSeq, startTimecodeSec: val })
+                    }}
+                  />
+                  <div className="ui-chip-bar" role="group" aria-label="Start timecode presets">
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      aria-pressed={activeSeq.startTimecodeSec === 0}
+                      title="00:00:00:00"
+                      onClick={() => commitSequence({ ...activeSeq, startTimecodeSec: 0 })}
+                    >
+                      00:00
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      aria-pressed={activeSeq.startTimecodeSec === 3600}
+                      title="01:00:00:00"
+                      onClick={() => commitSequence({ ...activeSeq, startTimecodeSec: 3600 })}
+                    >
+                      01:00
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsSeqNotes}</span>
+                <InlineTextarea
+                  key={`${activeSeq.id}:seqnotes`}
                   rows={3}
-                  key={`${activeSeq.id}:seqnotes:${activeSeq.notes ?? ''}`}
-                  defaultValue={activeSeq.notes ?? ''}
-                  onBlur={(event) => commitSequence({ ...activeSeq, notes: event.target.value })}
+                  ariaLabel={copy.previsSeqNotes}
+                  placeholder={copy.previsSeqNotes}
+                  value={activeSeq.notes ?? ''}
+                  onCommit={(next) => commitSequence({ ...activeSeq, notes: next })}
                 />
-              </label>
+              </div>
             </div>
           ) : inspectorTab === 'markers' ? (
             <div className="previs-inspector-body">
               <form
-                className="previs-marker-form"
+                className="ui-quick-add"
                 onSubmit={(event) => {
                   event.preventDefault()
                   handleQuickMarker()
                 }}
               >
-                <label>
+                <label htmlFor={markerLabelId} className="sr-only">
                   {copy.previsMarkerLabel}
-                  <input
-                    type="text"
-                    value={markerLabel}
-                    placeholder="VFX plate handoff"
-                    onChange={(event) => setMarkerLabel(event.target.value)}
-                  />
                 </label>
-                <label>
+                <input
+                  id={markerLabelId}
+                  type="text"
+                  value={markerLabel}
+                  placeholder="VFX plate handoff"
+                  onChange={(event) => setMarkerLabel(event.target.value)}
+                />
+                <label htmlFor={markerNotesId} className="sr-only">
                   {copy.previsMarkerNotes}
-                  <input
-                    type="text"
-                    value={markerNotes}
-                    placeholder="Match 35mm crane arc"
-                    onChange={(event) => setMarkerNotes(event.target.value)}
-                  />
                 </label>
+                <input
+                  id={markerNotesId}
+                  type="text"
+                  value={markerNotes}
+                  placeholder="Match 35mm crane arc"
+                  onChange={(event) => setMarkerNotes(event.target.value)}
+                />
                 <button type="submit" className="primary">
                   {copy.previsMarkerAddAction}
                 </button>
@@ -2007,55 +2118,48 @@ export function PrevisEditor({
               <section className="previs-export-group">
                 <h3>{copy.previsExportVideoHeading}</h3>
                 <p className="help">{copy.previsExportVideoHelp}</p>
-                <label>
-                  {copy.previsVideoFormat}
-                  <select
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.previsVideoFormat}</span>
+                  <SegmentedControl<ScreeningVideoFormat>
+                    size="sm"
+                    ariaLabel={copy.previsVideoFormat}
                     value={videoFormat}
-                    onChange={(event) => setVideoFormat(event.target.value as ScreeningVideoFormat)}
-                  >
-                    <option value="auto">{copy.previsVideoFormatAuto}</option>
-                    <option value="mp4" disabled={!videoCaps.mp4Mime}>
-                      {copy.previsVideoFormatMp4}
-                    </option>
-                    <option value="webm" disabled={!videoCaps.webmMime}>
-                      {copy.previsVideoFormatWebm}
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  {copy.previsVideoResolution}
-                  <select
+                    options={[
+                      { value: 'auto', label: copy.previsVideoFormatAuto },
+                      { value: 'mp4', label: copy.previsVideoFormatMp4, disabled: !videoCaps.mp4Mime },
+                      { value: 'webm', label: copy.previsVideoFormatWebm, disabled: !videoCaps.webmMime },
+                    ]}
+                    onChange={setVideoFormat}
+                  />
+                </div>
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.previsVideoResolution}</span>
+                  <SegmentedControl<PrevisResolution>
+                    size="sm"
+                    ariaLabel={copy.previsVideoResolution}
                     value={videoResolution}
-                    onChange={(event) => setVideoResolution(event.target.value as PrevisResolution)}
-                  >
-                    <option value="1280x720">1280x720 (720p)</option>
-                    <option value="1920x1080">1920x1080 (1080p)</option>
-                  </select>
-                </label>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={videoIncludeSlate}
-                    onChange={(event) => setVideoIncludeSlate(event.target.checked)}
+                    options={[
+                      { value: '1280x720', label: '720p', title: '1280x720' },
+                      { value: '1920x1080', label: '1080p', title: '1920x1080' },
+                    ]}
+                    onChange={setVideoResolution}
                   />
-                  {copy.previsVideoIncludeSlate}
-                </label>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={videoIncludeBurnIn}
-                    onChange={(event) => setVideoIncludeBurnIn(event.target.checked)}
-                  />
-                  {copy.previsVideoIncludeBurnIn}
-                </label>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    checked={videoIncludeAudio}
-                    onChange={(event) => setVideoIncludeAudio(event.target.checked)}
-                  />
-                  {copy.previsVideoIncludeAudio}
-                </label>
+                </div>
+                <SwitchControl
+                  checked={videoIncludeSlate}
+                  label={copy.previsVideoIncludeSlate}
+                  onChange={setVideoIncludeSlate}
+                />
+                <SwitchControl
+                  checked={videoIncludeBurnIn}
+                  label={copy.previsVideoIncludeBurnIn}
+                  onChange={setVideoIncludeBurnIn}
+                />
+                <SwitchControl
+                  checked={videoIncludeAudio}
+                  label={copy.previsVideoIncludeAudio}
+                  onChange={setVideoIncludeAudio}
+                />
                 <div className="previs-export-buttons">
                   <button
                     type="button"
@@ -2107,8 +2211,17 @@ export function PrevisEditor({
                 onChange={(event) => seekTo(Number(event.target.value))}
               />
             </label>
-            <label className="previs-zoom-control">
-              <span>{copy.previsZoomLabel}</span>
+            <div className="previs-zoom-control ui-range-row">
+              <span className="ui-inline-label-muted">{copy.previsZoomLabel}</span>
+              <button
+                type="button"
+                className="ui-stepper-btn"
+                aria-label="Zoom out timeline"
+                disabled={zoom <= 1}
+                onClick={() => setZoom((current) => Math.max(1, Math.round((current - 0.5) * 10) / 10))}
+              >
+                −
+              </button>
               <input
                 type="range"
                 min={1}
@@ -2118,7 +2231,17 @@ export function PrevisEditor({
                 aria-label={copy.previsZoomLabel}
                 onChange={(event) => setZoom(Number(event.target.value))}
               />
-            </label>
+              <button
+                type="button"
+                className="ui-stepper-btn"
+                aria-label="Zoom in timeline"
+                disabled={zoom >= 6}
+                onClick={() => setZoom((current) => Math.min(6, Math.round((current + 0.5) * 10) / 10))}
+              >
+                +
+              </button>
+              <span className="ui-range-val">{`${Math.round(zoom * 100)}%`}</span>
+            </div>
           </div>
 
           <div className="previs-timeline-scroll">

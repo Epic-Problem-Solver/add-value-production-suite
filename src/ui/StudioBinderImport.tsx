@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   buildStudioBinderImport,
   parseStudioBinderCsv,
@@ -28,6 +28,8 @@ export function StudioBinderImport({
   onCommand: (command: Command) => Promise<unknown> | void
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const kindId = useId()
+  const [dragOver, setDragOver] = useState(false)
   const [fileName, setFileName] = useState('')
   const [parsed, setParsed] = useState<StudioBinderParsedCsv | null>(null)
   const [kind, setKind] = useState<StudioBinderKind>('elements')
@@ -158,37 +160,62 @@ export function StudioBinderImport({
       <h2>{copy.studioBinderHeading}</h2>
       <p className="help">{copy.studioBinderHelp}</p>
       {!project ? <p className="help">{copy.studioBinderNeedsProject}</p> : null}
-      <label>
-        {copy.studioBinderChooseFile}
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".csv,text/csv"
-          onChange={(event) => {
-            void onPickFile(event.target.files?.item(0) ?? undefined)
+      <div className="ui-row-flex">
+        <label
+          className="ui-drop-tile"
+          data-drag={dragOver ? 'over' : undefined}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDragOver(true)
           }}
-        />
-      </label>
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(event) => {
+            event.preventDefault()
+            setDragOver(false)
+            const dropped = event.dataTransfer.files.item(0) ?? undefined
+            void onPickFile(dropped)
+          }}
+        >
+          <span>{copy.studioBinderChooseFile}</span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => {
+              void onPickFile(event.target.files?.item(0) ?? undefined)
+            }}
+          />
+        </label>
+        {fileName ? <span className="meta-pill">{fileName}</span> : null}
+      </div>
 
       {parsed && parsed.headers.length > 0 ? (
         <div className="studiobinder-mapper">
-          <label>
-            {copy.studioBinderKindLabel}
-            <select value={kind} onChange={(event) => onChangeKind(event.target.value as StudioBinderKind)}>
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={kindId}>
+              {copy.studioBinderKindLabel}
+            </label>
+            <select
+              id={kindId}
+              className="ui-select-pill"
+              value={kind}
+              onChange={(event) => onChangeKind(event.target.value as StudioBinderKind)}
+            >
               {studioBinderKinds.map((option) => (
                 <option key={option} value={option}>
                   {kindLabels[option]}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
           <h3>{copy.studioBinderMappingHeading}</h3>
-          <div className="studiobinder-fields">
+          <div className="studiobinder-fields ui-prop-grid">
             {fields.map((field) => (
-              <label key={field.key}>
-                {field.label}
+              <label key={field.key} className="ui-prop-item">
+                <span className="ui-prop-label">{field.label}</span>
                 <select
+                  className="ui-select-pill"
                   value={mapping[field.key] ?? ''}
                   onChange={(event) =>
                     setMapping((current) => ({ ...current, [field.key]: event.target.value }))
@@ -208,8 +235,8 @@ export function StudioBinderImport({
           {previewRows.length > 0 ? (
             <div className="studiobinder-preview">
               <h3>{copy.studioBinderPreviewHeading}</h3>
-              <div className="studiobinder-table-wrap">
-                <table>
+              <div className="studiobinder-table-wrap ui-sheet-wrap">
+                <table className="ui-sheet-table">
                   <thead>
                     <tr>
                       {fields.map((field) => (

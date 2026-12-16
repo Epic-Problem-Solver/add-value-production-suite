@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { saveVisualCsv, shotListCsv } from '../export/visual-csv'
 import {
   newId,
@@ -40,6 +40,8 @@ export function ShotLists({
   project: Project | undefined
   onCommand: (command: Command) => void
 }) {
+  const listNameId = useId()
+  const listGroupId = useId()
   const [listName, setListName] = useState('')
   const [listGroup, setListGroup] = useState('')
   const [activeId, setActiveId] = useState('')
@@ -319,25 +321,32 @@ export function ShotLists({
   return (
     <section className="visual-screen">
       <form
-        className="element-form ui-card visual-create-card"
+        className={lists.length === 0 ? 'element-form ui-card visual-create-card' : 'ui-quick-add'}
         onSubmit={(event) => {
           event.preventDefault()
           createList()
         }}
       >
-        <label>
+        <label htmlFor={listNameId} className={lists.length === 0 ? undefined : 'sr-only'}>
           {copy.shotListName}
-          <input
-            type="text"
-            value={listName}
-            placeholder={copy.shotListPlaceholder}
-            onChange={(event) => setListName(event.target.value)}
-          />
         </label>
-        <label>
+        <input
+          id={listNameId}
+          type="text"
+          value={listName}
+          placeholder={copy.shotListPlaceholder}
+          onChange={(event) => setListName(event.target.value)}
+        />
+        <label htmlFor={listGroupId} className={lists.length === 0 ? undefined : 'sr-only'}>
           {copy.shotListGroup}
-          <input type="text" value={listGroup} onChange={(event) => setListGroup(event.target.value)} />
         </label>
+        <input
+          id={listGroupId}
+          type="text"
+          value={listGroup}
+          placeholder={copy.shotListGroup}
+          onChange={(event) => setListGroup(event.target.value)}
+        />
         <button type="submit" className="primary">
           {copy.addShotList}
         </button>
@@ -347,10 +356,14 @@ export function ShotLists({
 
       {active ? (
         <>
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <label>
-              {copy.selectShotList}
-              <select value={active.id} onChange={(event) => setActiveId(event.target.value)}>
+              <span className="ui-inline-label-muted">{copy.selectShotList}</span>
+              <select
+                className="ui-select-pill"
+                value={active.id}
+                onChange={(event) => setActiveId(event.target.value)}
+              >
                 {lists.map((list) => (
                   <option key={list.id} value={list.id}>
                     {list.group ? `${list.name} (${list.group})` : list.name}
@@ -366,6 +379,7 @@ export function ShotLists({
             </button>
             <button
               type="button"
+              className="btn-danger"
               onClick={() => {
                 onCommand({ type: 'remove-shot-list', shotListId: active.id })
                 setActiveId('')
@@ -378,20 +392,39 @@ export function ShotLists({
           <p role="status">{status}</p>
 
           <form
-            className="visual-form"
+            className="ui-quick-add"
             onSubmit={(event) => {
               event.preventDefault()
               addManualShot()
             }}
           >
             <label>
-              {copy.shotNumber}
-              <input type="text" value={number} onChange={(event) => setNumber(event.target.value)} />
+              <span className="sr-only">{copy.shotNumber}</span>
+              <input
+                type="text"
+                className="ui-cell-num"
+                placeholder={copy.shotNumber}
+                value={number}
+                onChange={(event) => setNumber(event.target.value)}
+              />
+            </label>
+            <label>
+              <span className="sr-only">{copy.shotDescription}</span>
+              <input
+                type="text"
+                placeholder={copy.shotDescription}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
             </label>
             {scenes.length > 0 ? (
               <label>
-                {copy.shotScene}
-                <select value={sceneId} onChange={(event) => setSceneId(event.target.value)}>
+                <span className="sr-only">{copy.shotScene}</span>
+                <select
+                  className="ui-select-pill"
+                  value={sceneId}
+                  onChange={(event) => setSceneId(event.target.value)}
+                >
                   <option value="">{copy.noScene}</option>
                   {scenes.map((scene) => (
                     <option key={scene.id} value={scene.id}>
@@ -402,8 +435,12 @@ export function ShotLists({
               </label>
             ) : null}
             <label>
-              {copy.shotSize}
-              <select value={size} onChange={(event) => setSize(event.target.value)}>
+              <span className="sr-only">{copy.shotSize}</span>
+              <select
+                className="ui-select-pill"
+                value={size}
+                onChange={(event) => setSize(event.target.value)}
+              >
                 {shotSizes.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -412,8 +449,12 @@ export function ShotLists({
               </select>
             </label>
             <label>
-              {copy.shotAngle}
-              <select value={angle} onChange={(event) => setAngle(event.target.value)}>
+              <span className="sr-only">{copy.shotAngle}</span>
+              <select
+                className="ui-select-pill"
+                value={angle}
+                onChange={(event) => setAngle(event.target.value)}
+              >
                 {shotAngles.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -422,8 +463,12 @@ export function ShotLists({
               </select>
             </label>
             <label>
-              {copy.shotMovement}
-              <select value={movement} onChange={(event) => setMovement(event.target.value)}>
+              <span className="sr-only">{copy.shotMovement}</span>
+              <select
+                className="ui-select-pill"
+                value={movement}
+                onChange={(event) => setMovement(event.target.value)}
+              >
                 {shotMovements.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -432,8 +477,12 @@ export function ShotLists({
               </select>
             </label>
             <label>
-              {copy.shotLens}
-              <select value={lens} onChange={(event) => setLens(event.target.value)}>
+              <span className="sr-only">{copy.shotLens}</span>
+              <select
+                className="ui-select-pill"
+                value={lens}
+                onChange={(event) => setLens(event.target.value)}
+              >
                 {shotLenses.map((item) => (
                   <option key={item} value={item}>
                     {item}
@@ -442,16 +491,12 @@ export function ShotLists({
               </select>
             </label>
             <label>
-              {copy.shotEquipment}
-              <input type="text" value={equipment} onChange={(event) => setEquipment(event.target.value)} />
-            </label>
-            <label>
-              {copy.shotGroup}
-              <input type="text" value={group} onChange={(event) => setGroup(event.target.value)} />
-            </label>
-            <label>
-              {copy.shotColor}
-              <select value={color} onChange={(event) => setColor(event.target.value)}>
+              <span className="sr-only">{copy.shotColor}</span>
+              <select
+                className="ui-select-pill"
+                value={color}
+                onChange={(event) => setColor(event.target.value)}
+              >
                 <option value="">{copy.shotColorNone}</option>
                 {shotColors.map((token) => (
                   <option key={token} value={token}>
@@ -461,21 +506,40 @@ export function ShotLists({
               </select>
             </label>
             <label>
-              {copy.shotDescription}
-              <input type="text" value={description} onChange={(event) => setDescription(event.target.value)} />
+              <span className="sr-only">{copy.shotEquipment}</span>
+              <input
+                type="text"
+                placeholder={copy.shotEquipment}
+                value={equipment}
+                onChange={(event) => setEquipment(event.target.value)}
+              />
             </label>
             <label>
-              {copy.shotNotes}
-              <input type="text" value={notes} onChange={(event) => setNotes(event.target.value)} />
+              <span className="sr-only">{copy.shotGroup}</span>
+              <input
+                type="text"
+                placeholder={copy.shotGroup}
+                value={group}
+                onChange={(event) => setGroup(event.target.value)}
+              />
+            </label>
+            <label>
+              <span className="sr-only">{copy.shotNotes}</span>
+              <input
+                type="text"
+                placeholder={copy.shotNotes}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
             </label>
             <button type="submit" className="primary">
               {copy.addShot}
             </button>
           </form>
 
-          <div className="element-form">
-            <label>
-              {copy.bulkUploadShots}
+          <div className="ui-row-flex">
+            <label className="ui-drop-tile">
+              <span>{copy.bulkUploadShots}</span>
               <input type="file" accept="image/*" multiple onChange={(event) => void onBulkUpload(event)} />
             </label>
           </div>
@@ -484,10 +548,11 @@ export function ShotLists({
             <details className="editor-tools">
               <summary>{copy.shotTaggerHeading}</summary>
               <div className="visual-tagger">
-                <div className="element-form">
+                <div className="ui-row-flex">
                   <label>
-                    {copy.shotScene}
+                    <span className="ui-inline-label-muted">{copy.shotScene}</span>
                     <select
+                      className="ui-select-pill"
                       value={pickedTaggerScene?.id ?? ''}
                       onChange={(event) => setTaggerSceneId(event.target.value)}
                     >
@@ -498,19 +563,26 @@ export function ShotLists({
                       ))}
                     </select>
                   </label>
+                  <div className="ui-chip-bar" role="group" aria-label={copy.shotSize}>
+                    {shotSizes.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        className="ui-chip-btn"
+                        aria-pressed={taggerSize === item}
+                        onClick={() => setTaggerSize(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
                   <label>
-                    {copy.shotSize}
-                    <select value={taggerSize} onChange={(event) => setTaggerSize(event.target.value)}>
-                      {shotSizes.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {copy.shotAngle}
-                    <select value={taggerAngle} onChange={(event) => setTaggerAngle(event.target.value)}>
+                    <span className="sr-only">{copy.shotAngle}</span>
+                    <select
+                      className="ui-select-pill"
+                      value={taggerAngle}
+                      onChange={(event) => setTaggerAngle(event.target.value)}
+                    >
                       {shotAngles.map((item) => (
                         <option key={item} value={item}>
                           {item}
@@ -519,8 +591,12 @@ export function ShotLists({
                     </select>
                   </label>
                   <label>
-                    {copy.shotMovement}
-                    <select value={taggerMovement} onChange={(event) => setTaggerMovement(event.target.value)}>
+                    <span className="sr-only">{copy.shotMovement}</span>
+                    <select
+                      className="ui-select-pill"
+                      value={taggerMovement}
+                      onChange={(event) => setTaggerMovement(event.target.value)}
+                    >
                       {shotMovements.map((item) => (
                         <option key={item} value={item}>
                           {item}
@@ -529,8 +605,12 @@ export function ShotLists({
                     </select>
                   </label>
                   <label>
-                    {copy.shotLens}
-                    <select value={taggerLens} onChange={(event) => setTaggerLens(event.target.value)}>
+                    <span className="sr-only">{copy.shotLens}</span>
+                    <select
+                      className="ui-select-pill"
+                      value={taggerLens}
+                      onChange={(event) => setTaggerLens(event.target.value)}
+                    >
                       {shotLenses.map((item) => (
                         <option key={item} value={item}>
                           {item}
@@ -662,8 +742,9 @@ export function ShotLists({
                   </div>
                   <div className="shot-card-actions">
                     <label>
-                      {copy.shotColor}
+                      <span className="sr-only">{copy.shotColor}</span>
                       <select
+                        className="ui-select-pill"
                         aria-label={`${copy.shotColor} ${shot.number}`}
                         value={shot.color ?? ''}
                         onChange={(event) => {
@@ -684,8 +765,8 @@ export function ShotLists({
                         ))}
                       </select>
                     </label>
-                    <label>
-                      {copy.shotImage}
+                    <label className="ui-drop-tile">
+                      <span>{shot.image ? `Replace ${copy.shotImage.toLowerCase()}` : copy.shotImage}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -695,8 +776,9 @@ export function ShotLists({
                     </label>
                     {lists.length > 1 ? (
                       <label>
-                        {copy.moveToList}
+                        <span className="sr-only">{copy.moveToList}</span>
                         <select
+                          className="ui-select-pill"
                           aria-label={`${copy.moveToList} ${shot.number}`}
                           value=""
                           onChange={(event) => moveShotToList(shot.id, event.target.value)}

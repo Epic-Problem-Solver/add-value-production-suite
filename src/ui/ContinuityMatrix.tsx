@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { newId, type Command, type ContinuityEntry, type Element, type Project } from '../model'
 import {
   castElementsForContinuity,
@@ -25,6 +25,7 @@ export function ContinuityMatrix({
   project: Project
   onCommand: (command: Command) => void
 }) {
+  const addDayId = useId()
   const [customDays, setCustomDays] = useState<string[]>([])
   const [dayDraft, setDayDraft] = useState('')
   const [selectedCell, setSelectedCell] = useState<SelectedCell | null>(null)
@@ -90,20 +91,23 @@ export function ContinuityMatrix({
     <section className="continuity-section" aria-label={copy.continuityHeading}>
       <div className="continuity-toolbar">
         <form
+          className="ui-quick-add"
           onSubmit={(event) => {
             event.preventDefault()
             addCustomStoryDay()
           }}
         >
-          <label>
+          <label htmlFor={addDayId} className="sr-only">
             {copy.continuityAddStoryDayLabel}
-            <input
-              type="text"
-              placeholder={copy.continuityAddStoryDayPlaceholder}
-              value={dayDraft}
-              onChange={(event) => setDayDraft(event.target.value)}
-            />
           </label>
+          <input
+            id={addDayId}
+            type="text"
+            className="ui-inline-input"
+            placeholder={copy.continuityAddStoryDayPlaceholder}
+            value={dayDraft}
+            onChange={(event) => setDayDraft(event.target.value)}
+          />
           <button type="submit" disabled={dayDraft.trim().length === 0}>
             {copy.continuityAddStoryDayAction}
           </button>
@@ -197,7 +201,7 @@ export function ContinuityMatrix({
 
       {selectedElement && selectedColumn ? (
         <ContinuityCellEditor
-          key={`${selectedElement.id}:${selectedColumn.storyDay}:${selectedEntry?.id ?? 'new'}:${selectedEntry?.photos.length ?? 0}`}
+          key={`${selectedElement.id}:${selectedColumn.storyDay}`}
           element={selectedElement}
           storyDay={selectedColumn.storyDay}
           entry={selectedEntry}
@@ -225,43 +229,106 @@ function ContinuityCellEditor({
   onStatus: (message: string) => void
   onClose: () => void
 }) {
+  const lookId = useId()
+  const wardrobeId = useId()
+  const hmuId = useId()
+  const notesId = useId()
   const [lookLabel, setLookLabel] = useState(entry?.lookLabel ?? '')
   const [wardrobe, setWardrobe] = useState(entry?.wardrobe ?? '')
   const [hairMakeup, setHairMakeup] = useState(entry?.hairMakeup ?? '')
   const [notes, setNotes] = useState(entry?.notes ?? '')
   const [photos, setPhotos] = useState<string[]>(entry?.photos ?? [])
-  const photoInputRef = useRef<HTMLInputElement>(null)
+  const [syncedEntry, setSyncedEntry] = useState(entry)
+  if (entry !== syncedEntry) {
+    setSyncedEntry(entry)
+    setLookLabel(entry?.lookLabel ?? '')
+    setWardrobe(entry?.wardrobe ?? '')
+    setHairMakeup(entry?.hairMakeup ?? '')
+    setNotes(entry?.notes ?? '')
+    setPhotos(entry?.photos ?? [])
+  }
   const dayLabel = formatStoryDayLabel(storyDay)
 
-  function save(nextPhotos: string[] = photos) {
+  function isDirty(next: {
+    lookLabel: string
+    wardrobe: string
+    hairMakeup: string
+    notes: string
+    photos: string[]
+  }): boolean {
+    if (!entry) {
+      return (
+        next.lookLabel.trim().length > 0 ||
+        next.wardrobe.trim().length > 0 ||
+        next.hairMakeup.trim().length > 0 ||
+        next.notes.trim().length > 0 ||
+        next.photos.length > 0
+      )
+    }
+    return (
+      next.lookLabel !== entry.lookLabel ||
+      next.wardrobe !== entry.wardrobe ||
+      next.hairMakeup !== entry.hairMakeup ||
+      next.notes !== entry.notes ||
+      next.photos.length !== entry.photos.length ||
+      next.photos.some((hash, index) => hash !== entry.photos[index])
+    )
+  }
+
+  function persist(
+    next: { lookLabel: string; wardrobe: string; hairMakeup: string; notes: string; photos: string[] },
+    announce: boolean,
+  ) {
+    if (!announce && !isDirty(next)) return
     if (entry) {
-      onCommand({
-        type: 'update-continuity',
-        entryId: entry.id,
-        patch: {
-          lookLabel,
-          wardrobe,
-          hairMakeup,
-          notes,
-          photos: nextPhotos,
-        },
-      })
-    } else {
+      if (isDirty(next)) {
+        onCommand({
+          type: 'update-continuity',
+          entryId: entry.id,
+          patch: {
+            lookLabel: next.lookLabel,
+            wardrobe: next.wardrobe,
+            hairMakeup: next.hairMakeup,
+            notes: next.notes,
+            photos: next.photos,
+          },
+        })
+      }
+    } else if (announce || isDirty(next)) {
       onCommand({
         type: 'add-continuity',
         entry: {
           id: newId(),
           elementId: element.id,
           storyDay,
-          lookLabel,
-          wardrobe,
-          hairMakeup,
-          notes,
-          photos: nextPhotos,
+          lookLabel: next.lookLabel,
+          wardrobe: next.wardrobe,
+          hairMakeup: next.hairMakeup,
+          notes: next.notes,
+          photos: next.photos,
         },
       })
     }
-    onStatus(fill(copy.continuitySaved, { name: element.name, day: dayLabel }))
+    if (announce) {
+      onStatus(fill(copy.continuitySaved, { name: element.name, day: dayLabel }))
+    }
+  }
+
+  function autoSave(overrides?: Partial<{ lookLabel: string; wardrobe: string; hairMakeup: string; notes: string }>) {
+    persist(
+      {
+        lookLabel: overrides?.lookLabel ?? lookLabel,
+        wardrobe: overrides?.wardrobe ?? wardrobe,
+        hairMakeup: overrides?.hairMakeup ?? hairMakeup,
+        notes: overrides?.notes ?? notes,
+        photos,
+      },
+      false,
+    )
+  }
+
+  function save(nextPhotos: string[] = photos) {
+    persist({ lookLabel, wardrobe, hairMakeup, notes, photos: nextPhotos }, true)
   }
 
   async function onUploadPhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -328,45 +395,77 @@ function ContinuityCellEditor({
 
   return (
     <section
-      className="continuity-editor"
+      className="continuity-editor ui-card"
       aria-label={fill(copy.continuityEditorHeading, { name: element.name, day: dayLabel })}
     >
       <h3>{fill(copy.continuityEditorHeading, { name: element.name, day: dayLabel })}</h3>
-      <label>
-        {copy.continuityLookLabel}
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={lookId}>
+          {copy.continuityLookLabel}
+        </label>
         <input
+          id={lookId}
           type="text"
+          className="ui-inline-input ui-inline-title"
           placeholder={copy.continuityLookPlaceholder}
           value={lookLabel}
           onChange={(event) => setLookLabel(event.target.value)}
+          onBlur={() => autoSave()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              autoSave()
+              event.currentTarget.blur()
+            }
+          }}
         />
-      </label>
-      <label>
-        {copy.continuityWardrobe}
+      </div>
+      <div className="ui-prop-grid">
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={wardrobeId}>
+            {copy.continuityWardrobe}
+          </label>
+          <textarea
+            id={wardrobeId}
+            className="ui-inline-textarea"
+            rows={2}
+            placeholder={copy.continuityWardrobe}
+            value={wardrobe}
+            onChange={(event) => setWardrobe(event.target.value)}
+            onBlur={() => autoSave()}
+          />
+        </div>
+        <div className="ui-prop-item">
+          <label className="ui-prop-label" htmlFor={hmuId}>
+            {copy.continuityHairMakeup}
+          </label>
+          <textarea
+            id={hmuId}
+            className="ui-inline-textarea"
+            rows={2}
+            placeholder={copy.continuityHairMakeup}
+            value={hairMakeup}
+            onChange={(event) => setHairMakeup(event.target.value)}
+            onBlur={() => autoSave()}
+          />
+        </div>
+      </div>
+      <div className="ui-prop-item">
+        <label className="ui-prop-label" htmlFor={notesId}>
+          {copy.continuityNotes}
+        </label>
         <textarea
+          id={notesId}
+          className="ui-inline-textarea"
           rows={2}
-          value={wardrobe}
-          onChange={(event) => setWardrobe(event.target.value)}
-        />
-      </label>
-      <label>
-        {copy.continuityHairMakeup}
-        <textarea
-          rows={2}
-          value={hairMakeup}
-          onChange={(event) => setHairMakeup(event.target.value)}
-        />
-      </label>
-      <label>
-        {copy.continuityNotes}
-        <textarea
-          rows={2}
+          placeholder={copy.continuityNotes}
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
+          onBlur={() => autoSave()}
         />
-      </label>
+      </div>
       <div className="element-photo-box">
-        <span>{copy.continuityPhotos}</span>
+        <span className="ui-prop-label">{copy.continuityPhotos}</span>
         {photos.length > 0 ? (
           <div className="continuity-photo-strip">
             {photos.map((hash, index) => (
@@ -387,20 +486,14 @@ function ContinuityCellEditor({
             ))}
           </div>
         ) : null}
-        <div>
+        <label className="ui-drop-tile">
           <input
-            ref={photoInputRef}
             type="file"
             accept="image/*"
-            className="file-input"
-            tabIndex={-1}
-            aria-hidden="true"
             onChange={(event) => void onUploadPhoto(event)}
           />
-          <button type="button" onClick={() => photoInputRef.current?.click()}>
-            {copy.continuityUploadPhoto}
-          </button>
-        </div>
+          <span>{copy.continuityUploadPhoto}</span>
+        </label>
       </div>
       <div className="continuity-editor-actions">
         <button type="button" className="primary" onClick={() => save()}>

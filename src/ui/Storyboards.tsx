@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { saveVisualCsv, storyboardCsv } from '../export/visual-csv'
 import {
   newId,
@@ -15,6 +15,7 @@ import { saveVisualPdf, storyboardPdf, type EmbeddedImage } from '../pdf/visual'
 import { getMedia } from '../store/db'
 import { copy } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
+import { InlineInput } from './controls'
 import { AnimaticPlayer } from './AnimaticPlayer'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
@@ -28,6 +29,7 @@ export function Storyboards({
   project: Project | undefined
   onCommand: (command: Command) => void
 }) {
+  const boardNameId = useId()
   const [boardName, setBoardName] = useState('')
   const [activeId, setActiveId] = useState('')
   const [filterSceneId, setFilterSceneId] = useState('')
@@ -270,21 +272,22 @@ export function Storyboards({
   return (
     <section className="visual-screen">
       <form
-        className="element-form ui-card visual-create-card"
+        className={boards.length === 0 ? 'element-form ui-card visual-create-card' : 'ui-quick-add'}
         onSubmit={(event) => {
           event.preventDefault()
           createBoard()
         }}
       >
-        <label>
+        <label htmlFor={boardNameId} className={boards.length === 0 ? undefined : 'sr-only'}>
           {copy.storyboardName}
-          <input
-            type="text"
-            value={boardName}
-            placeholder={copy.storyboardPlaceholder}
-            onChange={(event) => setBoardName(event.target.value)}
-          />
         </label>
+        <input
+          id={boardNameId}
+          type="text"
+          value={boardName}
+          placeholder={copy.storyboardPlaceholder}
+          onChange={(event) => setBoardName(event.target.value)}
+        />
         <button type="submit" className="primary">
           {copy.addStoryboard}
         </button>
@@ -294,10 +297,14 @@ export function Storyboards({
 
       {active ? (
         <>
-          <div className="element-form">
+          <div className="element-form ui-row-flex">
             <label>
-              {copy.selectStoryboard}
-              <select value={active.id} onChange={(event) => setActiveId(event.target.value)}>
+              <span className="ui-inline-label-muted">{copy.selectStoryboard}</span>
+              <select
+                className="ui-select-pill"
+                value={active.id}
+                onChange={(event) => setActiveId(event.target.value)}
+              >
                 {boards.map((board) => (
                   <option key={board.id} value={board.id}>
                     {board.name}
@@ -307,8 +314,12 @@ export function Storyboards({
             </label>
             {scenes.length > 0 ? (
               <label>
-                {copy.filterByScene}
-                <select value={filterSceneId} onChange={(event) => setFilterSceneId(event.target.value)}>
+                <span className="ui-inline-label-muted">{copy.filterByScene}</span>
+                <select
+                  className="ui-select-pill"
+                  value={filterSceneId}
+                  onChange={(event) => setFilterSceneId(event.target.value)}
+                >
                   <option value="">{copy.allScenes}</option>
                   {scenes.map((scene) => (
                     <option key={scene.id} value={scene.id}>
@@ -326,6 +337,7 @@ export function Storyboards({
             </button>
             <button
               type="button"
+              className="btn-danger"
               onClick={() => {
                 onCommand({ type: 'remove-storyboard', storyboardId: active.id })
                 setActiveId('')
@@ -361,70 +373,31 @@ export function Storyboards({
           ) : (
             <>
               <form
-                className="visual-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              addManualFrame()
-            }}
-          >
-            <label>
-              {copy.frameNumber}
-              <input type="text" value={frameNumber} onChange={(event) => setFrameNumber(event.target.value)} />
-            </label>
-            {scenes.length > 0 ? (
-              <label>
-                {copy.shotScene}
-                <select value={frameSceneId} onChange={(event) => setFrameSceneId(event.target.value)}>
-                  <option value="">{copy.noScene}</option>
-                  {scenes.map((scene) => (
-                    <option key={scene.id} value={scene.id}>
-                      {`${scene.number} ${scene.heading}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <label>
-              {copy.frameTitle}
-              <input type="text" value={frameTitle} onChange={(event) => setFrameTitle(event.target.value)} />
-            </label>
-            <label>
-              {copy.shotSize}
-              <select value={frameSize} onChange={(event) => setFrameSize(event.target.value)}>
-                {shotSizes.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {copy.frameNotes}
-              <input type="text" value={frameNotes} onChange={(event) => setFrameNotes(event.target.value)} />
-            </label>
-            <button type="submit" className="primary">
-              {copy.addFrame}
-            </button>
-          </form>
-
-          <div className="element-form">
-            <label>
-              {copy.bulkUploadFrames}
-              <input type="file" accept="image/*" multiple onChange={(event) => void onBulkUpload(event)} />
-            </label>
-          </div>
-
-          {project.script && scenes.length > 0 ? (
-            <details className="editor-tools">
-              <summary>{copy.tagFrameHeading}</summary>
-              <div className="visual-tagger">
-                <div className="element-form">
+                className="ui-quick-add"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  addManualFrame()
+                }}
+              >
+                <label>
+                  <span className="sr-only">{copy.frameNumber}</span>
+                  <input
+                    type="text"
+                    className="ui-cell-num"
+                    placeholder={copy.frameNumber}
+                    value={frameNumber}
+                    onChange={(event) => setFrameNumber(event.target.value)}
+                  />
+                </label>
+                {scenes.length > 0 ? (
                   <label>
-                    {copy.shotScene}
+                    <span className="sr-only">{copy.shotScene}</span>
                     <select
-                      value={pickedTaggerScene?.id ?? ''}
-                      onChange={(event) => setTaggerSceneId(event.target.value)}
+                      className="ui-select-pill"
+                      value={frameSceneId}
+                      onChange={(event) => setFrameSceneId(event.target.value)}
                     >
+                      <option value="">{copy.noScene}</option>
                       {scenes.map((scene) => (
                         <option key={scene.id} value={scene.id}>
                           {`${scene.number} ${scene.heading}`}
@@ -432,17 +405,84 @@ export function Storyboards({
                       ))}
                     </select>
                   </label>
-                  <label>
-                    {copy.shotSize}
-                    <select value={taggerSize} onChange={(event) => setTaggerSize(event.target.value)}>
-                      {shotSizes.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+                ) : null}
+                <label>
+                  <span className="sr-only">{copy.frameTitle}</span>
+                  <input
+                    type="text"
+                    placeholder={copy.frameTitle}
+                    value={frameTitle}
+                    onChange={(event) => setFrameTitle(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">{copy.shotSize}</span>
+                  <select
+                    className="ui-select-pill"
+                    value={frameSize}
+                    onChange={(event) => setFrameSize(event.target.value)}
+                  >
+                    {shotSizes.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">{copy.frameNotes}</span>
+                  <input
+                    type="text"
+                    placeholder={copy.frameNotes}
+                    value={frameNotes}
+                    onChange={(event) => setFrameNotes(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className="primary">
+                  {copy.addFrame}
+                </button>
+              </form>
+
+              <div className="ui-row-flex">
+                <label className="ui-drop-tile">
+                  <span>{copy.bulkUploadFrames}</span>
+                  <input type="file" accept="image/*" multiple onChange={(event) => void onBulkUpload(event)} />
+                </label>
+              </div>
+
+              {project.script && scenes.length > 0 ? (
+                <details className="editor-tools">
+                  <summary>{copy.tagFrameHeading}</summary>
+                  <div className="visual-tagger">
+                    <div className="ui-row-flex">
+                      <label>
+                        <span className="ui-inline-label-muted">{copy.shotScene}</span>
+                        <select
+                          className="ui-select-pill"
+                          value={pickedTaggerScene?.id ?? ''}
+                          onChange={(event) => setTaggerSceneId(event.target.value)}
+                        >
+                          {scenes.map((scene) => (
+                            <option key={scene.id} value={scene.id}>
+                              {`${scene.number} ${scene.heading}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="ui-chip-bar" role="group" aria-label={copy.shotSize}>
+                        {shotSizes.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            className="ui-chip-btn"
+                            aria-pressed={taggerSize === item}
+                            onClick={() => setTaggerSize(item)}
+                          >
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                 <ul className="script-line-picker" aria-label={copy.pickScriptLine}>
                   {taggerLines.map((line, index) => (
                     <li key={`${pickedTaggerScene?.id}-${index}`} className="script-line-row">
@@ -537,26 +577,47 @@ export function Storyboards({
                   <div className="frame-meta">
                     <div className="shot-card-header">
                       <span className="shot-badge">{frame.number}</span>
-                      {frame.shotSize ? <span className="help">{frame.shotSize}</span> : null}
+                      <select
+                        className="ui-select-pill"
+                        aria-label={`${copy.shotSize} ${frame.number}`}
+                        value={frame.shotSize}
+                        onChange={(event) =>
+                          patchFrame(frame.id, (current) => ({ ...current, shotSize: event.target.value }))
+                        }
+                      >
+                        {shotSizes.map((item) => (
+                          <option key={item} value={item}>
+                            {item}
+                          </option>
+                        ))}
+                      </select>
                       {scene ? <span className="help">{`Sc ${scene.number}`}</span> : null}
                     </div>
-                    <p className="shot-desc">{frame.title}</p>
+                    <InlineInput
+                      className="ui-inline-title"
+                      ariaLabel={`Edit title for frame ${frame.number}`}
+                      placeholder={copy.frameTitle}
+                      value={frame.title}
+                      onCommit={(next) => {
+                        const trimmed = next.trim()
+                        if (!trimmed) return
+                        patchFrame(frame.id, (current) => ({ ...current, title: trimmed }))
+                      }}
+                    />
                     {frame.quote ? <p className="help">{`“${frame.quote}”`}</p> : null}
                     <label>
-                      {copy.frameNotes}
-                      <input
-                        type="text"
-                        aria-label={`${copy.frameNotes} ${frame.number}`}
-                        key={`${frame.id}:notes:${frame.notes}`}
-                        defaultValue={frame.notes}
-                        onBlur={(event) => {
-                          if (event.target.value === frame.notes) return
-                          patchFrame(frame.id, (current) => ({ ...current, notes: event.target.value }))
-                        }}
+                      <span className="sr-only">{copy.frameNotes}</span>
+                      <InlineInput
+                        ariaLabel={`${copy.frameNotes} ${frame.number}`}
+                        placeholder={copy.frameNotes}
+                        value={frame.notes}
+                        onCommit={(next) =>
+                          patchFrame(frame.id, (current) => ({ ...current, notes: next }))
+                        }
                       />
                     </label>
-                    <label>
-                      {copy.frameImage}
+                    <label className="ui-drop-tile">
+                      <span>{frame.image ? `Replace ${copy.frameImage.toLowerCase()}` : copy.frameImage}</span>
                       <input
                         type="file"
                         accept="image/*"

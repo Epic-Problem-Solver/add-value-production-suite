@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { copyTextToClipboard } from './context-menu'
+import { ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 import type { DensityMode, DevicePosture } from './density'
 import {
@@ -228,12 +229,13 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
               </div>
             </fieldset>
 
-            <label htmlFor="feedback-summary">
-              <span>{copy.feedbackSummaryLabel}</span>
+            <label htmlFor="feedback-summary" className="ui-prop-item">
+              <span className="ui-prop-label">{copy.feedbackSummaryLabel}</span>
               <input
                 ref={summaryRef}
                 id="feedback-summary"
                 type="text"
+                className="ui-inline-input ui-inline-title"
                 required
                 maxLength={200}
                 value={summary}
@@ -243,26 +245,44 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
               />
             </label>
 
-            <label htmlFor="feedback-area">
-              <span>{copy.feedbackAreaLabel}</span>
-              <select
-                id="feedback-area"
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-                disabled={submitting}
-              >
-                {areaOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="field-grid-2">
+              <label htmlFor="feedback-area" className="ui-prop-item">
+                <span className="ui-prop-label">{copy.feedbackAreaLabel}</span>
+                <select
+                  id="feedback-area"
+                  className="ui-select-pill"
+                  value={area}
+                  onChange={(event) => setArea(event.target.value)}
+                  disabled={submitting}
+                >
+                  {areaOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <label htmlFor="feedback-details">
-              <span>{copy.feedbackDetailsLabel}</span>
+              <label htmlFor="feedback-contact" className="ui-prop-item">
+                <span className="ui-prop-label">{copy.feedbackContactLabel}</span>
+                <input
+                  id="feedback-contact"
+                  type="text"
+                  className="ui-inline-input"
+                  maxLength={200}
+                  value={contact}
+                  placeholder={copy.feedbackContactPlaceholder}
+                  onChange={(event) => setContact(event.target.value)}
+                  disabled={submitting}
+                />
+              </label>
+            </div>
+
+            <label htmlFor="feedback-details" className="ui-prop-item">
+              <span className="ui-prop-label">{copy.feedbackDetailsLabel}</span>
               <textarea
                 id="feedback-details"
+                className="ui-inline-textarea"
                 rows={4}
                 required
                 maxLength={8000}
@@ -274,10 +294,11 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
             </label>
 
             {type === 'bug' ? (
-              <label htmlFor="feedback-steps">
-                <span>{copy.feedbackStepsLabel}</span>
+              <label htmlFor="feedback-steps" className="ui-prop-item">
+                <span className="ui-prop-label">{copy.feedbackStepsLabel}</span>
                 <textarea
                   id="feedback-steps"
+                  className="ui-inline-textarea"
                   rows={3}
                   maxLength={4000}
                   value={steps}
@@ -287,19 +308,6 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
                 />
               </label>
             ) : null}
-
-            <label htmlFor="feedback-contact">
-              <span>{copy.feedbackContactLabel}</span>
-              <input
-                id="feedback-contact"
-                type="text"
-                maxLength={200}
-                value={contact}
-                placeholder={copy.feedbackContactPlaceholder}
-                onChange={(event) => setContact(event.target.value)}
-                disabled={submitting}
-              />
-            </label>
 
             <div className="feedback-honeypot" aria-hidden="true">
               <label htmlFor="feedback-website">
@@ -316,15 +324,13 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
               </label>
             </div>
 
-            <label className="feedback-check">
-              <input
-                type="checkbox"
-                checked={includeEnv}
-                onChange={(event) => setIncludeEnv(event.target.checked)}
-                disabled={submitting}
-              />
-              <span>{copy.feedbackIncludeEnv}</span>
-            </label>
+            <ToggleSwitch
+              className="feedback-check"
+              checked={includeEnv}
+              onChange={setIncludeEnv}
+              label={copy.feedbackIncludeEnv}
+              disabled={submitting}
+            />
 
             <details className="feedback-preview">
               <summary>{copy.feedbackPreviewToggle}</summary>

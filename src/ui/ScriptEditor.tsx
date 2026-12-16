@@ -3,6 +3,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -67,6 +68,7 @@ import {
 } from '../script/smart-typing'
 import { readTitlePage, writeTitlePage, type TitlePageFields } from '../script/title-page'
 import type { FocusRequest } from '../script/formatted-lines'
+import { SegmentedControl, StepperInput, ToggleSwitch } from './controls'
 import { copy, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import type { ScriptInkMode } from './editor-prefs'
@@ -146,9 +148,26 @@ export function ScriptEditor({
   const episodeBar =
     episodic && episodes.length > 0 ? (
       <div className="episode-switcher-bar" role="region" aria-label={copy.episodeSwitcherLabel}>
+        {episodes.length > 1 && episodes.length <= 5 ? (
+          <SegmentedControl
+            size="sm"
+            value={currentEpisode?.id ?? episodes[0]!.id}
+            ariaLabel={`${copy.episodeSwitcherLabel} pills`}
+            options={episodes.map((episode) => ({
+              value: episode.id,
+              label: episodeLabel(episode),
+            }))}
+            onChange={(nextId) => {
+              if (nextId && nextId !== currentEpisode?.id) {
+                onCommand({ type: 'set-active-episode', episodeId: nextId })
+              }
+            }}
+          />
+        ) : null}
         <label className="episode-switcher-control">
-          <span>{copy.episodeSwitcherLabel}</span>
+          <span className="ui-inline-label-muted">{copy.episodeSwitcherLabel}</span>
           <select
+            className="ui-select-pill"
             aria-label={copy.episodeSwitcherLabel}
             value={currentEpisode?.id ?? ''}
             onChange={(event) => {
@@ -488,6 +507,11 @@ function WritePane({
   const cursorEndRef = useRef(0)
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
   const focusSeqRef = useRef(0)
+  const quickNoteId = useId()
+  const findScriptId = useId()
+  const replaceScriptId = useId()
+  const charFromId = useId()
+  const charToId = useId()
   const [findQuery, setFindQuery] = useState('')
   const [replaceText, setReplaceText] = useState('')
   const [matchCase, setMatchCase] = useState(false)
@@ -1400,7 +1424,8 @@ function WritePane({
                       shortcut: 'Ctrl+F',
                       onSelect: () => {
                         setShowInspector(true)
-                        setInspectorTab('draft')
+                        setInspectorTab('notes')
+                        requestAnimationFrame(() => findInputRef.current?.focus())
                       },
                     },
                   ],
@@ -1645,9 +1670,10 @@ function WritePane({
                 </div>
 
                 <div className="inspector-group">
-                  <label>
-                    {copy.inspectorInsertLabel}
+                  <label className="ui-prop-item">
+                    <span className="inspector-label">{copy.inspectorInsertLabel}</span>
                     <select
+                      className="ui-select-pill"
                       disabled={locked}
                       value=""
                       onChange={(event) => {
@@ -1666,6 +1692,62 @@ function WritePane({
                       <option value="note">{copy.insertInlineNote}</option>
                     </select>
                   </label>
+                  <div className="field-grid-2">
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => insertSnippet('scene-heading')}
+                    >
+                      {copy.insertSceneHeading}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => insertSnippet('dual-dialogue')}
+                    >
+                      {copy.insertDualDialogue}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => insertSnippet('intercut')}
+                    >
+                      {copy.insertIntercut}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => insertSnippet('montage')}
+                    >
+                      {copy.insertMontage}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => insertSnippet('transition')}
+                    >
+                      {copy.insertTransition}
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-chip-btn"
+                      disabled={locked}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => addNoteAtCursor()}
+                    >
+                      {copy.insertInlineNote}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="inspector-group">
@@ -1697,23 +1779,25 @@ function WritePane({
                 <aside className="inline-notes-panel" aria-label={copy.inlineNotesHeading}>
                   <h3>{`${copy.inlineNotesHeading} (${notes.length})`}</h3>
                   <form
-                    className="inline-note-form"
+                    className="inline-note-form ui-quick-add"
                     onSubmit={(event) => {
                       event.preventDefault()
                       if (!quickNote.trim()) return
                       addNoteAtCursor(quickNote)
                     }}
                   >
-                    <label>
+                    <label htmlFor={quickNoteId} className="sr-only">
                       {copy.insertInlineNote}
-                      <input
-                        type="text"
-                        disabled={locked}
-                        value={quickNote}
-                        placeholder="Fix transition timing..."
-                        onChange={(event) => setQuickNote(event.target.value)}
-                      />
                     </label>
+                    <input
+                      id={quickNoteId}
+                      type="text"
+                      className="ui-inline-input"
+                      disabled={locked}
+                      value={quickNote}
+                      placeholder="Fix transition timing..."
+                      onChange={(event) => setQuickNote(event.target.value)}
+                    />
                     <button type="submit" disabled={locked || quickNote.trim().length === 0}>
                       {copy.insertInlineNote}
                     </button>
@@ -1748,11 +1832,15 @@ function WritePane({
                 <section className="inspector-find-panel" aria-label={copy.findInScript}>
                   <h3>{copy.findInScript}</h3>
                   <div className="inspector-stack">
-                    <label>
-                      {copy.findInScript}
+                    <div className="ui-search-pill">
+                      <label htmlFor={findScriptId} className="sr-only">
+                        {copy.findInScript}
+                      </label>
                       <input
+                        id={findScriptId}
                         ref={findInputRef}
                         type="text"
+                        placeholder={copy.findInScript}
                         value={findQuery}
                         onChange={(event) => {
                           setFindQuery(event.target.value)
@@ -1765,23 +1853,35 @@ function WritePane({
                           }
                         }}
                       />
-                    </label>
-                    <label>
-                      {copy.replaceWith}
+                      {findQuery ? (
+                        <button
+                          type="button"
+                          className="ui-ghost-cue"
+                          aria-label={copy.clearSearch}
+                          onClick={() => {
+                            setFindQuery('')
+                            setMatchIndex(0)
+                            findInputRef.current?.focus()
+                          }}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="ui-prop-item">
+                      <label htmlFor={replaceScriptId} className="ui-prop-label">
+                        {copy.replaceWith}
+                      </label>
                       <input
+                        id={replaceScriptId}
                         type="text"
+                        className="ui-inline-input"
+                        placeholder={copy.replaceWith}
                         value={replaceText}
                         onChange={(event) => setReplaceText(event.target.value)}
                       />
-                    </label>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={matchCase}
-                        onChange={(event) => setMatchCase(event.target.checked)}
-                      />
-                      {copy.matchCase}
-                    </label>
+                    </div>
+                    <ToggleSwitch checked={matchCase} onChange={setMatchCase} label={copy.matchCase} />
                     <div className="inspector-row">
                       <button type="button" disabled={matches.length === 0} onClick={() => jumpToMatch(matchIndex - 1)}>
                         {copy.findPrevious}
@@ -1825,31 +1925,63 @@ function WritePane({
 
                 <details className="inspector-rename">
                   <summary>{copy.renameCharacterHeading}</summary>
-                  <div className="inspector-stack">
-                    <label>
-                      {copy.characterFrom}
-                      <input type="text" value={charFrom} onChange={(event) => setCharFrom(event.target.value)} />
-                    </label>
-                    <label>
-                      {copy.characterTo}
-                      <input type="text" value={charTo} onChange={(event) => setCharTo(event.target.value)} />
-                    </label>
-                    <label className="check">
+                  <form
+                    className="inspector-stack"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (locked || charFrom.trim().length === 0 || charTo.trim().length === 0) return
+                      renameCharacter()
+                    }}
+                  >
+                    <div className="ui-prop-item">
+                      <label htmlFor={charFromId} className="ui-prop-label">
+                        {copy.characterFrom}
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={renameBody}
-                        onChange={(event) => setRenameBody(event.target.checked)}
+                        id={charFromId}
+                        type="text"
+                        className="ui-inline-input"
+                        placeholder={copy.characterFrom}
+                        value={charFrom}
+                        onChange={(event) => setCharFrom(event.target.value)}
                       />
-                      {copy.renameInBody}
-                    </label>
+                      {autocompleteContext.knownCharacters.length > 0 ? (
+                        <div className="ui-chip-bar">
+                          {autocompleteContext.knownCharacters.slice(0, 8).map((name) => (
+                            <button
+                              key={name}
+                              type="button"
+                              className="ui-chip-btn"
+                              aria-pressed={charFrom.trim().toUpperCase() === name.toUpperCase()}
+                              onClick={() => setCharFrom(name)}
+                            >
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="ui-prop-item">
+                      <label htmlFor={charToId} className="ui-prop-label">
+                        {copy.characterTo}
+                      </label>
+                      <input
+                        id={charToId}
+                        type="text"
+                        className="ui-inline-input"
+                        placeholder={copy.characterTo}
+                        value={charTo}
+                        onChange={(event) => setCharTo(event.target.value)}
+                      />
+                    </div>
+                    <ToggleSwitch checked={renameBody} onChange={setRenameBody} label={copy.renameInBody} />
                     <button
-                      type="button"
+                      type="submit"
                       disabled={locked || charFrom.trim().length === 0 || charTo.trim().length === 0}
-                      onClick={renameCharacter}
                     >
                       {copy.renameCharacterAction}
                     </button>
-                  </div>
+                  </form>
                 </details>
               </div>
             ) : null}
@@ -2044,9 +2176,10 @@ function BeatCardsPane({
               </div>
               <p className="beat-card-heading">{scene.heading}</p>
               <label className="beat-card-synopsis">
-                {copy.beatSynopsisLabel}
+                <span className="sr-only">{copy.beatSynopsisLabel}</span>
                 <textarea
                   key={`${scene.index}-${scene.synopsis}`}
+                  className="ui-inline-textarea"
                   rows={3}
                   readOnly={locked}
                   defaultValue={scene.synopsis}
@@ -2106,6 +2239,11 @@ function TitlePagePane({
   const [fields, setFields] = useState<TitlePageFields>(parsed.fields)
   const [seenFountain, setSeenFountain] = useState(fountain)
   const [notesOpen, setNotesOpen] = useState(() => parsed.fields.notes.trim().length > 0)
+  const creditRef = useRef<HTMLInputElement>(null)
+  const authorRef = useRef<HTMLInputElement>(null)
+  const sourceRef = useRef<HTMLInputElement>(null)
+  const contactRef = useRef<HTMLTextAreaElement>(null)
+  const draftDateRef = useRef<HTMLInputElement>(null)
   if (fountain !== seenFountain) {
     setSeenFountain(fountain)
     setFields(parsed.fields)
@@ -2121,6 +2259,29 @@ function TitlePagePane({
     if (nextFountain === project.script.fountain) return
     const revised = reviseScript(project, nextFountain)
     onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+  }
+
+  function advanceOnEnter(
+    event: ReactKeyboardEvent<HTMLInputElement>,
+    nextTarget: HTMLInputElement | HTMLTextAreaElement | null,
+  ) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    commitFields(fields)
+    if (nextTarget) nextTarget.focus()
+    else event.currentTarget.blur()
+  }
+
+  function fillTodayDate() {
+    if (locked) return
+    const formatted = new Date().toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    const nextFields = { ...fields, draftDate: formatted }
+    setFields(nextFields)
+    commitFields(nextFields)
   }
 
   return (
@@ -2146,9 +2307,11 @@ function TitlePagePane({
               readOnly={locked}
               value={fields.title}
               onChange={(event) => updateField('title', event.target.value)}
+              onKeyDown={(event) => advanceOnEnter(event, creditRef.current)}
               onBlur={() => commitFields(fields)}
             />
             <input
+              ref={creditRef}
               type="text"
               className="tp-inline-input tp-centered-input"
               aria-label={copy.titlePageCredit}
@@ -2156,9 +2319,11 @@ function TitlePagePane({
               readOnly={locked}
               value={fields.credit}
               onChange={(event) => updateField('credit', event.target.value)}
+              onKeyDown={(event) => advanceOnEnter(event, authorRef.current)}
               onBlur={() => commitFields(fields)}
             />
             <input
+              ref={authorRef}
               type="text"
               className="tp-inline-input tp-centered-input"
               aria-label={copy.titlePageAuthor}
@@ -2166,9 +2331,11 @@ function TitlePagePane({
               readOnly={locked}
               value={fields.author}
               onChange={(event) => updateField('author', event.target.value)}
+              onKeyDown={(event) => advanceOnEnter(event, sourceRef.current)}
               onBlur={() => commitFields(fields)}
             />
             <input
+              ref={sourceRef}
               type="text"
               className="tp-inline-input tp-centered-input tp-muted-input"
               aria-label={copy.titlePageSource}
@@ -2176,11 +2343,13 @@ function TitlePagePane({
               readOnly={locked}
               value={fields.source}
               onChange={(event) => updateField('source', event.target.value)}
+              onKeyDown={(event) => advanceOnEnter(event, contactRef.current)}
               onBlur={() => commitFields(fields)}
             />
           </div>
           <div className="title-page-footer">
             <textarea
+              ref={contactRef}
               className="tp-inline-input tp-contact-input"
               aria-label={copy.titlePageContact}
               placeholder="Contact details&#10;Production company&#10;Email / Phone"
@@ -2190,8 +2359,9 @@ function TitlePagePane({
               onChange={(event) => updateField('contact', event.target.value)}
               onBlur={() => commitFields(fields)}
             />
-            <div className="title-page-meta">
+            <div className="title-page-meta ui-row-flex">
               <input
+                ref={draftDateRef}
                 type="text"
                 className="tp-inline-input tp-date-input"
                 aria-label={copy.titlePageDraftDate}
@@ -2199,17 +2369,24 @@ function TitlePagePane({
                 readOnly={locked}
                 value={fields.draftDate}
                 onChange={(event) => updateField('draftDate', event.target.value)}
+                onKeyDown={(event) => advanceOnEnter(event, null)}
                 onBlur={() => commitFields(fields)}
               />
+              {!locked ? (
+                <button type="button" className="ui-chip-btn" onClick={fillTodayDate}>
+                  Today
+                </button>
+              ) : null}
             </div>
           </div>
         </section>
 
         {notesOpen ? (
           <aside className="title-page-notes-panel" aria-label={copy.titlePageNotes}>
-            <label>
-              {copy.titlePageNotes}
+            <label className="ui-prop-item">
+              <span className="ui-prop-label">{copy.titlePageNotes}</span>
               <textarea
+                className="ui-inline-textarea"
                 rows={8}
                 readOnly={locked}
                 placeholder="Copyright, registration, or title page notes..."
@@ -2238,6 +2415,13 @@ function SnapshotsPane({
   scriptInk: ScriptInkMode
   onCommand: (command: Command) => void
 }) {
+  const revColorId = useId()
+  const revRoundId = useId()
+  const revDateId = useId()
+  const revBaseId = useId()
+  const snapLabelId = useId()
+  const snapColorId = useId()
+  const snapRoundId = useId()
   const [label, setLabel] = useState('')
   const [snapshotColor, setSnapshotColor] = useState<RevisionColor | ''>(project.script?.revisionColor ?? '')
   const [snapshotRound, setSnapshotRound] = useState<number>(project.script?.revisionRound ?? 1)
@@ -2306,12 +2490,16 @@ function SnapshotsPane({
 
   return (
     <div id="panel-snapshots" role="tabpanel" aria-labelledby="tab-snapshots" className="snapshots-pane">
-      <section className="revision-controls" aria-label={copy.revisionSettingsHeading}>
+      <section className="revision-controls ui-card" aria-label={copy.revisionSettingsHeading}>
         <h3>{copy.revisionSettingsHeading}</h3>
-        <div className="element-form">
-          <label>
-            {copy.revisionColorLabel}
+        <div className="ui-prop-item">
+          <div className="ui-row-between">
+            <label className="ui-prop-label" htmlFor={revColorId}>
+              {copy.revisionColorLabel}
+            </label>
             <select
+              id={revColorId}
+              className="ui-select-pill"
               value={currentColor}
               onChange={(event) => {
                 const value = event.target.value as RevisionColor | ''
@@ -2325,38 +2513,73 @@ function SnapshotsPane({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            {copy.revisionRoundLabel}
-            <input
-              type="number"
+          </div>
+          <div className="ui-swatch-row" role="group" aria-label={`${copy.revisionColorLabel} swatches`}>
+            <button
+              type="button"
+              className="ui-chip-btn"
+              aria-pressed={currentColor === ''}
+              onClick={() => onCommand({ type: 'set-script-revision', revisionColor: null })}
+            >
+              {copy.revisionColorNone}
+            </button>
+            {revisionColors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className="ui-swatch-dot ui-rev-dot"
+                data-rev={color}
+                aria-label={revisionColorLabel(color)}
+                aria-pressed={currentColor === color}
+                title={revisionColorLabel(color)}
+                onClick={() => onCommand({ type: 'set-script-revision', revisionColor: color })}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="element-form ui-row-flex">
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={revRoundId}>
+              {copy.revisionRoundLabel}
+            </label>
+            <StepperInput
+              id={revRoundId}
+              value={currentRound}
               min={1}
               step={1}
-              value={String(currentRound)}
-              onChange={(event) => {
-                const parsedNum = Number.parseInt(event.target.value, 10)
-                if (!Number.isFinite(parsedNum) || parsedNum < 1) return
+              ariaLabel={copy.revisionRoundLabel}
+              onChange={(next) => {
+                const parsedNum = Math.max(1, Math.round(next))
+                if (parsedNum === currentRound) return
                 onCommand({ type: 'set-script-revision', revisionRound: parsedNum })
               }}
             />
-          </label>
+          </div>
           <button type="button" onClick={advanceRevision}>
             {copy.nextRevisionAction}
           </button>
-          <label>
-            {copy.revisionDateLabel}
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={revDateId}>
+              {copy.revisionDateLabel}
+            </label>
             <input
+              id={revDateId}
               type="date"
+              className="ui-inline-input"
               value={currentDate}
               onChange={(event) => {
                 const value = event.target.value
                 onCommand({ type: 'set-script-revision', revisionDate: value || null })
               }}
             />
-          </label>
-          <label>
-            {copy.revisionBaselineLabel}
+          </div>
+          <div className="ui-prop-item">
+            <label className="ui-prop-label" htmlFor={revBaseId}>
+              {copy.revisionBaselineLabel}
+            </label>
             <select
+              id={revBaseId}
+              className="ui-select-pill"
               value={currentBaselineId}
               onChange={(event) => {
                 const value = event.target.value
@@ -2370,7 +2593,7 @@ function SnapshotsPane({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
         {activeRevision.comparison ? (
           <p className="help" data-testid="revision-pages-summary">
@@ -2385,44 +2608,51 @@ function SnapshotsPane({
       </section>
 
       <form
-        className="element-form"
+        className="element-form ui-quick-add"
         onSubmit={(event) => {
           event.preventDefault()
           saveSnapshot()
         }}
       >
-        <label>
+        <label htmlFor={snapLabelId} className="sr-only">
           {copy.snapshotLabel}
-          <input type="text" value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
-        <label>
+        <input
+          id={snapLabelId}
+          type="text"
+          className="ui-inline-input"
+          placeholder={copy.snapshotLabel}
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+        />
+        <label htmlFor={snapColorId} className="sr-only">
           {copy.snapshotRevisionColorLabel}
-          <select
-            value={snapshotColor}
-            onChange={(event) => setSnapshotColor(event.target.value as RevisionColor | '')}
-          >
-            <option value="">{copy.revisionColorNone}</option>
-            {revisionColors.map((color) => (
-              <option key={color} value={color}>
-                {revisionColorLabel(color)}
-              </option>
-            ))}
-          </select>
         </label>
-        <label>
-          {copy.revisionRoundLabel}
-          <input
-            type="number"
-            min={1}
-            step={1}
-            aria-label={`${copy.snapshotRevisionColorLabel} ${copy.revisionRoundLabel}`}
-            value={String(snapshotRound)}
-            onChange={(event) => {
-              const parsedNum = Number.parseInt(event.target.value, 10)
-              if (Number.isFinite(parsedNum) && parsedNum >= 1) setSnapshotRound(parsedNum)
-            }}
-          />
-        </label>
+        <select
+          id={snapColorId}
+          className="ui-select-pill"
+          aria-label={copy.snapshotRevisionColorLabel}
+          value={snapshotColor}
+          onChange={(event) => setSnapshotColor(event.target.value as RevisionColor | '')}
+        >
+          <option value="">{copy.revisionColorNone}</option>
+          {revisionColors.map((color) => (
+            <option key={color} value={color}>
+              {revisionColorLabel(color)}
+            </option>
+          ))}
+        </select>
+        <StepperInput
+          id={snapRoundId}
+          value={snapshotRound}
+          min={1}
+          step={1}
+          ariaLabel={`${copy.snapshotRevisionColorLabel} ${copy.revisionRoundLabel}`}
+          onChange={(next) => {
+            const parsedNum = Math.max(1, Math.round(next))
+            setSnapshotRound(parsedNum)
+          }}
+        />
         <button type="submit" className="primary">
           {copy.saveSnapshot}
         </button>

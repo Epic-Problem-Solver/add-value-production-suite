@@ -18,6 +18,7 @@ import {
 } from '../model'
 import { formatEighths } from '../shoot/dpr'
 import { revisionColorLabel } from '../script/revisions'
+import { InlineInput } from './controls'
 import { copy } from './copy'
 
 export function Episodes({
@@ -122,9 +123,9 @@ export function Episodes({
             </span>
           </div>
 
-          <form className="episodes-add-form" onSubmit={handleAddEpisode}>
+          <form className="episodes-add-form ui-quick-add" onSubmit={handleAddEpisode}>
             <label>
-              <span>{copy.episodeCodeLabel}</span>
+              <span className="ui-inline-label-muted">{copy.episodeCodeLabel}</span>
               <input
                 type="text"
                 value={epCode}
@@ -133,7 +134,7 @@ export function Episodes({
               />
             </label>
             <label>
-              <span>{copy.episodeTitleLabel}</span>
+              <span className="ui-inline-label-muted">{copy.episodeTitleLabel}</span>
               <input
                 type="text"
                 value={epTitle}
@@ -142,7 +143,7 @@ export function Episodes({
               />
             </label>
             <label>
-              <span>{copy.episodeWriterLabel}</span>
+              <span className="ui-inline-label-muted">{copy.episodeWriterLabel}</span>
               <input
                 type="text"
                 value={epWriter}
@@ -152,8 +153,12 @@ export function Episodes({
             </label>
             {blocks.length > 0 ? (
               <label>
-                <span>{copy.episodeBlockLabel}</span>
-                <select value={epBlockId} onChange={(event) => setEpBlockId(event.target.value)}>
+                <span className="ui-inline-label-muted">{copy.episodeBlockLabel}</span>
+                <select
+                  className="ui-select-pill"
+                  value={epBlockId}
+                  onChange={(event) => setEpBlockId(event.target.value)}
+                >
                   <option value="">{copy.episodeNoBlock}</option>
                   {blocks.map((block) => (
                     <option key={block.id} value={block.id}>
@@ -182,13 +187,12 @@ export function Episodes({
                     <div className="episode-card-head">
                       <div className="episode-card-identity">
                         <span className="episode-code-pill">{episode.code}</span>
-                        <input
-                          type="text"
-                          className="episode-title-input"
-                          aria-label={`${copy.episodeTitleLabel} ${episode.code}`}
-                          defaultValue={episode.title}
-                          onBlur={(event) => {
-                            const next = event.target.value.trim()
+                        <InlineInput
+                          className="episode-title-input ui-inline-title"
+                          ariaLabel={`${copy.episodeTitleLabel} ${episode.code}`}
+                          value={episode.title}
+                          onCommit={(raw) => {
+                            const next = raw.trim()
                             if (next && next !== episode.title) {
                               onCommand({
                                 type: 'update-episode',
@@ -228,6 +232,7 @@ export function Episodes({
                       <label>
                         <span>{copy.episodeStatusLabel}</span>
                         <select
+                          className="ui-select-pill"
                           value={episode.status ?? 'draft'}
                           onChange={(event) =>
                             onCommand({
@@ -244,34 +249,36 @@ export function Episodes({
                           ))}
                         </select>
                       </label>
-                      <label>
-                        <span>{copy.episodeBlockLabel}</span>
-                        <select
-                          value={episode.blockId ?? ''}
-                          onChange={(event) =>
-                            onCommand({
-                              type: 'update-episode',
-                              episodeId: episode.id,
-                              patch: { blockId: event.target.value || null },
-                            })
-                          }
-                        >
-                          <option value="">{copy.episodeNoBlock}</option>
-                          {blocks.map((block) => (
-                            <option key={block.id} value={block.id}>
-                              {block.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      {blocks.length > 0 ? (
+                        <label>
+                          <span>{copy.episodeBlockLabel}</span>
+                          <select
+                            className="ui-select-pill"
+                            value={episode.blockId ?? ''}
+                            onChange={(event) =>
+                              onCommand({
+                                type: 'update-episode',
+                                episodeId: episode.id,
+                                patch: { blockId: event.target.value || null },
+                              })
+                            }
+                          >
+                            <option value="">{copy.episodeNoBlock}</option>
+                            {blocks.map((block) => (
+                              <option key={block.id} value={block.id}>
+                                {block.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
                       <label>
                         <span>{copy.episodeWriterLabel}</span>
-                        <input
-                          type="text"
-                          defaultValue={episode.writer ?? ''}
+                        <InlineInput
+                          value={episode.writer ?? ''}
                           placeholder="Writer"
-                          onBlur={(event) => {
-                            const next = event.target.value.trim()
+                          onCommit={(raw) => {
+                            const next = raw.trim()
                             if (next !== (episode.writer ?? '')) {
                               onCommand({
                                 type: 'update-episode',
@@ -302,7 +309,7 @@ export function Episodes({
               <h2>{copy.blocksHeading}</h2>
             </div>
             <p className="help">{copy.blocksHelp}</p>
-            <form className="blocks-add-form" onSubmit={handleAddBlock}>
+            <form className="blocks-add-form ui-quick-add" onSubmit={handleAddBlock}>
               <label>
                 <span className="sr-only">{copy.blockNameLabel}</span>
                 <input
@@ -367,6 +374,7 @@ export function Episodes({
                     <span className="series-cast-id">{member.castId ?? '—'}</span>
                     <strong className="series-cast-name">{member.name}</strong>
                     <select
+                      className="ui-select-pill"
                       aria-label={`${copy.castTierLabel} for ${member.name}`}
                       value={member.castTier ?? ''}
                       onChange={(event) => {
@@ -389,7 +397,7 @@ export function Episodes({
                       type="number"
                       min={0}
                       max={99}
-                      className="series-cast-guarantee"
+                      className="series-cast-guarantee ui-inline-input"
                       aria-label={`${copy.castGuaranteeLabel} for ${member.name}`}
                       placeholder="Eps"
                       value={member.episodeGuarantee ?? ''}

@@ -41,6 +41,7 @@ import {
   type ShotComplexity,
 } from '../model'
 import { listContacts } from '../store/db'
+import { InlineInput, InlineTextarea, SegmentedControl, StepperInput } from './controls'
 import { copy, fill } from './copy'
 
 type PipelineTab = 'shots' | 'assets' | 'quota'
@@ -411,6 +412,7 @@ export function Pipeline({
                 <div className="pipeline-sync-item">
                   {project.storyboards.length > 1 ? (
                     <select
+                      className="ui-select-pill"
                       aria-label={copy.pipelineSelectStoryboard}
                       value={activeBoard?.id ?? ''}
                       onChange={(e) => setSyncBoardId(e.target.value)}
@@ -431,6 +433,7 @@ export function Pipeline({
                 <div className="pipeline-sync-item">
                   {project.shotLists.length > 1 ? (
                     <select
+                      className="ui-select-pill"
                       aria-label={copy.pipelineSelectShotList}
                       value={activeShotList?.id ?? ''}
                       onChange={(e) => setSyncShotListId(e.target.value)}
@@ -451,6 +454,7 @@ export function Pipeline({
                 <div className="pipeline-sync-item">
                   {(project.previsSequences?.length ?? 0) > 1 ? (
                     <select
+                      className="ui-select-pill"
                       aria-label={copy.pipelineSelectPrevis}
                       value={activePrevis?.id ?? ''}
                       onChange={(e) => setSyncPrevisId(e.target.value)}
@@ -477,9 +481,9 @@ export function Pipeline({
             </button>
           </div>
 
-          <form className="pipeline-add-form ui-card" onSubmit={addManualShot}>
+          <form className="pipeline-add-form ui-quick-add" onSubmit={addManualShot}>
             <label>
-              <span>{copy.pipelineShotCode}</span>
+              <span className="ui-inline-label-muted">{copy.pipelineShotCode}</span>
               <input
                 type="text"
                 value={newCode}
@@ -488,7 +492,7 @@ export function Pipeline({
               />
             </label>
             <label>
-              <span>{copy.pipelineSequence}</span>
+              <span className="ui-inline-label-muted">{copy.pipelineSequence}</span>
               <input
                 type="text"
                 value={newSeq}
@@ -497,7 +501,7 @@ export function Pipeline({
               />
             </label>
             <label className="pipeline-grow">
-              <span>{copy.pipelineShotTitle}</span>
+              <span className="ui-inline-label-muted">{copy.pipelineShotTitle}</span>
               <input
                 type="text"
                 value={newTitle}
@@ -506,9 +510,10 @@ export function Pipeline({
               />
             </label>
             <label>
-              <span>{copy.pipelineFrames}</span>
+              <span className="ui-inline-label-muted">{copy.pipelineFrames}</span>
               <input
                 type="number"
+                className="ui-cell-num"
                 min={1}
                 max={100000}
                 value={newFrames}
@@ -516,8 +521,9 @@ export function Pipeline({
               />
             </label>
             <label>
-              <span>{copy.pipelineComplexity}</span>
+              <span className="ui-inline-label-muted">{copy.pipelineComplexity}</span>
               <select
+                className="ui-select-pill"
                 value={newComplexity}
                 onChange={(e) => setNewComplexity(e.target.value as ShotComplexity)}
               >
@@ -530,8 +536,12 @@ export function Pipeline({
             </label>
             {activeScenes.length > 0 ? (
               <label>
-                <span>{copy.pipelineLinkedScene}</span>
-                <select value={newSceneId} onChange={(e) => setNewSceneId(e.target.value)}>
+                <span className="ui-inline-label-muted">{copy.pipelineLinkedScene}</span>
+                <select
+                  className="ui-select-pill"
+                  value={newSceneId}
+                  onChange={(e) => setNewSceneId(e.target.value)}
+                >
                   <option value="">{copy.pipelineNone}</option>
                   {activeScenes.map((scene) => (
                     <option key={scene.id} value={scene.id}>
@@ -548,7 +558,7 @@ export function Pipeline({
 
           {pipeline.shots.length > 0 ? (
             <div className="pipeline-filters">
-              <label>
+              <label className="ui-search-pill">
                 <span className="sr-only">{copy.pipelineSearchShots}</span>
                 <input
                   type="search"
@@ -557,35 +567,52 @@ export function Pipeline({
                   onChange={(e) => setShotQuery(e.target.value)}
                 />
               </label>
-              <label>
-                <span>{copy.pipelineSequence}</span>
-                <select value={seqFilter} onChange={(e) => setSeqFilter(e.target.value)}>
-                  <option value="">{copy.pipelineAll}</option>
-                  {sequences.map((seq) => (
-                    <option key={seq} value={seq}>
-                      {seq}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{copy.pipelineStatus}</span>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as PipelineStatus | 'all')}
+              <div className="ui-chip-bar" role="group" aria-label={copy.pipelineStatus}>
+                <button
+                  type="button"
+                  className="ui-chip-btn"
+                  aria-pressed={statusFilter === 'all'}
+                  onClick={() => setStatusFilter('all')}
                 >
-                  <option value="all">{copy.pipelineAll}</option>
-                  {pipelineStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {PIPELINE_STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  {copy.pipelineAll}
+                </button>
+                {pipelineStatuses.map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    className="ui-chip-btn"
+                    aria-pressed={statusFilter === status}
+                    onClick={() => setStatusFilter((cur) => (cur === status ? 'all' : status))}
+                  >
+                    {PIPELINE_STATUS_LABELS[status]}
+                  </button>
+                ))}
+              </div>
+              {sequences.length > 1 ? (
+                <label>
+                  <span className="ui-inline-label-muted">{copy.pipelineSequence}</span>
+                  <select
+                    className="ui-select-pill"
+                    value={seqFilter}
+                    onChange={(e) => setSeqFilter(e.target.value)}
+                  >
+                    <option value="">{copy.pipelineAll}</option>
+                    {sequences.map((seq) => (
+                      <option key={seq} value={seq}>
+                        {seq}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               {contacts.length > 0 ? (
                 <label>
-                  <span>{copy.pipelineArtist}</span>
-                  <select value={artistFilter} onChange={(e) => setArtistFilter(e.target.value)}>
+                  <span className="ui-inline-label-muted">{copy.pipelineArtist}</span>
+                  <select
+                    className="ui-select-pill"
+                    value={artistFilter}
+                    onChange={(e) => setArtistFilter(e.target.value)}
+                  >
                     <option value="">{copy.pipelineAll}</option>
                     {contacts.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -689,9 +716,25 @@ export function Pipeline({
           {selectedShot ? (
             <div className="pipeline-inspector ui-card" aria-label={copy.pipelineShotInspector}>
               <div className="pipeline-inspector-header">
-                <h3>
-                  {selectedShot.code} — {selectedShot.title}
-                </h3>
+                <div className="ui-row-flex">
+                  <h3>{selectedShot.code}</h3>
+                  <InlineInput
+                    className="ui-inline-title"
+                    ariaLabel={copy.pipelineShotTitle}
+                    placeholder={copy.pipelineShotTitlePlaceholder}
+                    value={selectedShot.title}
+                    onCommit={(raw) => {
+                      const next = raw.trim()
+                      if (next !== selectedShot.title) {
+                        onCommand({
+                          type: 'update-pipeline-shot',
+                          shotId: selectedShot.id,
+                          patch: { title: next || selectedShot.code },
+                        })
+                      }
+                    }}
+                  />
+                </div>
                 <div className="pipeline-inspector-actions">
                   <button
                     type="button"
@@ -711,87 +754,90 @@ export function Pipeline({
 
               <div className="pipeline-inspector-grid">
                 <label>
-                  <span>{copy.pipelineShotCode}</span>
-                  <input
-                    type="text"
+                  <span className="ui-prop-label">{copy.pipelineShotCode}</span>
+                  <InlineInput
                     value={selectedShot.code}
-                    onChange={(e) => {
-                      if (e.target.value.trim()) {
+                    ariaLabel={copy.pipelineShotCode}
+                    onCommit={(raw) => {
+                      const next = raw.trim()
+                      if (next && next !== selectedShot.code) {
                         onCommand({
                           type: 'update-pipeline-shot',
                           shotId: selectedShot.id,
-                          patch: { code: e.target.value },
+                          patch: { code: next },
                         })
                       }
                     }}
                   />
                 </label>
                 <label>
-                  <span>{copy.pipelineSequence}</span>
-                  <input
-                    type="text"
+                  <span className="ui-prop-label">{copy.pipelineSequence}</span>
+                  <InlineInput
                     value={selectedShot.sequence}
-                    onChange={(e) => {
-                      if (e.target.value.trim()) {
+                    ariaLabel={copy.pipelineSequence}
+                    onCommit={(raw) => {
+                      const next = raw.trim()
+                      if (next && next !== selectedShot.sequence) {
                         onCommand({
                           type: 'update-pipeline-shot',
                           shotId: selectedShot.id,
-                          patch: { sequence: e.target.value },
+                          patch: { sequence: next },
                         })
                       }
                     }}
                   />
                 </label>
-                <label>
-                  <span>{copy.pipelineFrames}</span>
-                  <input
-                    type="number"
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.pipelineFrames}</span>
+                  <StepperInput
+                    value={selectedShot.frames}
                     min={1}
                     max={100000}
-                    value={selectedShot.frames}
-                    onChange={(e) => {
-                      const val = Math.max(1, Math.round(Number(e.target.value)))
-                      if (Number.isFinite(val)) {
-                        onCommand({
-                          type: 'update-pipeline-shot',
-                          shotId: selectedShot.id,
-                          patch: { frames: val },
-                        })
-                      }
-                    }}
-                  />
-                </label>
-                <label>
-                  <span>{copy.pipelineComplexity}</span>
-                  <select
-                    value={selectedShot.complexity}
-                    onChange={(e) =>
+                    step={1}
+                    unit="f"
+                    ariaLabel={copy.pipelineFrames}
+                    onChange={(val) =>
                       onCommand({
                         type: 'update-pipeline-shot',
                         shotId: selectedShot.id,
-                        patch: { complexity: e.target.value as ShotComplexity },
+                        patch: { frames: Math.max(1, Math.round(val)) },
                       })
                     }
-                  >
-                    {shotComplexities.map((level) => (
-                      <option key={level} value={level}>
-                        {SHOT_COMPLEXITY_LABELS[level]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
+                <div className="ui-prop-item">
+                  <span className="ui-prop-label">{copy.pipelineComplexity}</span>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel={copy.pipelineComplexity}
+                    value={selectedShot.complexity}
+                    options={shotComplexities.map((level) => ({
+                      value: level,
+                      label: SHOT_COMPLEXITY_LABELS[level],
+                    }))}
+                    onChange={(complexity) =>
+                      onCommand({
+                        type: 'update-pipeline-shot',
+                        shotId: selectedShot.id,
+                        patch: { complexity },
+                      })
+                    }
+                  />
+                </div>
               </div>
 
               <label className="pipeline-notes-field">
-                <span>{copy.pipelineNotes}</span>
-                <textarea
+                <span className="ui-prop-label">{copy.pipelineNotes}</span>
+                <InlineTextarea
                   rows={2}
+                  ariaLabel={copy.pipelineNotes}
+                  placeholder={copy.pipelineNotes}
                   value={selectedShot.notes}
-                  onChange={(e) =>
+                  onCommit={(notes) =>
                     onCommand({
                       type: 'update-pipeline-shot',
                       shotId: selectedShot.id,
-                      patch: { notes: e.target.value },
+                      patch: { notes },
                     })
                   }
                 />
@@ -804,23 +850,20 @@ export function Pipeline({
                     const task = taskForStage(selectedShot.tasks, stage.id)
                     return (
                       <div key={stage.id} className="pipeline-stage-editor-card">
-                        <strong>{stage.name}</strong>
+                        <div className="ui-row-between">
+                          <strong>{stage.name}</strong>
+                          <button
+                            type="button"
+                            className={`pipeline-status-pill status-${task.status}`}
+                            title={`${stage.name}: ${PIPELINE_STATUS_LABELS[task.status]} — click to cycle`}
+                            aria-label={`${stage.name} ${copy.pipelineStatus}: ${PIPELINE_STATUS_LABELS[task.status]}`}
+                            onClick={() => cycleShotStage(selectedShot, stage.id)}
+                          >
+                            {PIPELINE_STATUS_LABELS[task.status]}
+                          </button>
+                        </div>
                         <select
-                          aria-label={`${stage.name} ${copy.pipelineStatus}`}
-                          value={task.status}
-                          onChange={(e) =>
-                            setShotStageTask(selectedShot, stage.id, {
-                              status: e.target.value as PipelineStatus,
-                            })
-                          }
-                        >
-                          {pipelineStatuses.map((status) => (
-                            <option key={status} value={status}>
-                              {PIPELINE_STATUS_LABELS[status]}
-                            </option>
-                          ))}
-                        </select>
-                        <select
+                          className="ui-select-pill"
                           aria-label={`${stage.name} ${copy.pipelineArtist}`}
                           value={task.assigneeContactId ?? ''}
                           onChange={(e) =>
@@ -875,20 +918,19 @@ export function Pipeline({
               <button type="button" className="primary" onClick={importAssetsFromBreakdown}>
                 {copy.pipelineImportBreakdownAssets}
               </button>
-              <label className="pipeline-inline-filter">
-                <span>{copy.pipelineAssetType}</span>
-                <select
-                  value={assetTypeFilter}
-                  onChange={(e) => setAssetTypeFilter(e.target.value as PipelineAssetType | 'all')}
-                >
-                  <option value="all">{copy.pipelineAll}</option>
-                  {pipelineAssetTypes.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {PIPELINE_ASSET_TYPE_LABELS[kind]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={copy.pipelineAssetType}
+                value={assetTypeFilter}
+                options={[
+                  { value: 'all' as const, label: copy.pipelineAll },
+                  ...pipelineAssetTypes.map((kind) => ({
+                    value: kind,
+                    label: PIPELINE_ASSET_TYPE_LABELS[kind],
+                  })),
+                ]}
+                onChange={setAssetTypeFilter}
+              />
             </div>
             <button
               type="button"
@@ -931,6 +973,7 @@ export function Pipeline({
                         </td>
                         <td>
                           <select
+                            className="ui-select-pill"
                             aria-label={`${el?.name ?? entry.elementId} ${copy.pipelineAssetType}`}
                             value={entry.assetType}
                             onChange={(e) =>
@@ -994,77 +1037,71 @@ export function Pipeline({
           <div className="ui-card pipeline-settings-card">
             <h3>{copy.pipelineSettingsHeading}</h3>
             <div className="pipeline-settings-form">
-              <label>
-                <span>{copy.pipelineDiscipline}</span>
-                <select
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.pipelineDiscipline}</span>
+                <SegmentedControl
+                  ariaLabel={copy.pipelineDiscipline}
                   value={pipeline.discipline}
-                  onChange={(e) => applyDisciplineDefaults(e.target.value as PipelineDiscipline)}
-                >
-                  {pipelineDisciplines.map((disc) => (
-                    <option key={disc} value={disc}>
-                      {PIPELINE_DISCIPLINE_LABELS[disc]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{copy.previsSeqFps}</span>
-                <select
+                  options={pipelineDisciplines.map((disc) => ({
+                    value: disc,
+                    label: PIPELINE_DISCIPLINE_LABELS[disc],
+                  }))}
+                  onChange={applyDisciplineDefaults}
+                />
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsSeqFps}</span>
+                <SegmentedControl
+                  size="sm"
+                  ariaLabel={copy.previsSeqFps}
                   value={String(pipeline.fps)}
-                  onChange={(e) =>
+                  options={previsFramerates.map((rate) => ({
+                    value: String(rate),
+                    label: `${rate} fps`,
+                  }))}
+                  onChange={(raw) =>
                     onCommand({
                       type: 'set-pipeline-config',
-                      patch: { fps: Number(e.target.value) as PrevisFramerate },
+                      patch: { fps: Number(raw) as PrevisFramerate },
                     })
                   }
-                >
-                  {previsFramerates.map((rate) => (
-                    <option key={rate} value={String(rate)}>
-                      {rate} fps
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{copy.pipelineQuotaPerArtist}</span>
-                <input
-                  type="number"
+                />
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.pipelineQuotaPerArtist}</span>
+                <StepperInput
+                  value={pipeline.weeklyQuotaSecPerArtist}
                   min={0.5}
                   max={120}
                   step={0.5}
-                  value={pipeline.weeklyQuotaSecPerArtist}
-                  onChange={(e) => {
-                    const val = Number(e.target.value)
-                    if (Number.isFinite(val) && val > 0) {
-                      onCommand({
-                        type: 'set-pipeline-config',
-                        patch: { weeklyQuotaSecPerArtist: val },
-                      })
-                    }
-                  }}
+                  unit="sec/wk"
+                  ariaLabel={copy.pipelineQuotaPerArtist}
+                  onChange={(val) =>
+                    onCommand({
+                      type: 'set-pipeline-config',
+                      patch: { weeklyQuotaSecPerArtist: val },
+                    })
+                  }
                 />
-              </label>
-              <label>
-                <span>{copy.pipelineArtistCount}</span>
-                <input
-                  type="number"
+              </div>
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.pipelineArtistCount}</span>
+                <StepperInput
+                  value={pipeline.artistCount}
                   min={1}
                   max={500}
                   step={1}
-                  value={pipeline.artistCount}
-                  onChange={(e) => {
-                    const val = Math.round(Number(e.target.value))
-                    if (Number.isFinite(val) && val >= 1) {
-                      onCommand({
-                        type: 'set-pipeline-config',
-                        patch: { artistCount: val },
-                      })
-                    }
-                  }}
+                  ariaLabel={copy.pipelineArtistCount}
+                  onChange={(val) =>
+                    onCommand({
+                      type: 'set-pipeline-config',
+                      patch: { artistCount: Math.max(1, Math.round(val)) },
+                    })
+                  }
                 />
-              </label>
+              </div>
               <label>
-                <span>{copy.pipelineStartDate}</span>
+                <span className="ui-prop-label">{copy.pipelineStartDate}</span>
                 <input
                   type="date"
                   value={pipeline.startDate ?? ''}

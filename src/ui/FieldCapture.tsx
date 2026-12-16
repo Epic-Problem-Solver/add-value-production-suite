@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { newId, type AtomicCommand, type Command, type FieldIdeaKind, type Project } from '../model'
+import { useState } from 'react'
+import { newId, type AtomicCommand, type Command, type Project } from '../model'
 import { copy } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { IdeaCapture } from './IdeaCapture'
@@ -29,20 +29,9 @@ function FieldCaptureForm({
   onCommand,
 }: {
   project: Project | undefined
-  mode: CaptureMode
+  mode: Exclude<CaptureMode, 'ideas'>
   onCommand: (command: Command) => void
 }) {
-  const [ideaTitle, setIdeaTitle] = useState('')
-  const [ideaText, setIdeaText] = useState('')
-  const [ideaTags, setIdeaTags] = useState('')
-  const [sceneId, setSceneId] = useState('')
-  const ideaTitleRef = useRef<HTMLInputElement>(null)
-  const [recording, setRecording] = useState(false)
-  const [voiceHash, setVoiceHash] = useState<string | null>(null)
-  const [voiceCommand, setVoiceCommand] = useState<AtomicCommand | null>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
-
   // Scout state
   const [locationId, setLocationId] = useState('')
   const [newLocName, setNewLocName] = useState('')
@@ -73,11 +62,7 @@ function FieldCaptureForm({
   }
 
   const allIdeas = project.ideas ?? []
-  const ideas = allIdeas.filter((idea) => {
-    if (mode === 'ideas') return idea.kind === 'note' || idea.kind === 'voice'
-    if (mode === 'scout') return idea.kind === 'photo'
-    return idea.kind === 'previs'
-  })
+  const ideas = allIdeas.filter((idea) => (mode === 'scout' ? idea.kind === 'photo' : idea.kind === 'previs'))
   const sceneById = new Map(project.scenes.map((scene) => [scene.id, scene]))
   const locationById = new Map(project.locations.map((loc) => [loc.id, loc]))
   const scoutTeamSuggestions = [
@@ -88,79 +73,6 @@ function FieldCaptureForm({
       ).filter(Boolean),
     ]),
   ].sort((a, b) => a.localeCompare(b))
-
-  async function toggleVoiceRecording() {
-    if (recording) {
-      recorderRef.current?.stop()
-      setRecording(false)
-      return
-    }
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setNotice('Microphone recording is unavailable in this browser.')
-      return
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
-      chunksRef.current = []
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data)
-      }
-      recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop())
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-        const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type })
-        void storeMediaFile(file, 'voice.webm').then((stored) => {
-          setVoiceHash(stored.hash)
-          setVoiceCommand({ type: 'add-media', hash: stored.hash, media: stored.media })
-          setNotice('Voice clip attached.')
-        })
-      }
-      recorderRef.current = recorder
-      recorder.start()
-      setRecording(true)
-      setNotice('')
-    } catch {
-      setNotice('Microphone permission was declined.')
-    }
-  }
-
-  function submitIdea() {
-    const title = ideaTitle.trim() || ideaText.trim().slice(0, 48) || (voiceHash ? 'Voice idea' : '')
-    if (!title) {
-      ideaTitleRef.current?.focus()
-      return
-    }
-    const kind: FieldIdeaKind = voiceHash ? 'voice' : 'note'
-    const now = new Date().toISOString()
-    const tags = ideaTags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length > 0)
-    const commands: AtomicCommand[] = []
-    if (voiceCommand) commands.push(voiceCommand)
-    commands.push({
-      type: 'add-idea',
-      idea: {
-        id: newId(),
-        kind,
-        title,
-        text: ideaText.trim(),
-        ...(sceneId ? { sceneId } : {}),
-        ...(voiceHash ? { mediaHash: voiceHash } : {}),
-        tags,
-        createdAt: now,
-        updatedAt: now,
-      },
-    })
-    onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
-    setIdeaTitle('')
-    setIdeaText('')
-    setIdeaTags('')
-    setVoiceHash(null)
-    setVoiceCommand(null)
-    setNotice('Idea saved.')
-  }
 
   function captureGps() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -269,6 +181,10 @@ function FieldCaptureForm({
     const stored = await storeMediaFile(file, 'previs.mp4')
     setPrevisMediaHash(stored.hash)
     setPrevisMediaCmd({ type: 'add-media', hash: stored.hash, media: stored.media })
+    const stem = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim()
+    if (stem) {
+      setPrevisTitle((current) => (current.trim().length === 0 ? stem : current))
+    }
     setNotice(`Attached ${file.name}.`)
   }
 
@@ -299,12 +215,7 @@ function FieldCaptureForm({
     setNotice(copy.capturePrevisSaved)
   }
 
-  const subtitle =
-    mode === 'scout'
-      ? copy.captureScoutSubtitle
-      : mode === 'previs'
-        ? copy.capturePrevisSubtitle
-        : copy.captureSubtitle
+  const subtitle = mode === 'scout' ? copy.captureScoutSubtitle : copy.capturePrevisSubtitle
 
   return (
     <div className="capture-workspace">
@@ -318,63 +229,6 @@ function FieldCaptureForm({
 
       <div className="capture-grid">
         <section className="capture-form-panel ui-card">
-          {mode === 'ideas' ? (
-            <form
-              className="capture-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                submitIdea()
-              }}
-            >
-              <label>
-                {copy.captureIdeaTitle}
-                <input
-                  ref={ideaTitleRef}
-                  type="text"
-                  value={ideaTitle}
-                  placeholder="Headlights flicker when door opens"
-                  onChange={(event) => setIdeaTitle(event.target.value)}
-                />
-              </label>
-              <label>
-                {copy.captureIdeaText}
-                <textarea
-                  rows={4}
-                  value={ideaText}
-                  onChange={(event) => setIdeaText(event.target.value)}
-                />
-              </label>
-              <label>
-                {copy.captureAttachScene}
-                <select value={sceneId} onChange={(event) => setSceneId(event.target.value)}>
-                  <option value="">{copy.captureNoScene}</option>
-                  {project.scenes.map((scene) => (
-                    <option key={scene.id} value={scene.id}>
-                      {`${scene.number} · ${scene.heading}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {copy.captureIdeaTags}
-                <input
-                  type="text"
-                  value={ideaTags}
-                  placeholder="lighting, beat, sound"
-                  onChange={(event) => setIdeaTags(event.target.value)}
-                />
-              </label>
-              <div className="capture-actions">
-                <button type="button" onClick={() => void toggleVoiceRecording()}>
-                  {recording ? copy.captureStopVoice : copy.captureRecordVoice}
-                </button>
-                <button type="submit" className="primary">
-                  {copy.captureSaveIdea}
-                </button>
-              </div>
-            </form>
-          ) : null}
-
           {mode === 'scout' ? (
             <form
               className="capture-form"
@@ -385,7 +239,11 @@ function FieldCaptureForm({
             >
               <label>
                 {copy.captureScoutLocation}
-                <select value={locationId} onChange={(event) => setLocationId(event.target.value)}>
+                <select
+                  className="ui-select-pill"
+                  value={locationId}
+                  onChange={(event) => setLocationId(event.target.value)}
+                >
                   <option value="">+ New location</option>
                   {project.locations.map((loc) => (
                     <option key={loc.id} value={loc.id}>
@@ -415,6 +273,21 @@ function FieldCaptureForm({
                   onChange={(event) => setScoutGroup(event.target.value)}
                 />
               </label>
+              {scoutTeamSuggestions.length > 0 ? (
+                <div className="ui-chip-bar" role="group" aria-label="Quick team presets">
+                  {scoutTeamSuggestions.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className="ui-chip-btn"
+                      aria-pressed={scoutGroup === item}
+                      onClick={() => setScoutGroup(item)}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <datalist id="scout-team-suggestions">
                 {scoutTeamSuggestions.map((item) => (
                   <option key={item} value={item} />
@@ -428,12 +301,13 @@ function FieldCaptureForm({
                   <span className="help">{`${scoutCoords.lat}, ${scoutCoords.lon}`}</span>
                 ) : null}
               </div>
-              <label>
-                {copy.captureScoutPhoto}
+              <label className="ui-drop-tile">
+                <span>{scoutPhotoHash ? 'Photo attached — tap to replace' : copy.captureScoutPhoto}</span>
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
+                  aria-label={copy.captureScoutPhoto}
                   onChange={(event) => {
                     void pickScoutPhoto(event.target.files?.[0])
                     event.target.value = ''
@@ -452,7 +326,9 @@ function FieldCaptureForm({
               <label>
                 {copy.captureScoutNotes}
                 <textarea
+                  className="ui-inline-textarea"
                   rows={3}
+                  placeholder={copy.captureScoutNotes}
                   value={scoutNotes}
                   onChange={(event) => setScoutNotes(event.target.value)}
                 />
@@ -486,7 +362,11 @@ function FieldCaptureForm({
               </label>
               <label>
                 {copy.captureAttachScene}
-                <select value={previsSceneId} onChange={(event) => setPrevisSceneId(event.target.value)}>
+                <select
+                  className="ui-select-pill"
+                  value={previsSceneId}
+                  onChange={(event) => setPrevisSceneId(event.target.value)}
+                >
                   <option value="">{copy.captureNoScene}</option>
                   {project.scenes.map((scene) => (
                     <option key={scene.id} value={scene.id}>
@@ -495,12 +375,13 @@ function FieldCaptureForm({
                   ))}
                 </select>
               </label>
-              <label>
-                {copy.capturePrevisPickMedia}
+              <label className="ui-drop-tile">
+                <span>{previsMediaHash ? 'Media attached — tap to replace' : copy.capturePrevisPickMedia}</span>
                 <input
                   type="file"
                   accept="image/*,video/*"
                   capture="environment"
+                  aria-label={copy.capturePrevisPickMedia}
                   onChange={(event) => {
                     void pickPrevisMedia(event.target.files?.[0])
                     event.target.value = ''
