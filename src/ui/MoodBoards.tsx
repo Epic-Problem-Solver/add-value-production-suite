@@ -52,6 +52,7 @@ import {
   swatchCssColor,
 } from '../visual/palette'
 import { copy } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
 import { setExporting as markExporting } from './update'
@@ -251,10 +252,18 @@ export function MoodBoards({
   )
 
   const addCanvasItem = useCallback(
-    (kind: Exclude<MoodBoardItemKind, 'image'>, options?: { swatch?: PaletteSwatch; caption?: string }) => {
+    (
+      kind: Exclude<MoodBoardItemKind, 'image'>,
+      options?: { swatch?: PaletteSwatch; caption?: string; worldPos?: { x: number; y: number } },
+    ) => {
       if (!active) return
       const dims = defaultDimensionsForKind(kind)
-      const pos = viewportCenterWorld(dims.width, dims.height)
+      const pos = options?.worldPos
+        ? {
+            x: Math.round(options.worldPos.x - dims.width / 2),
+            y: Math.round(options.worldPos.y - dims.height / 2),
+          }
+        : viewportCenterWorld(dims.width, dims.height)
       const id = newId()
       const base: MoodBoardItem = {
         id,
@@ -795,6 +804,111 @@ export function MoodBoards({
       onDragOver={onStageDragOver}
       onDragLeave={onStageDragLeave}
       onDrop={onStageDrop}
+      onContextMenu={(event) => {
+        const rect = stageRef.current?.getBoundingClientRect()
+        const worldPos = rect
+          ? screenToWorld(event.clientX - rect.left, event.clientY - rect.top, viewport)
+          : undefined
+        contributeContextMenu(event, {
+          contextLabel: active ? active.name : 'Mood Board Canvas',
+          contextDetail: 'Whiteboard',
+          phase: 'visualize',
+          surface: 'whiteboard',
+          groups: [
+            ...(active
+              ? [
+                  {
+                    id: 'wb-add-here',
+                    label: 'Add at cursor',
+                    items: [
+                      {
+                        id: 'wb-add-note',
+                        label: 'Add sticky note here',
+                        icon: 'note' as const,
+                        onSelect: () => addCanvasItem('note', { worldPos }),
+                      },
+                      {
+                        id: 'wb-add-heading',
+                        label: 'Add heading here',
+                        icon: 'format' as const,
+                        onSelect: () => addCanvasItem('heading', { worldPos }),
+                      },
+                      {
+                        id: 'wb-add-frame',
+                        label: 'Add section frame here',
+                        icon: 'frame' as const,
+                        onSelect: () => addCanvasItem('frame', { worldPos }),
+                      },
+                      {
+                        id: 'wb-add-swatch',
+                        label: 'Add color swatch here',
+                        icon: 'swatch' as const,
+                        onSelect: () => addCanvasItem('swatch', { worldPos }),
+                      },
+                    ],
+                  },
+                ]
+              : []),
+            {
+              id: 'wb-canvas-view',
+              label: 'Canvas',
+              items: [
+                {
+                  id: 'wb-tool-select',
+                  label: copy.moodBoardToolSelect,
+                  icon: 'open',
+                  checked: effectiveTool === 'select',
+                  onSelect: () => setTool('select'),
+                },
+                {
+                  id: 'wb-tool-pan',
+                  label: copy.moodBoardToolPan,
+                  icon: 'nav',
+                  checked: effectiveTool === 'pan',
+                  onSelect: () => setTool('pan'),
+                },
+                ...(active
+                  ? [
+                      {
+                        id: 'wb-tidy-grid',
+                        label: copy.moodBoardToolTidy,
+                        icon: 'grid' as const,
+                        disabled: active.items.length === 0,
+                        onSelect: tidyActiveBoard,
+                      },
+                      {
+                        id: 'wb-fit-view',
+                        label: copy.moodBoardToolFit,
+                        icon: 'fit' as const,
+                        onSelect: fitToBoard,
+                      },
+                      {
+                        id: 'wb-reset-zoom',
+                        label: 'Reset zoom (100%)',
+                        icon: 'zoom-out' as const,
+                        onSelect: () => setViewportForActive({ ...DEFAULT_VIEWPORT }),
+                      },
+                      {
+                        id: 'wb-export-pdf',
+                        label: copy.exportLookbookPdf,
+                        icon: 'export' as const,
+                        disabled: holding,
+                        onSelect: () => void exportLookbook(),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'wb-toggle-boards',
+                  label: copy.moodBoardBoardsHeading,
+                  icon: 'split',
+                  checked: boardsOpen,
+                  onSelect: () => setBoardsOpen((open) => !open),
+                },
+              ],
+            },
+          ],
+        })
+      }}
     >
       {/* Top Floating Title & Active Board Breadcrumb */}
       <div className="moodboard-top-hud">
@@ -1007,7 +1121,50 @@ export function MoodBoards({
                     {filteredBoards.map((board) => {
                       const isCurrent = active?.id === board.id
                       return (
-                        <li key={board.id}>
+                        <li
+                          key={board.id}
+                          onContextMenu={(event) => {
+                            contributeContextMenu(event, {
+                              contextLabel: board.name,
+                              contextDetail: targetSummary(board),
+                              phase: 'visualize',
+                              surface: 'whiteboard',
+                              groups: [
+                                {
+                                  id: `wb-board-${board.id}`,
+                                  items: [
+                                    {
+                                      id: `wb-board-open-${board.id}`,
+                                      label: 'Open board',
+                                      icon: 'open',
+                                      disabled: isCurrent,
+                                      onSelect: () => switchBoard(board.id),
+                                    },
+                                    {
+                                      id: `wb-board-copy-${board.id}`,
+                                      label: 'Copy board name',
+                                      icon: 'copy',
+                                      onSelect: () => void copyTextToClipboard(board.name),
+                                    },
+                                    {
+                                      id: `wb-board-del-${board.id}`,
+                                      label: copy.deleteMoodBoard,
+                                      icon: 'trash',
+                                      danger: true,
+                                      onSelect: () => {
+                                        onCommand({ type: 'remove-mood-board', moodBoardId: board.id })
+                                        if (isCurrent) {
+                                          setActiveId('')
+                                          setSelectedId(null)
+                                        }
+                                      },
+                                    },
+                                  ],
+                                },
+                              ],
+                            })
+                          }}
+                        >
                           <button
                             type="button"
                             className="moodboard-board-nav-btn"
@@ -1160,6 +1317,102 @@ export function MoodBoards({
                   data-tint={item.color}
                   data-selected={isSelected ? 'true' : 'false'}
                   onPointerDown={(event) => startItemDrag(item, index, event)}
+                  onContextMenu={(event) => {
+                    setSelectedId(item.id)
+                    const kindName =
+                      kind === 'note'
+                        ? 'Sticky note'
+                        : kind === 'frame'
+                          ? 'Section frame'
+                          : kind === 'swatch'
+                            ? 'Color swatch'
+                            : kind === 'heading'
+                              ? 'Heading'
+                              : 'Reference image'
+                    contributeContextMenu(event, {
+                      contextLabel: item.caption || kindName,
+                      contextDetail: kindName,
+                      phase: 'visualize',
+                      surface: 'whiteboard',
+                      groups: [
+                        {
+                          id: `wb-item-${item.id}`,
+                          items: [
+                            {
+                              id: `wb-item-dup-${item.id}`,
+                              label: 'Duplicate item',
+                              icon: 'duplicate',
+                              onSelect: () => {
+                                const copyItem: MoodBoardItem = {
+                                  ...item,
+                                  id: newId(),
+                                  x: Math.round(x + 28),
+                                  y: Math.round(y + 28),
+                                  width: w,
+                                  height: h,
+                                }
+                                updateItems([...active.items, copyItem])
+                                setSelectedId(copyItem.id)
+                              },
+                            },
+                            ...(kind === 'note' || kind === 'frame'
+                              ? [
+                                  {
+                                    id: `wb-item-color-${item.id}`,
+                                    label: 'Card tint',
+                                    icon: 'swatch' as const,
+                                    submenu: moodBoardNoteColors.map((tint) => ({
+                                      id: `wb-tint-${item.id}-${tint}`,
+                                      label: noteColorLabel(tint),
+                                      tintColor: tint,
+                                      checked: (item.color ?? 'slate') === tint,
+                                      onSelect: () => patchItem(item.id, (cur) => ({ ...cur, color: tint })),
+                                    })),
+                                  },
+                                ]
+                              : []),
+                            {
+                              id: `wb-item-front-${item.id}`,
+                              label: 'Bring forward',
+                              icon: 'front',
+                              disabled: index >= active.items.length - 1,
+                              onSelect: () => moveItem(item.id, 1),
+                            },
+                            {
+                              id: `wb-item-back-${item.id}`,
+                              label: 'Send backward',
+                              icon: 'back',
+                              disabled: index <= 0,
+                              onSelect: () => moveItem(item.id, -1),
+                            },
+                            ...(item.caption || item.notes
+                              ? [
+                                  {
+                                    id: `wb-item-copy-${item.id}`,
+                                    label: 'Copy text',
+                                    icon: 'copy' as const,
+                                    onSelect: () =>
+                                      void copyTextToClipboard(
+                                        [item.caption, item.notes].filter(Boolean).join('\n'),
+                                      ),
+                                  },
+                                ]
+                              : []),
+                            {
+                              id: `wb-item-delete-${item.id}`,
+                              label: 'Delete item',
+                              icon: 'trash',
+                              danger: true,
+                              onSelect: () => {
+                                updateItems(active.items.filter((entry) => entry.id !== item.id))
+                                if (selectedId === item.id) setSelectedId(null)
+                              },
+                            },
+                          ],
+                        },
+                      ],
+                    })
+                  }}
                 >
                   <div className="moodboard-item-handle">
                     <span

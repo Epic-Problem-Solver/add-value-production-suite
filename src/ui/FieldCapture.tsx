@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { newId, type AtomicCommand, type Command, type FieldIdeaKind, type Project } from '../model'
 import { copy } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 
@@ -508,7 +509,38 @@ export function FieldCapture({
                 const linkedLocation = idea.locationId ? locationById.get(idea.locationId) : undefined
                 const mediaRef = idea.mediaHash ? project.media[idea.mediaHash] : undefined
                 return (
-                  <li key={idea.id} className="capture-card">
+                  <li
+                    key={idea.id}
+                    className="capture-card"
+                    onContextMenu={(event) => {
+                      contributeContextMenu(event, {
+                        contextLabel: idea.title,
+                        contextDetail: idea.kind,
+                        phase: mode === 'scout' ? 'visualize' : 'write',
+                        groups: [
+                          {
+                            id: `capture-card-${idea.id}`,
+                            items: [
+                              {
+                                id: `capture-copy-${idea.id}`,
+                                label: 'Copy note',
+                                icon: 'copy',
+                                onSelect: () =>
+                                  void copyTextToClipboard([idea.title, idea.text].filter(Boolean).join('\n')),
+                              },
+                              {
+                                id: `capture-del-${idea.id}`,
+                                label: 'Remove note',
+                                icon: 'trash',
+                                danger: true,
+                                onSelect: () => onCommand({ type: 'remove-idea', ideaId: idea.id }),
+                              },
+                            ],
+                          },
+                        ],
+                      })
+                    }}
+                  >
                     <div className="capture-card-head">
                       <strong>{idea.title}</strong>
                       <span className="capture-kind-badge">{idea.kind}</span>

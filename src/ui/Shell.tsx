@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import type { ImportedScript } from '../import/script'
 import { saveFullBundleZip } from '../export/full-bundle'
 import { saveBundleFile } from '../export/save-bundle'
@@ -6,12 +6,28 @@ import { listContacts } from '../store/db'
 import { supported } from '../files/save'
 import { hasProjectHandle, writeOpenProject } from '../files/session'
 import { shareProjectUpdate, unpackIncomingMerge } from '../files/sync'
-import { newId, type AtomicCommand, type Command, type Contact, type Project } from '../model'
+import { newId, type AtomicCommand, type Command, type Contact, type ModuleKey, type Project } from '../model'
 import { paginate } from '../paginate/paginate'
 import { profileForPaper } from '../paginate/profiles'
 import { insertNumber, insertedScene } from '../numbering/insert'
 import { listenForAppUpdate, reloadReadyUpdate } from '../pwa'
 import type { ProjectSearchHit } from '../search/project-search'
+import { ContextMenuLayer } from './ContextMenu'
+import {
+  consumeContextMenuContributions,
+  contributeContextMenu,
+  copyTextToClipboard,
+  cutSelectionFromInput,
+  dispatchOpenProjectSearch,
+  insertTextIntoInput,
+  inspectCursorTarget,
+  mergeContextMenuGroups,
+  readTextFromClipboard,
+  truncateLabel,
+  type ContextMenuGroup,
+  type ContextMenuItem,
+  type ResolvedContextMenu,
+} from './context-menu'
 import { copy, fill } from './copy'
 import {
   densitySentence,
@@ -85,6 +101,31 @@ function firstSection(project: Project | undefined): (typeof navItems)[number][0
   return match ? match[0] : 'settings'
 }
 
+const relatedModulesByView: Partial<Record<ViewId, readonly (typeof navItems)[number][0][]>> = {
+  ideas: ['script', 'mood-boards', 'location-scout'],
+  script: ['breakdown', 'storyboards', 'shot-lists', 'sides'],
+  'mood-boards': ['storyboards', 'shot-lists', 'floor-plans', 'location-scout'],
+  storyboards: ['shot-lists', 'previs', 'mood-boards', 'floor-plans'],
+  'shot-lists': ['storyboards', 'floor-plans', 'previs', 'stripboard'],
+  'floor-plans': ['shot-lists', 'storyboards', 'locations'],
+  'location-scout': ['locations', 'mood-boards', 'call-sheets'],
+  previs: ['storyboards', 'shot-lists', 'script'],
+  breakdown: ['elements', 'script', 'stripboard', 'casting'],
+  elements: ['breakdown', 'casting', 'stripboard', 'budget'],
+  casting: ['elements', 'sides', 'contacts', 'dood'],
+  stripboard: ['dood', 'calendar', 'call-sheets', 'budget'],
+  dood: ['stripboard', 'calendar', 'casting', 'budget'],
+  calendar: ['stripboard', 'call-sheets', 'dood', 'contacts'],
+  budget: ['stripboard', 'dood', 'reports', 'contacts'],
+  contacts: ['call-sheets', 'casting', 'locations'],
+  locations: ['location-scout', 'stripboard', 'call-sheets', 'floor-plans'],
+  'call-sheets': ['stripboard', 'set-log', 'sides', 'contacts', 'locations'],
+  'set-log': ['call-sheets', 'reports', 'stripboard'],
+  sides: ['script', 'call-sheets', 'casting'],
+  reports: ['stripboard', 'budget', 'dood', 'set-log'],
+  settings: ['script', 'breakdown', 'stripboard'],
+}
+
 const OPEN_PROJECT_KEY = 'avps:open-project'
 
 function readOpenProjectId(): string | null {
@@ -127,6 +168,7 @@ export function Shell() {
   const [profileElementId, setProfileElementId] = useState<string | null>(null)
   const [breakdownTab, setBreakdownTab] = useState<'scenes' | 'elements' | 'categories'>('scenes')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [contextMenu, setContextMenu] = useState<ResolvedContextMenu | null>(null)
   const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
     const initial = viewFromHash(window.location.hash)
     const found = navPhases.find((phase) => phase.items.includes(initial as (typeof navItems)[number][0]))
@@ -437,11 +479,375 @@ export function Shell() {
   const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
   const isMoodBoardWorkspace = view === 'mood-boards' && Boolean(openProject)
 
+  function navigateTo(target: ViewId) {
+    const hash = target === 'home' ? '#/home' : `#/${target}`
+    if (target !== 'home') {
+      const targetPhase = navPhases.find((phase) => phase.items.includes(target))
+      if (targetPhase) setActivePhaseId(targetPhase.id)
+    }
+    setPhoneDrawer('none')
+    setTabletDrawerOpen(false)
+    if (window.location.hash === hash) setView(target)
+    else window.location.hash = hash
+  }
+
+  function handleRootContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
+    // Allow Shift+Right-click to open the native browser context menu
+    if (event.shiftKey) {
+      setContextMenu(null)
+      return
+    }
+
+    event.preventDefault()
+    const contributions = consumeContextMenuContributions(event)
+    const inspection = inspectCursorTarget(event.target)
+    const suppressDefaults = contributions.some((item) => item.suppressSectionDefaults)
+
+    const primaryContribution = contributions.find((item) => item.contextLabel)
+    const phaseOverride = contributions.find((item) => item.phase)?.phase
+    const surfaceOverride = contributions.find((item) => item.surface)?.surface
+
+    let contextLabel = primaryContribution?.contextLabel ?? viewLabel(view)
+    let contextDetail = primaryContribution?.contextDetail ?? currentViewPhase?.label
+
+    if (!primaryContribution) {
+      if (inspection.selectedText) {
+        contextLabel = `“${truncateLabel(inspection.selectedText, 24)}”`
+        contextDetail = 'Selection'
+      } else if (inspection.editableEl) {
+        contextLabel = 'Text field'
+        contextDetail = viewLabel(view)
+      } else if (inspection.linkEl) {
+        contextLabel = truncateLabel(inspection.linkEl.textContent || 'Link', 26)
+        contextDetail = 'Link'
+      }
+    }
+
+    const groupLists: ContextMenuGroup[][] = []
+
+    // 1. Innermost item & workspace contributions
+    for (const contrib of contributions) {
+      if (contrib.groups.length > 0) groupLists.push([...contrib.groups])
+    }
+
+    // 2. Cursor-level editing, selection, and link actions
+    const cursorItems: ContextMenuItem[] = []
+    if (inspection.editableEl && inspection.isTextInput) {
+      const inputEl = inspection.editableEl as HTMLInputElement | HTMLTextAreaElement
+      if (!inspection.isReadOnly) {
+        cursorItems.push({
+          id: 'cursor-cut',
+          label: 'Cut',
+          icon: 'cut',
+          shortcut: 'Ctrl+X',
+          disabled: !inspection.hasEditableSelection,
+          onSelect: () => {
+            cutSelectionFromInput(inputEl)
+          },
+        })
+      }
+      cursorItems.push({
+        id: 'cursor-copy',
+        label: 'Copy',
+        icon: 'copy',
+        shortcut: 'Ctrl+C',
+        disabled: !inspection.hasEditableSelection,
+        onSelect: () => {
+          if (inspection.selectedText) {
+            void copyTextToClipboard(inspection.selectedText)
+            setStatus('Copied to clipboard.')
+          }
+        },
+      })
+      if (!inspection.isReadOnly) {
+        cursorItems.push({
+          id: 'cursor-paste',
+          label: 'Paste',
+          icon: 'paste',
+          shortcut: 'Ctrl+V',
+          onSelect: () => {
+            void readTextFromClipboard().then((text) => {
+              if (text !== null) insertTextIntoInput(inputEl, text)
+            })
+          },
+        })
+      }
+      cursorItems.push({
+        id: 'cursor-select-all',
+        label: 'Select all',
+        icon: 'select-all',
+        shortcut: 'Ctrl+A',
+        disabled: inputEl.value.length === 0,
+        onSelect: () => {
+          inputEl.focus()
+          inputEl.select()
+        },
+      })
+    } else if (inspection.selectedText) {
+      const snippet = inspection.selectedText
+      cursorItems.push({
+        id: 'cursor-copy-selection',
+        label: `Copy “${truncateLabel(snippet, 20)}”`,
+        icon: 'copy',
+        shortcut: 'Ctrl+C',
+        onSelect: () => {
+          void copyTextToClipboard(snippet)
+          setStatus('Copied selection.')
+        },
+      })
+      if (view !== 'home' && openProject) {
+        cursorItems.push({
+          id: 'cursor-search-selection',
+          label: `Search project for “${truncateLabel(snippet, 18)}”`,
+          icon: 'search',
+          onSelect: () => dispatchOpenProjectSearch(snippet),
+        })
+      }
+    }
+
+    if (inspection.linkEl && !primaryContribution) {
+      const href = inspection.linkEl.getAttribute('href') ?? ''
+      const absHref = inspection.linkEl.href
+      if (href.startsWith('#/')) {
+        const targetView = viewFromHash(href)
+        if (targetView !== view) {
+          cursorItems.push({
+            id: 'cursor-open-link',
+            label: `Go to ${viewLabel(targetView)}`,
+            icon: 'open',
+            onSelect: () => navigateTo(targetView),
+          })
+        }
+      }
+      if (absHref) {
+        cursorItems.push({
+          id: 'cursor-copy-link',
+          label: 'Copy link',
+          icon: 'link',
+          onSelect: () => {
+            void copyTextToClipboard(absHref)
+            setStatus('Link copied.')
+          },
+        })
+      }
+    }
+
+    if (cursorItems.length > 0) {
+      groupLists.push([{ id: 'cursor-actions', label: inspection.editableEl ? 'Edit' : 'Selection', items: cursorItems }])
+    }
+
+    // 3. Section-specific actions & related jumps
+    if (!suppressDefaults && !inspection.anchorDialog) {
+      const sectionItems: ContextMenuItem[] = []
+
+      if (view === 'breakdown' && openProject) {
+        sectionItems.push(
+          {
+            id: 'sec-bd-scenes',
+            label: copy.breakdownTabScenes,
+            icon: 'film',
+            checked: breakdownTab === 'scenes',
+            onSelect: () => setBreakdownTab('scenes'),
+          },
+          {
+            id: 'sec-bd-elements',
+            label: copy.breakdownTabElements,
+            icon: 'tag',
+            checked: breakdownTab === 'elements',
+            onSelect: () => setBreakdownTab('elements'),
+          },
+          {
+            id: 'sec-bd-categories',
+            label: copy.breakdownTabCategories,
+            icon: 'grid',
+            checked: breakdownTab === 'categories',
+            onSelect: () => setBreakdownTab('categories'),
+          },
+        )
+      }
+
+      if (view === 'script' && openProject?.script) {
+        sectionItems.push(
+          {
+            id: 'sec-script-lock',
+            label: openProject.script.locked ? copy.unlockScript : copy.lockScript,
+            icon: openProject.script.locked ? 'unlock' : 'lock',
+            onSelect: () => {
+              void changeOpenProject(openProject.id, {
+                type: 'set-script-locked',
+                locked: !openProject.script!.locked,
+              })
+            },
+          },
+          {
+            id: 'sec-script-import',
+            label: copy.importReplaceScript,
+            icon: 'export',
+            onSelect: () => expandImportRef.current(),
+          },
+        )
+      }
+
+      if (view === 'settings' && openProject) {
+        sectionItems.push(
+          {
+            id: 'sec-settings-sync-send',
+            label: copy.syncSendFile,
+            icon: 'export',
+            onSelect: () => void sendSyncUpdate(),
+          },
+          {
+            id: 'sec-settings-sync-merge',
+            label: copy.syncMergeFile,
+            icon: 'open',
+            onSelect: () => mergeFileRef.current?.click(),
+          },
+        )
+      }
+
+      const related = (relatedModulesByView[view] ?? []).filter((id) => id === 'settings' || !hidden.has(id))
+      if (related.length > 0 && view !== 'home' && openProject) {
+        sectionItems.push({
+          id: 'sec-jump-related',
+          label: 'Jump to section',
+          icon: 'nav',
+          submenu: related.map((targetId) => ({
+            id: `jump-${targetId}`,
+            label: navItemLabel(targetId),
+            icon: 'open',
+            onSelect: () => navigateTo(targetId),
+          })),
+        })
+      }
+
+      if (sectionItems.length > 0) {
+        groupLists.push([{ id: 'section-actions', label: viewLabel(view), items: sectionItems }])
+      }
+    }
+
+    // 4. Global workspace utilities
+    const globalItems: ContextMenuItem[] = []
+    if (view !== 'home') {
+      globalItems.push(
+        {
+          id: 'global-undo',
+          label: copy.undo,
+          icon: 'undo',
+          shortcut: 'Ctrl+Z',
+          disabled: !library.canUndo(),
+          onSelect: () => void undo(),
+        },
+        {
+          id: 'global-redo',
+          label: copy.redo,
+          icon: 'redo',
+          shortcut: 'Ctrl+Y',
+          disabled: !library.canRedo(),
+          onSelect: () => void redo(),
+        },
+      )
+      if (openProject) {
+        globalItems.push(
+          {
+            id: 'global-search',
+            label: 'Search project',
+            icon: 'search',
+            shortcut: 'Ctrl+K',
+            onSelect: () => dispatchOpenProjectSearch(),
+          },
+          {
+            id: 'global-save',
+            label: supported ? copy.saveProjectFile : copy.downloadProjectFile,
+            icon: 'save',
+            shortcut: 'Ctrl+S',
+            onSelect: () => void saveFile(),
+          },
+        )
+      }
+    }
+
+    globalItems.push({
+      id: 'global-theme',
+      label: copy.theme,
+      icon: 'theme',
+      submenu: [
+        {
+          id: 'theme-system',
+          label: copy.themeSystem,
+          icon: 'system',
+          checked: themeChoice === 'system',
+          onSelect: () => chooseTheme('system'),
+        },
+        {
+          id: 'theme-light',
+          label: copy.themeLight,
+          icon: 'sun',
+          checked: themeChoice === 'light',
+          onSelect: () => chooseTheme('light'),
+        },
+        {
+          id: 'theme-dark',
+          label: copy.themeDark,
+          icon: 'moon',
+          checked: themeChoice === 'dark',
+          onSelect: () => chooseTheme('dark'),
+        },
+      ],
+    })
+
+    globalItems.push(
+      {
+        id: 'global-tooltips',
+        label: copy.helpTipsLabel,
+        icon: 'info',
+        checked: tooltipsEnabled,
+        onSelect: () => toggleTooltips(!tooltipsEnabled),
+      },
+      {
+        id: 'global-shortcuts',
+        label: copy.shortcutsHeading,
+        icon: 'shortcuts',
+        shortcut: '?',
+        onSelect: () => {
+          shortcutsTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          setShortcutsOpen(true)
+        },
+      },
+    )
+
+    const hasBrandHome = contributions.some((item) => item.groups.some((group) => group.id === 'brand-actions'))
+    if (view !== 'home' && !hasBrandHome) {
+      globalItems.push({
+        id: 'global-home',
+        label: copy.openProjectsHome,
+        icon: 'home',
+        onSelect: () => navigateTo('home'),
+      })
+    }
+
+    groupLists.push([{ id: 'global-workspace', label: 'Workspace', items: globalItems }])
+
+    const mergedGroups = mergeContextMenuGroups(groupLists)
+    if (mergedGroups.length === 0) return
+
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      contextLabel,
+      contextDetail,
+      phase: phaseOverride ?? currentViewPhase?.id ?? (view === 'home' ? 'project' : undefined),
+      surface: surfaceOverride ?? (isMoodBoardWorkspace ? 'whiteboard' : 'default'),
+      groups: mergedGroups,
+      anchorDialog: inspection.anchorDialog,
+    })
+  }
+
   return (
     <div
       className={
         isScriptWorkspace ? 'app app-script' : isMoodBoardWorkspace ? 'app app-moodboard' : 'app'
       }
+      onContextMenu={handleRootContextMenu}
       onTouchStart={(event) => {
         if (posture !== 'phone' || view === 'home') return
         const touch = event.touches[0]
@@ -491,11 +897,85 @@ export function Shell() {
       ) : null}
       <div className={view === 'home' ? 'shell home-shell' : 'shell'}>
         <header className="topbar">
-          <a className="brand" href="#/home">
+          <a
+            className="brand"
+            href="#/home"
+            onContextMenu={(event) => {
+              contributeContextMenu(event, {
+                contextLabel: copy.appName,
+                contextDetail: 'Home',
+                phase: 'project',
+                suppressSectionDefaults: true,
+                groups: [
+                  {
+                    id: 'brand-actions',
+                    items: [
+                      {
+                        id: 'brand-home',
+                        label: copy.openProjectsHome,
+                        icon: 'home',
+                        disabled: view === 'home',
+                        onSelect: () => navigateTo('home'),
+                      },
+                      {
+                        id: 'brand-settings',
+                        label: navItemLabel('settings'),
+                        icon: 'open',
+                        disabled: view === 'settings',
+                        onSelect: () => navigateTo('settings'),
+                      },
+                    ],
+                  },
+                ],
+              })
+            }}
+          >
             <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" aria-hidden="true" />
             <span>{copy.appName}</span>
           </a>
-          {view !== 'home' && openProject ? <p className="project-title">{openProject.title}</p> : null}
+          {view !== 'home' && openProject ? (
+            <p
+              className="project-title"
+              onContextMenu={(event) => {
+                contributeContextMenu(event, {
+                  contextLabel: openProject.title,
+                  contextDetail: 'Project',
+                  phase: 'project',
+                  suppressSectionDefaults: true,
+                  groups: [
+                    {
+                      id: 'project-title-actions',
+                      items: [
+                        {
+                          id: 'project-copy-title',
+                          label: 'Copy project title',
+                          icon: 'copy',
+                          onSelect: () => {
+                            void copyTextToClipboard(openProject.title)
+                            setStatus('Project title copied.')
+                          },
+                        },
+                        {
+                          id: 'project-settings-jump',
+                          label: 'Project settings',
+                          icon: 'open',
+                          onSelect: () => navigateTo('settings'),
+                        },
+                        {
+                          id: 'project-sync-share',
+                          label: copy.syncSendFile,
+                          icon: 'export',
+                          onSelect: () => void sendSyncUpdate(),
+                        },
+                      ],
+                    },
+                  ],
+                })
+              }}
+            >
+              {openProject.title}
+            </p>
+          ) : null}
           {view !== 'home' ? (
             <ProjectSearch project={openProject} contacts={allContacts} onSelect={handleSearchSelect} />
           ) : (
@@ -645,6 +1125,27 @@ export function Shell() {
                         setActivePhaseId(phase.id)
                       }
                     }}
+                    onContextMenu={(event) => {
+                      contributeContextMenu(event, {
+                        contextLabel: `${phase.label} phase`,
+                        contextDetail: `${phase.items.length} sections`,
+                        phase: phase.id,
+                        suppressSectionDefaults: true,
+                        groups: [
+                          {
+                            id: `phase-jump-${phase.id}`,
+                            label: phase.label,
+                            items: phase.items.map((sectionId) => ({
+                              id: `phase-open-${sectionId}`,
+                              label: navItemLabel(sectionId),
+                              icon: view === sectionId ? 'check' : 'open',
+                              checked: view === sectionId,
+                              onSelect: () => navigateTo(sectionId),
+                            })),
+                          },
+                        ],
+                      })
+                    }}
                   >
                     <PhaseIcon id={phase.id} />
                     <span className="nav-rail-label">{phase.label}</span>
@@ -674,6 +1175,59 @@ export function Shell() {
                       href={`#/${id}`}
                       aria-current={view === id ? 'page' : undefined}
                       onClick={() => setTabletDrawerOpen(false)}
+                      onContextMenu={(event) => {
+                        const moduleLink = `${window.location.origin}${window.location.pathname}#/${id}`
+                        const canHide = id !== 'settings' && Boolean(openProject)
+                        contributeContextMenu(event, {
+                          contextLabel: navItemLabel(id),
+                          contextDetail: activePhase.label,
+                          phase: activePhase.id,
+                          suppressSectionDefaults: true,
+                          groups: [
+                            {
+                              id: `nav-item-${id}`,
+                              items: [
+                                {
+                                  id: `nav-open-${id}`,
+                                  label: `Open ${navItemLabel(id)}`,
+                                  icon: 'open',
+                                  disabled: view === id,
+                                  onSelect: () => navigateTo(id),
+                                },
+                                {
+                                  id: `nav-copy-${id}`,
+                                  label: 'Copy section link',
+                                  icon: 'link',
+                                  onSelect: () => {
+                                    void copyTextToClipboard(moduleLink)
+                                    setStatus('Section link copied.')
+                                  },
+                                },
+                                ...(canHide && openProject
+                                  ? [
+                                      {
+                                        id: `nav-hide-${id}`,
+                                        label: `Hide ${navItemLabel(id)}`,
+                                        icon: 'eye-off' as const,
+                                        danger: true,
+                                        onSelect: () => {
+                                          const nextHidden: ModuleKey[] = openProject.hiddenModules.includes(id as ModuleKey)
+                                            ? openProject.hiddenModules
+                                            : [...openProject.hiddenModules, id as ModuleKey]
+                                          void changeOpenProject(openProject.id, {
+                                            type: 'set-hidden-modules',
+                                            hiddenModules: nextHidden,
+                                          })
+                                          if (view === id) navigateTo('settings')
+                                        },
+                                      },
+                                    ]
+                                  : []),
+                              ],
+                            },
+                          ],
+                        })
+                      }}
                     >
                       {navItemLabel(id)}
                     </a>
@@ -1116,6 +1670,7 @@ export function Shell() {
         />
       ) : null}
       <HelpTooltipLayer enabled={tooltipsEnabled} />
+      <ContextMenuLayer menu={contextMenu} onClose={() => setContextMenu(null)} />
     </div>
   )
 }

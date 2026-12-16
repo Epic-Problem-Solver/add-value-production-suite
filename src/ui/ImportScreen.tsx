@@ -4,6 +4,7 @@ import { importScriptFile } from '../import/run'
 import { importTitle, type ImportedScript } from '../import/script'
 import type { Command, Project, Scene } from '../model'
 import { copy, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { Estimator } from './Estimator'
 import { ScenePanel } from './ScenePanel'
 import { ScriptTagger } from './ScriptTagger'
@@ -604,7 +605,50 @@ export function Breakdown({
               const isSelected = scene.id === selected?.id
               const menuOpen = openMenuSceneId === scene.id
               return (
-                <li key={scene.id} className={isSelected ? 'scene-rail-item active' : 'scene-rail-item'}>
+                <li
+                  key={scene.id}
+                  className={isSelected ? 'scene-rail-item active' : 'scene-rail-item'}
+                  onContextMenu={(event) => {
+                    contributeContextMenu(event, {
+                      contextLabel: `Scene ${scene.number}`,
+                      contextDetail: scene.omitted ? 'Omitted' : 'Breakdown',
+                      phase: 'breakdown',
+                      groups: [
+                        {
+                          id: `scene-row-${scene.id}`,
+                          items: [
+                            {
+                              id: `scene-select-${scene.id}`,
+                              label: 'Open scene',
+                              icon: 'open',
+                              disabled: isSelected,
+                              onSelect: () => onSelectScene(scene.id),
+                            },
+                            {
+                              id: `scene-insert-${scene.id}`,
+                              label: copy.insertScene,
+                              icon: 'add',
+                              onSelect: () => onInsert(scene.id),
+                            },
+                            {
+                              id: `scene-copy-${scene.id}`,
+                              label: 'Copy scene heading',
+                              icon: 'copy',
+                              onSelect: () => void copyTextToClipboard(`${scene.number}. ${scene.heading}`),
+                            },
+                            {
+                              id: `scene-omit-${scene.id}`,
+                              label: scene.omitted ? copy.restoreScene : copy.omitScene,
+                              icon: scene.omitted ? 'restore' : 'eye-off',
+                              danger: !scene.omitted,
+                              onSelect: () => onOmit(scene.id, !scene.omitted),
+                            },
+                          ],
+                        },
+                      ],
+                    })
+                  }}
+                >
                   <div className="scene-row">
                     <button
                       type="button"

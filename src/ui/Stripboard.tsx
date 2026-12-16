@@ -58,6 +58,7 @@ import { formatEighths, stripLabel, stripPaper } from '../schedule/paper'
 import { sortScheduleStrips, type StripSortKey } from '../schedule/sort'
 import { dayTotals, formatClock, type DayTotal } from '../schedule/totals'
 import { copy, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { DayOutOfDays } from './DayOutOfDays'
 import { GeoStripboard } from './GeoStripboard'
 import { moduleLabels } from './modules'
@@ -717,7 +718,137 @@ export function Stripboard({
   }, [cast, project])
 
   return (
-    <>
+    <div
+      className="stripboard-root"
+      onContextMenu={(event) => {
+        if (!project || !schedule) return
+        const sortQuick = (key: StripSortKey) => {
+          commit(
+            sortScheduleStrips(schedule.strips, project.scenes, project.elements, key, project.locations),
+            copy.stripsSortedUndo,
+            true,
+          )
+        }
+        contributeContextMenu(event, {
+          contextLabel: scheduleOptionLabel(schedule),
+          contextDetail: 'Stripboard',
+          phase: 'plan',
+          groups: [
+            {
+              id: 'stripboard-board-actions',
+              label: 'Schedule',
+              items: [
+                {
+                  id: 'sb-add-day',
+                  label: copy.addDayBreak,
+                  icon: 'calendar',
+                  shortcut: 'D',
+                  onSelect: () => addDay(focusedId),
+                },
+                {
+                  id: 'sb-view-mode',
+                  label: 'View mode',
+                  icon: 'grid',
+                  submenu: [
+                    {
+                      id: 'sb-mode-board',
+                      label: moduleLabels.stripboard,
+                      checked: viewMode === 'board',
+                      onSelect: () => setViewMode('board'),
+                    },
+                    {
+                      id: 'sb-mode-geo',
+                      label: 'Geo map',
+                      checked: viewMode === 'geo',
+                      onSelect: () => setViewMode('geo'),
+                    },
+                    {
+                      id: 'sb-mode-dood',
+                      label: moduleLabels.dood,
+                      checked: viewMode === 'dood',
+                      onSelect: () => setViewMode('dood'),
+                    },
+                  ],
+                },
+                {
+                  id: 'sb-density',
+                  label: stripDensity === 'compact' ? 'Detailed strips' : 'Compact strips',
+                  icon: 'format',
+                  checked: stripDensity === 'detailed',
+                  onSelect: () => setStripDensity((mode) => (mode === 'compact' ? 'detailed' : 'compact')),
+                },
+                {
+                  id: 'sb-split',
+                  label: copy.splitView,
+                  icon: 'split',
+                  checked: splitView,
+                  onSelect: () => setSplitView((open) => !open),
+                },
+                {
+                  id: 'sb-sort-sub',
+                  label: 'Sort strips by',
+                  icon: 'sort',
+                  disabled: strips.length === 0,
+                  submenu: [
+                    { id: 'sb-sort-set', label: copy.sortBySet, onSelect: () => sortQuick('set') },
+                    { id: 'sb-sort-loc', label: copy.sortLocation, onSelect: () => sortQuick('location') },
+                    { id: 'sb-sort-ie', label: copy.sortIntExt, onSelect: () => sortQuick('int-ext') },
+                    { id: 'sb-sort-dn', label: copy.sortDayNight, onSelect: () => sortQuick('day-night') },
+                    { id: 'sb-sort-cast', label: copy.sortCast, onSelect: () => sortQuick('cast') },
+                    { id: 'sb-sort-story', label: copy.sortStoryDay, onSelect: () => sortQuick('story-day') },
+                  ],
+                },
+                {
+                  id: 'sb-zoom-sub',
+                  label: `Zoom (${Math.round(zoom * 100)}%)`,
+                  icon: 'zoom-in',
+                  submenu: [
+                    {
+                      id: 'sb-zoom-in',
+                      label: 'Zoom in',
+                      icon: 'zoom-in',
+                      shortcut: 'Ctrl+=',
+                      disabled: zoom >= zoomSteps[zoomSteps.length - 1]!,
+                      onSelect: () => setZoom((z) => stepZoom(z, 1)),
+                    },
+                    {
+                      id: 'sb-zoom-out',
+                      label: 'Zoom out',
+                      icon: 'zoom-out',
+                      shortcut: 'Ctrl+-',
+                      disabled: zoom <= zoomSteps[0]!,
+                      onSelect: () => setZoom((z) => stepZoom(z, -1)),
+                    },
+                    {
+                      id: 'sb-zoom-reset',
+                      label: 'Reset zoom (100%)',
+                      disabled: zoom === 1,
+                      onSelect: () => setZoom(1),
+                    },
+                  ],
+                },
+                ...(hasActiveFilter(filter)
+                  ? [
+                      {
+                        id: 'sb-clear-filters',
+                        label: copy.clearFilters,
+                        icon: 'filter' as const,
+                        onSelect: () => setFilter(emptyStripFilter),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'sb-duplicate-schedule',
+                  label: copy.duplicateSchedule,
+                  icon: 'duplicate',
+                  onSelect: duplicateBoard,
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <p className="strip-live" aria-live="polite" aria-atomic="true">
         {message}
       </p>
@@ -1579,6 +1710,7 @@ export function Stripboard({
                                 onFocus={setFocusedId}
                                 onToggle={toggleSelected}
                                 onEdit={setEditorId}
+                                onAddDayAfter={addDay}
                               />
                             )
                           })}
@@ -1607,6 +1739,7 @@ export function Stripboard({
                                 onFocus={setFocusedId}
                                 onToggle={toggleSelected}
                                 onEdit={setEditorId}
+                                onAddDayAfter={addDay}
                               />
                             )
                           })}
@@ -1621,7 +1754,7 @@ export function Stripboard({
           ) : null}
         </>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -1652,6 +1785,7 @@ const SortableStrip = memo(function SortableStrip({
   onFocus,
   onToggle,
   onEdit,
+  onAddDayAfter,
 }: {
   dndId: string
   strip: Strip
@@ -1674,6 +1808,7 @@ const SortableStrip = memo(function SortableStrip({
   onFocus: (id: string) => void
   onToggle: (id: string) => void
   onEdit: (id: string | null) => void
+  onAddDayAfter?: (afterId: string) => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: dndId,
@@ -1704,6 +1839,97 @@ const SortableStrip = memo(function SortableStrip({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       onFocusCapture={() => onFocus(strip.id)}
       onKeyDown={onRowKeyDown}
+      onContextMenu={(event) => {
+        onFocus(strip.id)
+        const titleText =
+          strip.kind === 'scene'
+            ? scene
+              ? `Sc ${scene.number} · ${scene.heading}`
+              : 'Scene strip'
+            : strip.kind === 'manual'
+              ? strip.title
+              : strip.kind === 'day'
+                ? strip.label
+                : strip.text
+        const detail =
+          strip.kind === 'scene'
+            ? 'Scene strip'
+            : strip.kind === 'manual'
+              ? 'Manual strip'
+              : strip.kind === 'day'
+                ? 'Shoot day'
+                : 'Banner'
+        contributeContextMenu(event, {
+          contextLabel: titleText,
+          contextDetail: detail,
+          phase: 'plan',
+          groups: [
+            {
+              id: `strip-item-${strip.id}`,
+              items: [
+                ...(showEdit && strip.kind === 'scene'
+                  ? [
+                      {
+                        id: `strip-edit-${strip.id}`,
+                        label: editing ? 'Close scene panel' : copy.editStrip,
+                        icon: 'edit' as const,
+                        onSelect: () => onEdit(editing ? null : strip.id),
+                      },
+                    ]
+                  : []),
+                ...(showCheckbox && (strip.kind === 'scene' || strip.kind === 'manual')
+                  ? [
+                      {
+                        id: `strip-select-${strip.id}`,
+                        label: selected ? 'Deselect strip' : 'Select strip',
+                        icon: 'check' as const,
+                        checked: selected,
+                        onSelect: () => onToggle(strip.id),
+                      },
+                    ]
+                  : []),
+                ...(onAddDayAfter && strip.kind !== 'day'
+                  ? [
+                      {
+                        id: `strip-day-after-${strip.id}`,
+                        label: 'Insert day break after',
+                        icon: 'calendar' as const,
+                        shortcut: 'D',
+                        onSelect: () => onAddDayAfter(strip.id),
+                      },
+                    ]
+                  : []),
+                ...(transferLabel && onTransfer
+                  ? [
+                      {
+                        id: `strip-transfer-${strip.id}`,
+                        label: transferLabel,
+                        icon: 'nav' as const,
+                        onSelect: () => onTransfer(strip.id),
+                      },
+                    ]
+                  : []),
+                {
+                  id: `strip-copy-${strip.id}`,
+                  label: 'Copy strip summary',
+                  icon: 'copy',
+                  onSelect: () => void copyTextToClipboard(titleText),
+                },
+                {
+                  id: `strip-remove-${strip.id}`,
+                  label:
+                    (strip.kind === 'scene' || strip.kind === 'manual') && strip.dayId !== null
+                      ? copy.sendToBoneyard
+                      : copy.deleteStrip,
+                  icon: 'trash',
+                  danger: true,
+                  onSelect: () => onRemove(strip.id),
+                },
+              ],
+            },
+          ],
+        })
+      }}
     >
       <button
         type="button"

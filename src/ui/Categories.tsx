@@ -14,6 +14,7 @@ import {
 import { effectivePrepStatus } from '../model/continuity'
 import { listContacts } from '../store/db'
 import { ContinuityMatrix } from './ContinuityMatrix'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { copy, fill } from './copy'
 import { ExportElements } from './ExportElements'
 import { MediaThumb } from './media'
@@ -252,7 +253,41 @@ export function Categories({
       </form>
       <ul className="category-list">
         {project.categories.map((category) => (
-          <li key={category.id} className="category-row">
+          <li
+            key={category.id}
+            className="category-row"
+            onContextMenu={(event) => {
+              contributeContextMenu(event, {
+                contextLabel: category.name,
+                contextDetail: category.builtin ? 'Built-in category' : 'Category',
+                phase: 'breakdown',
+                groups: [
+                  {
+                    id: `cat-row-${category.id}`,
+                    items: [
+                      {
+                        id: `cat-copy-${category.id}`,
+                        label: 'Copy category name',
+                        icon: 'copy',
+                        onSelect: () => void copyTextToClipboard(category.name),
+                      },
+                      ...(!category.builtin
+                        ? [
+                            {
+                              id: `cat-del-${category.id}`,
+                              label: `${copy.removeCategory} ${category.name}`,
+                              icon: 'trash' as const,
+                              danger: true,
+                              onSelect: () => onCommand({ type: 'remove-category', categoryId: category.id }),
+                            },
+                          ]
+                        : []),
+                    ],
+                  },
+                ],
+              })
+            }}
+          >
             <span className="chip" data-color={category.color}>
               {category.letter}
             </span>
@@ -477,7 +512,44 @@ export function Categories({
                 {confirmedElements.length > 0 ? (
                   <ul className="element-list">
                     {confirmedElements.map((element) => (
-                      <li key={element.id} className="element-row">
+                      <li
+                        key={element.id}
+                        className="element-row"
+                        onContextMenu={(event) => {
+                          const label = elementLabel(element)
+                          contributeContextMenu(event, {
+                            contextLabel: label,
+                            contextDetail: 'Element',
+                            phase: 'breakdown',
+                            groups: [
+                              {
+                                id: `el-row-${element.id}`,
+                                items: [
+                                  {
+                                    id: `el-profile-${element.id}`,
+                                    label: 'Open element profile',
+                                    icon: 'open',
+                                    onSelect: () => onProfile(element.id),
+                                  },
+                                  {
+                                    id: `el-select-${element.id}`,
+                                    label: selectedIds.includes(element.id) ? 'Deselect element' : 'Select for merge',
+                                    icon: 'check',
+                                    checked: selectedIds.includes(element.id),
+                                    onSelect: () => toggleSelected(element.id),
+                                  },
+                                  {
+                                    id: `el-copy-${element.id}`,
+                                    label: 'Copy element name',
+                                    icon: 'copy',
+                                    onSelect: () => void copyTextToClipboard(element.name),
+                                  },
+                                ],
+                              },
+                            ],
+                          })
+                        }}
+                      >
                         <label className="element-select-check">
                           <input
                             type="checkbox"

@@ -32,6 +32,7 @@ import {
   segmentEndpoints,
 } from '../visual/floorplan'
 import { copy } from './copy'
+import { contributeContextMenu } from './context-menu'
 import { setExporting as markExporting } from './update'
 
 function kindLabel(kind: FloorPlanItemKind): string {
@@ -410,6 +411,70 @@ export function FloorPlans({
                 role="group"
                 aria-label={copy.floorPlanCanvasLabel}
                 onClick={onCanvasClick}
+                onContextMenu={(event) => {
+                  const pt = clientToPlan(event.clientX, event.clientY)
+                  contributeContextMenu(event, {
+                    contextLabel: active.name,
+                    contextDetail: 'Floor plan',
+                    phase: 'visualize',
+                    groups: [
+                      {
+                        id: 'floorplan-place-here',
+                        label: 'Place at cursor',
+                        items: [
+                          {
+                            id: 'fp-place-camera',
+                            label: `Add ${copy.floorPlanKindCamera} here`,
+                            icon: 'camera',
+                            onSelect: () => addItemAt('camera', pt.x, pt.y),
+                          },
+                          {
+                            id: 'fp-place-actor',
+                            label: `Add ${copy.floorPlanKindActor} here`,
+                            icon: 'add',
+                            onSelect: () => addItemAt('actor', pt.x, pt.y),
+                          },
+                          {
+                            id: 'fp-place-light',
+                            label: `Add ${copy.floorPlanKindLight} here`,
+                            icon: 'sun',
+                            onSelect: () => addItemAt('light', pt.x, pt.y),
+                          },
+                          {
+                            id: 'fp-place-more',
+                            label: 'More markers here',
+                            icon: 'grid',
+                            submenu: (['wall', 'door', 'prop', 'arrow'] as const).map((kind) => ({
+                              id: `fp-place-${kind}`,
+                              label: `Add ${kindLabel(kind)}`,
+                              onSelect: () => addItemAt(kind, pt.x, pt.y),
+                            })),
+                          },
+                        ],
+                      },
+                      {
+                        id: 'floorplan-export',
+                        label: 'Export',
+                        items: [
+                          {
+                            id: 'fp-export-pdf',
+                            label: copy.exportFloorPlanPdf,
+                            icon: 'export',
+                            disabled: holding,
+                            onSelect: () => void exportPdf(),
+                          },
+                          {
+                            id: 'fp-export-svg',
+                            label: copy.exportFloorPlanSvg,
+                            icon: 'export',
+                            disabled: holding,
+                            onSelect: () => void exportSvg(),
+                          },
+                        ],
+                      },
+                    ],
+                  })
+                }}
               >
                 <rect
                   x={0}
@@ -449,6 +514,62 @@ export function FloorPlans({
                       onPointerUp={onItemPointerUp}
                       onPointerCancel={onItemPointerUp}
                       onKeyDown={(event) => onItemKeyDown(item, event)}
+                      onContextMenu={(event) => {
+                        setSelectedId(item.id)
+                        contributeContextMenu(event, {
+                          contextLabel: item.label || kindLabel(item.kind),
+                          contextDetail: kindLabel(item.kind),
+                          phase: 'visualize',
+                          groups: [
+                            {
+                              id: `fp-item-${item.id}`,
+                              items: [
+                                {
+                                  id: `fp-rot-cw-${item.id}`,
+                                  label: 'Rotate +45°',
+                                  icon: 'rotate-cw',
+                                  onSelect: () =>
+                                    patchItem(item.id, (cur) => ({
+                                      ...cur,
+                                      rotation: normalizeAngle(cur.rotation + 45),
+                                    })),
+                                },
+                                {
+                                  id: `fp-rot-ccw-${item.id}`,
+                                  label: 'Rotate −45°',
+                                  icon: 'rotate-ccw',
+                                  onSelect: () =>
+                                    patchItem(item.id, (cur) => ({
+                                      ...cur,
+                                      rotation: normalizeAngle(cur.rotation - 45),
+                                    })),
+                                },
+                                {
+                                  id: `fp-dup-${item.id}`,
+                                  label: 'Duplicate marker',
+                                  icon: 'duplicate',
+                                  onSelect: () => {
+                                    const pos = clampToPlan(item.x + 24, item.y + 24, active.width, active.height)
+                                    const cloned: FloorPlanItem = { ...item, id: newId(), x: pos.x, y: pos.y }
+                                    updateItems([...active.items, cloned])
+                                    setSelectedId(cloned.id)
+                                  },
+                                },
+                                {
+                                  id: `fp-del-${item.id}`,
+                                  label: 'Delete marker',
+                                  icon: 'trash',
+                                  danger: true,
+                                  onSelect: () => {
+                                    updateItems(active.items.filter((entry) => entry.id !== item.id))
+                                    setSelectedId(null)
+                                  },
+                                },
+                              ],
+                            },
+                          ],
+                        })
+                      }}
                     >
                       <FloorPlanItemGraphic item={displayItem} />
                     </g>

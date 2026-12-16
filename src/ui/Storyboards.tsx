@@ -14,6 +14,7 @@ import { loadScriptFont } from '../pdf/script'
 import { saveVisualPdf, storyboardPdf, type EmbeddedImage } from '../pdf/visual'
 import { getMedia } from '../store/db'
 import { copy } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { AnimaticPlayer } from './AnimaticPlayer'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
@@ -461,7 +462,67 @@ export function Storyboards({
               const index = active.frames.findIndex((item) => item.id === frame.id)
               const scene = frame.sceneId ? sceneById.get(frame.sceneId) : undefined
               return (
-                <li key={frame.id} className="frame-card">
+                <li
+                  key={frame.id}
+                  className="frame-card"
+                  onContextMenu={(event) => {
+                    contributeContextMenu(event, {
+                      contextLabel: `Frame #${frame.number}`,
+                      contextDetail: frame.shotSize || 'Storyboard',
+                      phase: 'visualize',
+                      groups: [
+                        {
+                          id: `frame-card-${frame.id}`,
+                          items: [
+                            {
+                              id: `frame-sketch-${frame.id}`,
+                              label: copy.sketchFrame,
+                              icon: 'edit',
+                              onSelect: () => setSketchFrameId(frame.id),
+                            },
+                            {
+                              id: `frame-dup-${frame.id}`,
+                              label: copy.duplicateFrame,
+                              icon: 'duplicate',
+                              onSelect: () => duplicateFrame(frame.id),
+                            },
+                            {
+                              id: `frame-up-${frame.id}`,
+                              label: copy.moveUp,
+                              icon: 'move-up',
+                              disabled: index <= 0,
+                              onSelect: () => moveFrame(frame.id, -1),
+                            },
+                            {
+                              id: `frame-down-${frame.id}`,
+                              label: copy.moveDown,
+                              icon: 'move-down',
+                              disabled: index >= active.frames.length - 1,
+                              onSelect: () => moveFrame(frame.id, 1),
+                            },
+                            {
+                              id: `frame-copy-${frame.id}`,
+                              label: 'Copy frame title',
+                              icon: 'copy',
+                              onSelect: () =>
+                                void copyTextToClipboard(
+                                  [`#${frame.number}`, frame.title, frame.notes].filter(Boolean).join(' — '),
+                                ),
+                            },
+                            {
+                              id: `frame-del-${frame.id}`,
+                              label: copy.deleteFrame,
+                              icon: 'trash',
+                              danger: true,
+                              onSelect: () =>
+                                updateFrames(active.frames.filter((entry) => entry.id !== frame.id)),
+                            },
+                          ],
+                        },
+                      ],
+                    })
+                  }}
+                >
                   <div className="frame-image-box">
                     {frame.image ? (
                       <MediaThumb

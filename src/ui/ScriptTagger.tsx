@@ -8,6 +8,7 @@ import {
   sliceLineWithRanges,
 } from '../model/tag'
 import { copy, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard, truncateLabel } from './context-menu'
 import { TagAllPanel } from './TagAllPanel'
 
 interface QuoteSelection {
@@ -345,6 +346,69 @@ export function ScriptTagger({
         ref={rootRef}
         onMouseUp={readSelection}
         onKeyUp={readSelection}
+        onContextMenu={(event) => {
+          const root = rootRef.current
+          const live = root ? quoteIn(root, body) : null
+          if (live) remember(live)
+          const picked = live ?? selectionRef.current
+          const tagItems = [
+            ...(picked
+              ? [
+                  {
+                    id: 'tagger-tag-as',
+                    label: `Tag “${truncateLabel(picked.quote, 20)}” as`,
+                    icon: 'tag' as const,
+                    submenu: project.categories.map((category, index) => ({
+                      id: `tag-cat-${category.id}`,
+                      label: category.name,
+                      categoryColor: category.color,
+                      shortcut: index < 9 ? String(index + 1) : undefined,
+                      onSelect: () => {
+                        remember(picked)
+                        tagAs(category.id)
+                      },
+                    })),
+                  },
+                ]
+              : []),
+            ...(activeElement && project.script
+              ? [
+                  {
+                    id: 'tagger-tag-all',
+                    label: `${copy.tagAllOccurrences} (${truncateLabel(activeElement.name, 16)})`,
+                    icon: 'sparkles' as const,
+                    onSelect: () => setTagAllOpen(true),
+                  },
+                ]
+              : []),
+            ...(!locked
+              ? [
+                  {
+                    id: 'tagger-manual',
+                    label: copy.breakdownAddToSceneToggle,
+                    icon: 'add' as const,
+                    checked: manualOpen,
+                    onSelect: () => setManualOpen((open) => !open),
+                  },
+                  {
+                    id: 'tagger-edit-text',
+                    label: copy.breakdownEditTextToggle,
+                    icon: 'edit' as const,
+                    checked: editTextOpen,
+                    onSelect: () => setEditTextOpen((open) => !open),
+                  },
+                ]
+              : []),
+          ]
+          if (tagItems.length > 0) {
+            contributeContextMenu(event, {
+              contextLabel: picked ? `Tag “${truncateLabel(picked.quote, 22)}”` : `Scene ${scene.number} script`,
+              contextDetail: 'Breakdown',
+              phase: 'breakdown',
+              groups: [{ id: 'script-tagger-actions', label: 'Script Tagger', items: tagItems }],
+            })
+          }
+        }}
       >
         {lineEntries.map((entry, index) => (
           <span key={`${scene.id}-${index}`}>
@@ -364,6 +428,61 @@ export function ScriptTagger({
                   data-color={color}
                   onClick={() => {
                     if (slice.elementId) setTaggerElementId(slice.elementId)
+                  }}
+                  onContextMenu={(event) => {
+                    const matchedHighlight = scene.highlights.find(
+                      (h) => h.elementId === slice.elementId && h.quote === slice.text,
+                    )
+                    const label = element?.name ?? slice.text
+                    contributeContextMenu(event, {
+                      contextLabel: label,
+                      contextDetail: 'Tagged element',
+                      phase: 'breakdown',
+                      groups: [
+                        {
+                          id: `tag-mark-${slice.elementId}-${sliceAt}`,
+                          items: [
+                            ...(project.script && slice.elementId
+                              ? [
+                                  {
+                                    id: `tag-mark-all-${slice.elementId}`,
+                                    label: copy.tagAllOccurrences,
+                                    icon: 'sparkles' as const,
+                                    onSelect: () => {
+                                      setTaggerElementId(slice.elementId!)
+                                      setTagAllOpen(true)
+                                    },
+                                  },
+                                ]
+                              : []),
+                            {
+                              id: `tag-mark-copy-${sliceAt}`,
+                              label: 'Copy element name',
+                              icon: 'copy',
+                              onSelect: () => void copyTextToClipboard(label),
+                            },
+                            ...(matchedHighlight
+                              ? [
+                                  {
+                                    id: `tag-mark-remove-${sliceAt}`,
+                                    label: `${copy.removeTag} ${truncateLabel(label, 18)}`,
+                                    icon: 'trash' as const,
+                                    danger: true,
+                                    onSelect: () =>
+                                      onCommand({
+                                        type: 'remove-tag',
+                                        sceneId: scene.id,
+                                        elementId: matchedHighlight.elementId,
+                                        quote: matchedHighlight.quote,
+                                        occurrence: matchedHighlight.occurrence,
+                                      }),
+                                  },
+                                ]
+                              : []),
+                          ],
+                        },
+                      ],
+                    })
                   }}
                 >
                   {slice.text}

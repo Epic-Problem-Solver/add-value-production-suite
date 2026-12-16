@@ -17,6 +17,7 @@ import { sceneBody } from '../model/tag'
 import { loadScriptFont } from '../pdf/script'
 import { saveVisualPdf, shotListPdf } from '../pdf/visual'
 import { copy } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
 import { setExporting as markExporting } from './update'
@@ -573,7 +574,67 @@ export function ShotLists({
             {active.shots.map((shot, index) => {
               const scene = shot.sceneId ? sceneById.get(shot.sceneId) : undefined
               return (
-                <li key={shot.id} className="shot-card">
+                <li
+                  key={shot.id}
+                  className="shot-card"
+                  onContextMenu={(event) => {
+                    const summary = [
+                      `Shot ${shot.number}`,
+                      shot.size,
+                      shot.angle,
+                      shot.movement,
+                      shot.lens,
+                      shot.description,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    contributeContextMenu(event, {
+                      contextLabel: `Shot ${shot.number}`,
+                      contextDetail: shot.size || 'Shot',
+                      phase: 'visualize',
+                      groups: [
+                        {
+                          id: `shot-card-${shot.id}`,
+                          items: [
+                            {
+                              id: `shot-dup-${shot.id}`,
+                              label: copy.duplicateShot,
+                              icon: 'duplicate',
+                              onSelect: () => duplicateShot(index),
+                            },
+                            {
+                              id: `shot-up-${shot.id}`,
+                              label: copy.moveUp,
+                              icon: 'move-up',
+                              disabled: index <= 0,
+                              onSelect: () => moveShot(index, -1),
+                            },
+                            {
+                              id: `shot-down-${shot.id}`,
+                              label: copy.moveDown,
+                              icon: 'move-down',
+                              disabled: index >= active.shots.length - 1,
+                              onSelect: () => moveShot(index, 1),
+                            },
+                            {
+                              id: `shot-copy-${shot.id}`,
+                              label: 'Copy shot details',
+                              icon: 'copy',
+                              onSelect: () => void copyTextToClipboard(summary),
+                            },
+                            {
+                              id: `shot-delete-${shot.id}`,
+                              label: copy.deleteShot,
+                              icon: 'trash',
+                              danger: true,
+                              onSelect: () => updateShots(active.shots.filter((entry) => entry.id !== shot.id)),
+                            },
+                          ],
+                        },
+                      ],
+                    })
+                  }}
+                >
                   <div className="shot-card-header">
                     <span className="shot-badge">{shot.number}</span>
                     {shot.color ? (

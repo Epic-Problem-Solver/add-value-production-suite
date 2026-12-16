@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Contact, Project } from '../model'
 import { searchProject, type ProjectSearchHit } from '../search/project-search'
 import { copy } from './copy'
+import { OPEN_PROJECT_SEARCH_EVENT } from './context-menu'
 
 export function ProjectSearch({
   project,
@@ -34,8 +35,22 @@ export function ProjectSearch({
         inputRef.current?.select()
       }
     }
+    const onOpenSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ query?: string }>).detail
+      if (typeof detail?.query === 'string') {
+        setQuery(detail.query)
+        setActiveIdx(0)
+      }
+      setOpen(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(OPEN_PROJECT_SEARCH_EVENT, onOpenSearch)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener(OPEN_PROJECT_SEARCH_EVENT, onOpenSearch)
+    }
   }, [])
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { pickProjectFile } from '../files/save'
 import { moduleKeys, type ModuleKey, type Project } from '../model'
 import type { StoredProject } from '../store/db'
 import { copy, deleteProjectConfirm, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { moduleLabels } from './modules'
 import type { useProjectLibrary } from './project-library'
 
@@ -130,7 +131,64 @@ export function Home({
   }
 
   return (
-    <div className="home">
+    <div
+      className="home"
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: copy.homeHeading,
+          contextDetail: `${active.length} active`,
+          phase: 'project',
+          groups: [
+            {
+              id: 'home-actions',
+              label: 'Projects',
+              items: [
+                {
+                  id: 'home-new-project',
+                  label: copy.newProject,
+                  icon: 'add',
+                  onSelect: () => {
+                    setNewProjectTitle('')
+                    setNewProjectOpen(true)
+                  },
+                },
+                {
+                  id: 'home-import-script',
+                  label: copy.importScript,
+                  icon: 'export',
+                  onSelect: onImport,
+                },
+                {
+                  id: 'home-open-sample',
+                  label: copy.openSample,
+                  icon: 'sparkles',
+                  onSelect: () => {
+                    void library.ensureSample().then(() => onOpen(library.sampleId))
+                  },
+                },
+                {
+                  id: 'home-open-file',
+                  label: copy.openProjectFile,
+                  icon: 'open',
+                  onSelect: () => void chooseProjectFile(),
+                },
+                ...(archived.length > 0
+                  ? [
+                      {
+                        id: 'home-toggle-archived',
+                        label: fill(copy.showArchived, { n: String(archived.length) }),
+                        icon: 'archive' as const,
+                        checked: archivedOpen,
+                        onSelect: () => setArchivedOpen((open) => !open),
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <div className="home-hero ui-card">
         <p className="home-lead">{copy.homeLead}</p>
         <div className="home-actions">
@@ -362,7 +420,57 @@ function ProjectRow({
   }, [menuOpen, onCloseMenu])
 
   return (
-    <li className="project-row">
+    <li
+      className="project-row"
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: project.title,
+          contextDetail: project.archived ? 'Archived' : project.group || 'Project',
+          phase: 'project',
+          groups: [
+            {
+              id: `project-row-${project.id}`,
+              items: [
+                {
+                  id: `proj-open-${project.id}`,
+                  label: 'Open project',
+                  icon: 'open',
+                  onSelect: onOpen,
+                },
+                {
+                  id: `proj-rename-${project.id}`,
+                  label: copy.renameProject,
+                  icon: 'edit',
+                  disabled: renaming,
+                  onSelect: onRenameStart,
+                },
+                {
+                  id: `proj-copy-${project.id}`,
+                  label: 'Copy project title',
+                  icon: 'copy',
+                  onSelect: () => void copyTextToClipboard(project.title),
+                },
+                {
+                  id: `proj-archive-${project.id}`,
+                  label: project.archived ? copy.restoreProject : copy.archiveProject,
+                  icon: project.archived ? 'restore' : 'archive',
+                  onSelect: () => onArchive(!project.archived),
+                },
+                {
+                  id: `proj-delete-${project.id}`,
+                  label: copy.deleteProject,
+                  icon: 'trash',
+                  danger: true,
+                  onSelect: () => {
+                    if (triggerRef.current) onDelete(triggerRef.current)
+                  },
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <div className="project-row-main">
         {renaming ? (
           <TitleField

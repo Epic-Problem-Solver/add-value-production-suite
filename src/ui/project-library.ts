@@ -644,6 +644,9 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     [refuse, run, setStatus, whenLoaded],
   )
 
+  const canUndo = useCallback(() => past.current.length > 0, [])
+  const canRedo = useCallback(() => future.current.length > 0, [])
+
   return {
     records,
     error,
@@ -656,6 +659,8 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     remove,
     undo,
     redo,
+    canUndo,
+    canRedo,
     openArchive,
     reloadFromDisk,
     acceptImport,

@@ -55,6 +55,7 @@ import {
 import { readTitlePage, writeTitlePage, type TitlePageFields } from '../script/title-page'
 import type { FocusRequest } from '../script/formatted-lines'
 import { copy, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import type { ScriptInkMode } from './editor-prefs'
 import { FormattedScriptEditor } from './FormattedScriptEditor'
 import { navItemLabel } from './modules'
@@ -159,7 +160,92 @@ export function ScriptEditor({
   }
 
   return (
-    <section className="script-workspace" aria-label={copy.editorHeading}>
+    <section
+      className="script-workspace"
+      aria-label={copy.editorHeading}
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: copy.editorHeading,
+          contextDetail: layoutLabel(layout),
+          phase: 'write',
+          groups: [
+            {
+              id: 'script-workspace-view',
+              label: 'Script Workspace',
+              items: [
+                {
+                  id: 'script-tabs-sub',
+                  label: 'Switch tab',
+                  icon: 'nav',
+                  submenu: [
+                    {
+                      id: 'script-tab-write',
+                      label: copy.scriptEditorTab,
+                      checked: tab === 'write',
+                      onSelect: () => setTab('write'),
+                    },
+                    {
+                      id: 'script-tab-cards',
+                      label: copy.beatCardsTab,
+                      checked: tab === 'cards',
+                      onSelect: () => setTab('cards'),
+                    },
+                    {
+                      id: 'script-tab-title',
+                      label: copy.titlePageTab,
+                      checked: tab === 'title-page',
+                      onSelect: () => setTab('title-page'),
+                    },
+                    {
+                      id: 'script-tab-snapshots',
+                      label: copy.snapshotsTab,
+                      checked: tab === 'snapshots',
+                      onSelect: () => setTab('snapshots'),
+                    },
+                  ],
+                },
+                {
+                  id: 'script-layout-sub',
+                  label: 'Editor layout',
+                  icon: 'split',
+                  submenu: layoutOptions.map((option) => ({
+                    id: `script-layout-${option.mode}`,
+                    label: option.label,
+                    checked: layout === option.mode,
+                    onSelect: () => {
+                      setTab('write')
+                      setLayout(option.mode)
+                    },
+                  })),
+                },
+                {
+                  id: 'script-toggle-scenes',
+                  label: copy.sceneNavigatorToggle,
+                  icon: 'film',
+                  checked: showScenes,
+                  disabled: layout === 'focus',
+                  onSelect: () => {
+                    setTab('write')
+                    setShowScenes((open) => !open)
+                  },
+                },
+                {
+                  id: 'script-toggle-inspector',
+                  label: copy.detailsDrawerToggle,
+                  icon: 'info',
+                  checked: showInspector,
+                  disabled: layout === 'focus',
+                  onSelect: () => {
+                    setTab('write')
+                    setShowInspector((open) => !open)
+                  },
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <div className="editor-tabs-bar">
         {titleHeading}
         <div className="editor-tabs" role="tablist" aria-label={copy.editorHeading}>
@@ -1053,6 +1139,50 @@ function WritePane({
                     key={`${scene.index}-${scene.heading}`}
                     className="scene-nav-item"
                     draggable={!locked}
+                    onContextMenu={(event) => {
+                      contributeContextMenu(event, {
+                        contextLabel: `Scene ${scene.number}`,
+                        contextDetail: `p.${scene.pageStart}`,
+                        phase: 'write',
+                        groups: [
+                          {
+                            id: `script-scene-nav-${scene.index}`,
+                            items: [
+                              {
+                                id: `script-scene-jump-${scene.index}`,
+                                label: 'Jump to scene',
+                                icon: 'open',
+                                onSelect: () => jumpToScene(scene),
+                              },
+                              {
+                                id: `script-scene-copy-${scene.index}`,
+                                label: 'Copy scene heading',
+                                icon: 'copy',
+                                onSelect: () => void copyTextToClipboard(`${scene.number}. ${scene.heading}`),
+                              },
+                              ...(!locked && outline.length > 1
+                                ? [
+                                    {
+                                      id: `script-scene-up-${scene.index}`,
+                                      label: copy.moveSceneEarlier,
+                                      icon: 'move-up' as const,
+                                      disabled: scene.index === 0,
+                                      onSelect: () => reorderScenes(scene.index, scene.index - 1),
+                                    },
+                                    {
+                                      id: `script-scene-down-${scene.index}`,
+                                      label: copy.moveSceneLater,
+                                      icon: 'move-down' as const,
+                                      disabled: scene.index === outline.length - 1,
+                                      onSelect: () => reorderScenes(scene.index, scene.index + 1),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          },
+                        ],
+                      })
+                    }}
                     onDragStart={() => setDragSceneIdx(scene.index)}
                     onDragOver={(event) => {
                       if (!locked) event.preventDefault()
@@ -1106,7 +1236,129 @@ function WritePane({
           </aside>
         ) : null}
 
-        <div className="editor-split" data-layout={layout}>
+        <div
+          className="editor-split"
+          data-layout={layout}
+          onContextMenu={(event) => {
+            if (layout === 'preview') return
+            contributeContextMenu(event, {
+              contextLabel: elementKindLabel(activeElementKind),
+              contextDetail: 'Script line',
+              phase: 'write',
+              groups: [
+                {
+                  id: 'script-editor-writing',
+                  label: 'Screenplay',
+                  items: [
+                    {
+                      id: 'script-format-element',
+                      label: 'Convert element',
+                      icon: 'format',
+                      disabled: locked,
+                      submenu: elementButtons.map((item) => ({
+                        id: `script-el-${item.kind}`,
+                        label: item.label,
+                        shortcut: item.shortcut,
+                        checked: activeElementKind === item.kind,
+                        disabled: locked,
+                        onSelect: () => convertCurrent(item.kind),
+                      })),
+                    },
+                    {
+                      id: 'script-emphasis',
+                      label: 'Emphasis',
+                      icon: 'edit',
+                      disabled: locked,
+                      submenu: [
+                        {
+                          id: 'script-bold',
+                          label: 'Bold',
+                          shortcut: 'Ctrl+B',
+                          disabled: locked,
+                          onSelect: () => applyEmphasis('bold'),
+                        },
+                        {
+                          id: 'script-italic',
+                          label: 'Italic',
+                          shortcut: 'Ctrl+I',
+                          disabled: locked,
+                          onSelect: () => applyEmphasis('italic'),
+                        },
+                        {
+                          id: 'script-underline',
+                          label: 'Underline',
+                          shortcut: 'Ctrl+U',
+                          disabled: locked,
+                          onSelect: () => applyEmphasis('underline'),
+                        },
+                      ],
+                    },
+                    {
+                      id: 'script-insert',
+                      label: 'Insert',
+                      icon: 'add',
+                      disabled: locked,
+                      submenu: [
+                        {
+                          id: 'script-ins-scene',
+                          label: 'Scene heading',
+                          icon: 'film',
+                          disabled: locked,
+                          onSelect: () => insertSnippet('scene-heading'),
+                        },
+                        {
+                          id: 'script-ins-note',
+                          label: 'Inline note',
+                          icon: 'note',
+                          disabled: locked,
+                          onSelect: () => addNoteAtCursor(),
+                        },
+                        {
+                          id: 'script-ins-dual',
+                          label: 'Dual dialogue',
+                          icon: 'split',
+                          disabled: locked,
+                          onSelect: () => insertSnippet('dual-dialogue'),
+                        },
+                        {
+                          id: 'script-ins-intercut',
+                          label: 'Intercut',
+                          icon: 'format',
+                          disabled: locked,
+                          onSelect: () => insertSnippet('intercut'),
+                        },
+                        {
+                          id: 'script-ins-montage',
+                          label: 'Montage',
+                          icon: 'frame',
+                          disabled: locked,
+                          onSelect: () => insertSnippet('montage'),
+                        },
+                        {
+                          id: 'script-ins-transition',
+                          label: 'Transition',
+                          icon: 'nav',
+                          disabled: locked,
+                          onSelect: () => insertSnippet('transition'),
+                        },
+                      ],
+                    },
+                    {
+                      id: 'script-find-replace',
+                      label: 'Find & replace',
+                      icon: 'search',
+                      shortcut: 'Ctrl+F',
+                      onSelect: () => {
+                        setShowInspector(true)
+                        setInspectorTab('draft')
+                      },
+                    },
+                  ],
+                },
+              ],
+            })
+          }}
+        >
           {showFormattedEditor ? (
             <div className="formatted-editor-wrap">
               <FormattedScriptEditor

@@ -22,6 +22,7 @@ import {
 import { loadScriptFont } from '../pdf/script'
 import { dprPdf, gearPackPdf, saveDprPdf, saveGearPackPdf } from '../pdf/set-log'
 import { shootDays } from '../schedule/days'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import {
   calculateDprProgress,
   formatEighths,
@@ -940,7 +941,47 @@ function TakeLogRow({
   const slateLabel = `Sc. ${take.sceneNumber || '—'} · Shot ${take.shotNumber || '—'} · Take ${take.takeNumber || '—'}`
 
   return (
-    <li className="setlog-item-card" data-circled={take.circled ? 'true' : undefined}>
+    <li
+      className="setlog-item-card"
+      data-circled={take.circled ? 'true' : undefined}
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: slateLabel,
+          contextDetail: take.circled ? 'Circled take' : 'Take log',
+          phase: 'shoot',
+          groups: [
+            {
+              id: `take-ctx-${take.id}`,
+              items: [
+                {
+                  id: `take-circle-${take.id}`,
+                  label: take.circled ? 'Uncircle take' : copy.takeLogCircle,
+                  icon: 'check',
+                  checked: take.circled,
+                  onSelect: () => onToggleCircle(!take.circled),
+                },
+                {
+                  id: `take-copy-${take.id}`,
+                  label: 'Copy slate & notes',
+                  icon: 'copy',
+                  onSelect: () =>
+                    void copyTextToClipboard(
+                      [slateLabel, take.lens, take.continuityNotes].filter(Boolean).join(' — '),
+                    ),
+                },
+                {
+                  id: `take-del-${take.id}`,
+                  label: copy.takeLogRemoveAction,
+                  icon: 'trash',
+                  danger: true,
+                  onSelect: onDelete,
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <div className="setlog-item-head">
         <div className="setlog-item-title-group">
           <strong>{slateLabel}</strong>

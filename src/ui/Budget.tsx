@@ -26,6 +26,7 @@ import {
 import { budgetPdf, saveBudgetPdf } from '../pdf/budget'
 import { loadScriptFont } from '../pdf/script'
 import { copy, fill } from './copy'
+import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { setExporting as markExporting } from './update'
 
 function castCandidates(project: Project): Element[] {
@@ -184,7 +185,37 @@ function BudgetWorkspace({
   const money = (amount: number) => formatMoney(amount, summary.currency)
 
   return (
-    <div className="budget-screen">
+    <div
+      className="budget-screen"
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: 'Budget',
+          contextDetail: money(summary.estimatedTotal),
+          phase: 'plan',
+          groups: [
+            {
+              id: 'budget-workspace-actions',
+              label: 'Export',
+              items: [
+                {
+                  id: 'budget-ctx-csv',
+                  label: copy.budgetExportCsv,
+                  icon: 'export',
+                  onSelect: () => void onExportCsv(),
+                },
+                {
+                  id: 'budget-ctx-pdf',
+                  label: copy.budgetExportPdf,
+                  icon: 'export',
+                  disabled: exporting,
+                  onSelect: () => void onExportPdf(),
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <section className="budget-summary-bar" aria-label="Budget summary" data-testid="budget-summary">
         <div className="budget-stat-grid">
           <div className="budget-stat">
@@ -443,7 +474,59 @@ function BudgetLineRow({
   const money = (amount: number) => formatMoney(amount, currency)
 
   return (
-    <li className="budget-line-card" data-testid={`budget-line-${line.id}`}>
+    <li
+      className="budget-line-card"
+      data-testid={`budget-line-${line.id}`}
+      onContextMenu={(event) => {
+        contributeContextMenu(event, {
+          contextLabel: line.description,
+          contextDetail: money(item.estimated),
+          phase: 'plan',
+          groups: [
+            {
+              id: `budget-line-ctx-${line.id}`,
+              items: [
+                {
+                  id: `budget-dup-${line.id}`,
+                  label: 'Duplicate line',
+                  icon: 'duplicate',
+                  onSelect: () =>
+                    onCommand({
+                      type: 'add-budget-line',
+                      line: { ...line, id: newId(), description: `${line.description} (copy)` },
+                    }),
+                },
+                {
+                  id: `budget-copy-${line.id}`,
+                  label: 'Copy line summary',
+                  icon: 'copy',
+                  onSelect: () =>
+                    void copyTextToClipboard(`${line.description}: Est ${money(item.estimated)} (${item.linkSummary})`),
+                },
+                ...(line.actual !== undefined
+                  ? [
+                      {
+                        id: `budget-clear-actual-${line.id}`,
+                        label: 'Clear actual spend',
+                        icon: 'restore' as const,
+                        onSelect: () =>
+                          onCommand({ type: 'update-budget-line', lineId: line.id, patch: { actual: null } }),
+                      },
+                    ]
+                  : []),
+                {
+                  id: `budget-remove-${line.id}`,
+                  label: copy.budgetRemoveLineAction,
+                  icon: 'trash',
+                  danger: true,
+                  onSelect: () => onCommand({ type: 'remove-budget-line', lineId: line.id }),
+                },
+              ],
+            },
+          ],
+        })
+      }}
+    >
       <div className="budget-line-header">
         <div className="budget-line-title-group">
           <strong>{line.description}</strong>
