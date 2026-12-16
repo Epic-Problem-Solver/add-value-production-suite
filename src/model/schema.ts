@@ -25,6 +25,8 @@ import {
   importIssueKinds,
   intExts,
   moduleKeys,
+  moodBoardItemKinds,
+  moodBoardNoteColors,
   moodBoardScopes,
   nonShootDayKinds,
   prepStatuses,
@@ -518,13 +520,31 @@ const paletteSwatchSchema = z.strictObject({
   b: z.number().int().min(0).max(255),
 })
 
-const moodBoardItemSchema = z.strictObject({
-  id,
-  image: id,
-  caption: z.string(),
-  notes: z.string(),
-  palette: z.array(paletteSwatchSchema).optional(),
-})
+const moodBoardItemSchema = z
+  .strictObject({
+    id,
+    kind: z.enum(moodBoardItemKinds).optional(),
+    image: z.string(),
+    caption: z.string(),
+    notes: z.string(),
+    palette: z.array(paletteSwatchSchema).optional(),
+    x: z.number().finite().optional(),
+    y: z.number().finite().optional(),
+    width: z.number().finite().positive().optional(),
+    height: z.number().finite().positive().optional(),
+    color: z.enum(moodBoardNoteColors).optional(),
+    swatch: paletteSwatchSchema.optional(),
+  })
+  .superRefine((item, ctx) => {
+    const kind = item.kind ?? 'image'
+    if (kind === 'image' && item.image.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Image mood board item requires an image reference.',
+        path: ['image'],
+      })
+    }
+  })
 
 const moodBoardSchema = z.strictObject({
   id,

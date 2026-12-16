@@ -251,4 +251,50 @@ html[data-fixture='touch-laptop'] {
   --credits-max-seconds: 180;   /* the roll never runs longer than this */
   --credits-col-min: 220px;     /* columns = floor(width / this) */
   --credits-passes: 2;          /* the roll stops itself after this many passes */
+
+  /* Infinite Whiteboard Mood Board tokens (always dark-mode studio surface) */
+  --wb-unit: 1px;
+  --wb-grid-step: 28px;
+  --wb-grid-major: 140px;
+  --wb-dot-size: 1.5px;
+  --wb-dot-major-size: 2px;
+  --wb-border-thick: 2px;
+  --wb-rail-width: 54px;
+  --wb-drawer-width: 276px;
+  --wb-tool-size: 38px;
+  --wb-icon-size: 18px;
+  --wb-resize-hit: 20px;
+  --wb-swatch-dot: 16px;
+  --wb-swatch-card-h: 92px;
+  --wb-bg: #0c0c0d;
+  --wb-bg-vignette: #131317;
+  --wb-dot: rgba(242, 242, 240, 0.16);
+  --wb-dot-major: rgba(255, 180, 84, 0.18);
+  --wb-surface: #161618;
+  --wb-surface-2: #1f1f22;
+  --wb-surface-3: #28282d;
+  --wb-text: #f2f2f0;
+  --wb-text-muted: #a6a6a0;
+  --wb-text-disabled: #888882;
+  --wb-border: #6b6b70;
+  --wb-hairline: rgba(245, 239, 230, 0.14);
+  --wb-hairline-strong: rgba(245, 239, 230, 0.26);
+  --wb-accent: #ffb454;
+  --wb-accent-hover: #ffc473;
+  --wb-accent-pressed: #e6a04c;
+  --wb-on-accent: #0c0c0d;
+  --wb-danger: #ff6b6b;
+  --wb-shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --wb-shadow-card: 0 10px 26px rgba(0, 0, 0, 0.45);
+  --wb-shadow-selected: 0 0 0 2px #ffb454, 0 14px 36px rgba(0, 0, 0, 0.62);
+  --wb-tint-slate: #1c1d22;
+  --wb-tint-slate-border: #5c6070;
+  --wb-tint-amber: #292114;
+  --wb-tint-amber-border: #9a6e28;
+  --wb-tint-blue: #142133;
+  --wb-tint-blue-border: #3d6ca8;
+  --wb-tint-sage: #14261d;
+  --wb-tint-sage-border: #387a59;
+  --wb-tint-rose: #2b171b;
+  --wb-tint-rose-border: #9c4a58;
 }

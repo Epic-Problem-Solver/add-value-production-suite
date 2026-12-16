@@ -764,6 +764,12 @@ export interface StoryboardPatch {
 export const moodBoardScopes = ['overall', 'scene', 'character', 'location'] as const
 export type MoodBoardScope = (typeof moodBoardScopes)[number]
 
+export const moodBoardItemKinds = ['image', 'note', 'heading', 'swatch', 'frame'] as const
+export type MoodBoardItemKind = (typeof moodBoardItemKinds)[number]
+
+export const moodBoardNoteColors = ['slate', 'amber', 'blue', 'sage', 'rose'] as const
+export type MoodBoardNoteColor = (typeof moodBoardNoteColors)[number]
+
 export interface PaletteSwatch {
   r: number
   g: number
@@ -772,10 +778,17 @@ export interface PaletteSwatch {
 
 export interface MoodBoardItem {
   id: Id
+  kind?: MoodBoardItemKind
   image: string
   caption: string
   notes: string
   palette?: PaletteSwatch[]
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  color?: MoodBoardNoteColor
+  swatch?: PaletteSwatch
 }
 
 export interface MoodBoard {

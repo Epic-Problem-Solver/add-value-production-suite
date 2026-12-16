@@ -1248,12 +1248,14 @@ export function PrevisEditor({
           ) : null}
 
           {/* Bin: Mood board stills */}
-          {moodBoards.some((mb) => mb.items.length > 0) ? (
+          {moodBoards.some((mb) => mb.items.some((item) => Boolean(item.image))) ? (
             <details className="previs-bin-group">
               <summary>{copy.previsBinMoods}</summary>
               <ul className="previs-bin-list">
                 {moodBoards.flatMap((mb) =>
-                  mb.items.map((item) => (
+                  mb.items
+                    .filter((item) => Boolean(item.image))
+                    .map((item) => (
                     <li key={item.id} className="previs-bin-item">
                       <MediaThumb hash={item.image} alt={item.caption || mb.name} className="previs-bin-thumb" />
                       <div className="previs-bin-meta">

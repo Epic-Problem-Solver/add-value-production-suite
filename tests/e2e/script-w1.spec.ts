@@ -364,3 +364,63 @@ test('full-height tall canvas, calm non-jumping typing, click-margin focus, and 
   expect(fountainBox).toBeTruthy()
   expect(fountainBox!.height).toBeGreaterThan(500)
 })
+
+test('Character mode auto-uppercases lowercase typing and never drops to Action', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await createNewProject(page)
+  await page.getByRole('button', { name: copy.startWriting }).click()
+
+  const sheet = page.locator('.formatted-page-sheet')
+  await expect(sheet).toBeVisible()
+
+  // 1. Click Character on a blank line, then type lowercase letters — stays Character on every keystroke!
+  const lastInput = sheet.locator('textarea.fe-input').last()
+  await lastInput.click()
+  await page.getByRole('button', { name: copy.elementCharacter, exact: true }).click()
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+
+  await page.keyboard.type('c')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('C')
+
+  await page.keyboard.type('lara')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('CLARA')
+
+  // 2. Typing lowercase extension/letters on an existing Character line keeps it Character!
+  await page.keyboard.type(' (v.o.)')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('CLARA (V.O.)')
+
+  // 3. Pressing Enter flows cleanly into mixed-case Dialogue!
+  await page.keyboard.press('Enter')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'dialogue')
+  await page.keyboard.type('We leave at dawn.')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('We leave at dawn.')
+
+  // 4. Backspacing a Character cue down to empty and typing a new lowercase name stays Character!
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: copy.elementCharacter, exact: true }).click()
+  await page.keyboard.type('sam')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('SAM')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await page.keyboard.type('mike')
+  await expect(sheet.locator('.fe-row').last()).toHaveAttribute('data-kind', 'character')
+  await expect(sheet.locator('textarea.fe-input').last()).toHaveValue('MIKE')
+
+  // 5. Same behavior in Fountain raw editor mode!
+  await switchScriptView(page, copy.layoutFountain)
+  const raw = page.getByRole('textbox', { name: copy.fountainScript })
+  await raw.focus()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: copy.elementCharacter, exact: true }).click()
+  await page.keyboard.type('elena')
+  await expect(raw).toHaveValue(/ELENA$/)
+})

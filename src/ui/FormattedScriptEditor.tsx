@@ -13,7 +13,7 @@ import {
   type FocusRequest,
   type FormattedLine,
 } from '../script/formatted-lines'
-import type { AutocompleteItem, AutocompleteState } from '../script/smart-typing'
+import type { AutocompleteItem, AutocompleteState, ConvertibleElementKind } from '../script/smart-typing'
 import { copy } from './copy'
 import type { ScriptInkMode } from './editor-prefs'
 
@@ -199,6 +199,7 @@ export function FormattedScriptEditor({
   scriptInk,
   cursorPos,
   focusRequest,
+  forcedActiveKind,
   changedLines,
   autocomplete,
   activeAcIndex,
@@ -214,12 +215,18 @@ export function FormattedScriptEditor({
   scriptInk: ScriptInkMode
   cursorPos: number
   focusRequest: FocusRequest | null
+  forcedActiveKind?: ConvertibleElementKind | null
   changedLines?: ReadonlySet<number>
   autocomplete: AutocompleteState | null
   activeAcIndex: number
   onAcceptAutocomplete: (item: AutocompleteItem) => void
   onCursorChange: (start: number, end: number) => void
-  onDraftChange: (nextDraft: string, nextCursor: number, isTyping: boolean) => void
+  onDraftChange: (
+    nextDraft: string,
+    nextCursor: number,
+    isTyping: boolean,
+    editedKind?: FormattedLine['kind'],
+  ) => void
   onKeyCommand: (
     event: ReactKeyboardEvent<HTMLTextAreaElement>,
     globalStart: number,
@@ -245,6 +252,8 @@ export function FormattedScriptEditor({
   const idToIndexRef = useRef<Map<number, number>>(new Map())
   const draftRef = useRef(draft)
   const lockedRef = useRef(locked)
+  const activeLineIndexRef = useRef(activeLineIndex)
+  const forcedActiveKindRef = useRef(forcedActiveKind ?? null)
   const onCursorChangeRef = useRef(onCursorChange)
   const onDraftChangeRef = useRef(onDraftChange)
   const onKeyCommandRef = useRef(onKeyCommand)
@@ -252,12 +261,15 @@ export function FormattedScriptEditor({
   const applyingFocusRef = useRef(false)
   const lastCursorRef = useRef<{ start: number; end: number }>({ start: -1, end: -1 })
   const preferredColRef = useRef<number | null>(null)
+  const pendingCaretRef = useRef<{ lineId: number; pos: number } | null>(null)
 
   useLayoutEffect(() => {
     linesRef.current = lines
     lineIdsRef.current = lineIds
     draftRef.current = draft
     lockedRef.current = locked
+    activeLineIndexRef.current = activeLineIndex
+    forcedActiveKindRef.current = forcedActiveKind ?? null
     onCursorChangeRef.current = onCursorChange
     onDraftChangeRef.current = onDraftChange
     onKeyCommandRef.current = onKeyCommand
@@ -266,7 +278,21 @@ export function FormattedScriptEditor({
       map.set(lineIds[i]!, i)
     }
     idToIndexRef.current = map
-  }, [draft, lineIds, lines, locked, onCursorChange, onDraftChange, onKeyCommand])
+    const pendingCaret = pendingCaretRef.current
+    if (pendingCaret) {
+      pendingCaretRef.current = null
+      const el = inputRefs.current.get(pendingCaret.lineId)
+      if (el && document.activeElement === el) {
+        const safePos = Math.max(0, Math.min(el.value.length, pendingCaret.pos))
+        applyingFocusRef.current = true
+        try {
+          el.setSelectionRange(safePos, safePos)
+        } finally {
+          applyingFocusRef.current = false
+        }
+      }
+    }
+  }, [activeLineIndex, draft, forcedActiveKind, lineIds, lines, locked, onCursorChange, onDraftChange, onKeyCommand])
 
   const emitCursorChange = useCallback((start: number, end: number) => {
     if (lastCursorRef.current.start === start && lastCursorRef.current.end === end) return
@@ -343,12 +369,31 @@ export function FormattedScriptEditor({
     const line = linesRef.current[idx]
     if (!line) return
     preferredColRef.current = null
-    const currentDraft = draftRef.current
-    const nextDraft = `${currentDraft.slice(0, line.charStart)}${nextValue}${currentDraft.slice(line.charEnd)}`
     const multilinePaste = nextValue.includes('\n')
-    const nextCursor = line.charStart + localCursor
+    const isCharLine =
+      line.kind === 'character' ||
+      (idx === activeLineIndexRef.current && forcedActiveKindRef.current === 'character')
+    let finalValue = nextValue
+    let finalCursor = localCursor
+    if (isCharLine && !multilinePaste && !nextValue.trimStart().startsWith('@')) {
+      const before = nextValue.slice(0, localCursor).toUpperCase()
+      const after = nextValue.slice(localCursor).toUpperCase()
+      finalValue = before + after
+      finalCursor = before.length
+      if (finalValue !== nextValue) {
+        pendingCaretRef.current = { lineId, pos: finalCursor }
+      }
+    }
+    const currentDraft = draftRef.current
+    const nextDraft = `${currentDraft.slice(0, line.charStart)}${finalValue}${currentDraft.slice(line.charEnd)}`
+    const nextCursor = line.charStart + finalCursor
     lastCursorRef.current = { start: nextCursor, end: nextCursor }
-    onDraftChangeRef.current(nextDraft, nextCursor, !multilinePaste)
+    onDraftChangeRef.current(
+      nextDraft,
+      nextCursor,
+      !multilinePaste,
+      isCharLine ? 'character' : line.kind,
+    )
   }, [])
 
   const handleRowMouseDown = useCallback(
@@ -473,9 +518,13 @@ export function FormattedScriptEditor({
         const isActive = i === activeLineIndex
         const prevKind = i > 0 ? lines[i - 1]?.kind : undefined
         const displayKind: FormattedLine['kind'] =
-          line.kind === 'blank' && isActive && (prevKind === 'character' || prevKind === 'parenthetical')
-            ? 'dialogue'
-            : line.kind
+          isActive &&
+          forcedActiveKind === 'character' &&
+          (line.kind === 'blank' || line.kind === 'action' || line.kind === 'character')
+            ? 'character'
+            : line.kind === 'blank' && isActive && (prevKind === 'character' || prevKind === 'parenthetical')
+              ? 'dialogue'
+              : line.kind
         const placeholder =
           lines.length === 1 && line.text.length === 0
             ? 'INT. LOCATION - DAY — start writing your screenplay...'

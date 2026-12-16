@@ -1,18 +1,50 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type WheelEvent as ReactWheelEvent,
+} from 'react'
+import {
+  moodBoardNoteColors,
   moodBoardScopes,
   newId,
   type AtomicCommand,
   type Command,
   type MoodBoard,
   type MoodBoardItem,
+  type MoodBoardItemKind,
+  type MoodBoardNoteColor,
   type MoodBoardScope,
+  type PaletteSwatch,
   type Project,
 } from '../model'
 import { moodBoardPdf } from '../pdf/moodboard'
 import { loadScriptFont } from '../pdf/script'
 import { saveVisualPdf, type EmbeddedImage } from '../pdf/visual'
 import { getMedia } from '../store/db'
+import {
+  clampZoom,
+  computeFitViewport,
+  DEFAULT_VIEWPORT,
+  defaultDimensionsForKind,
+  hexStringToRgb,
+  minDimensionsForKind,
+  resolveItemRect,
+  rgbToHexString,
+  screenToWorld,
+  snapCoordinate,
+  tidyGridLayout,
+  zoomAroundPoint,
+  type WhiteboardViewport,
+} from '../visual/moodboard-canvas'
 import {
   aggregatePalette,
   extractPaletteFromImageFile,
@@ -23,6 +55,18 @@ import { copy } from './copy'
 import { MediaThumb } from './media'
 import { storeImageFile } from './media-store'
 import { setExporting as markExporting } from './update'
+
+type CanvasTool = 'select' | 'pan'
+
+type DragPreview = {
+  itemId: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+const DEFAULT_SWATCH: PaletteSwatch = { r: 255, g: 180, b: 84 }
 
 function scopeLabel(scope: MoodBoardScope): string {
   switch (scope) {
@@ -37,11 +81,39 @@ function scopeLabel(scope: MoodBoardScope): string {
   }
 }
 
+function noteColorLabel(color: MoodBoardNoteColor): string {
+  switch (color) {
+    case 'slate':
+      return copy.moodBoardColorSlate
+    case 'amber':
+      return copy.moodBoardColorAmber
+    case 'blue':
+      return copy.moodBoardColorBlue
+    case 'sage':
+      return copy.moodBoardColorSage
+    case 'rose':
+      return copy.moodBoardColorRose
+  }
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
+function isInteractiveElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return Boolean(target.closest('input, textarea, select, button, a, label'))
+}
+
 export function MoodBoards({
   project,
+  titleHeading,
   onCommand,
 }: {
   project: Project | undefined
+  titleHeading?: ReactNode
   onCommand: (command: Command) => void
 }) {
   const [boardName, setBoardName] = useState('')
@@ -49,9 +121,44 @@ export function MoodBoards({
   const [boardTargetId, setBoardTargetId] = useState('')
   const [scopeFilter, setScopeFilter] = useState<'' | MoodBoardScope>('')
   const [activeId, setActiveId] = useState('')
+  const [boardsOpen, setBoardsOpen] = useState(true)
+  const [createFormOpen, setCreateFormOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(true)
+  const [tool, setTool] = useState<CanvasTool>('select')
+  const [spacePanning, setSpacePanning] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
+  const [dropActive, setDropActive] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null)
+  const [viewport, setViewport] = useState<WhiteboardViewport>(() => ({ ...DEFAULT_VIEWPORT }))
   const [status, setStatus] = useState('')
   const [holding, setHolding] = useState(false)
+
   const busy = useRef(false)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const viewportsByBoard = useRef<Map<string, WhiteboardViewport>>(new Map())
+  const panOriginRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    panX: number
+    panY: number
+  } | null>(null)
+  const itemActionRef = useRef<{
+    mode: 'move' | 'resize'
+    itemId: string
+    kind: MoodBoardItemKind
+    pointerId: number
+    startClientX: number
+    startClientY: number
+    origX: number
+    origY: number
+    origW: number
+    origH: number
+    moved: boolean
+  } | null>(null)
+  const dragPreviewRef = useRef<DragPreview | null>(null)
+  const activeBoardIdRef = useRef<string>('')
 
   const boards = useMemo(() => project?.moodBoards ?? [], [project?.moodBoards])
   const filteredBoards = useMemo(
@@ -67,9 +174,254 @@ export function MoodBoards({
 
   const boardPalette = useMemo(() => {
     if (!active) return []
-    const allSwatches = active.items.flatMap((item) => item.palette ?? [])
+    const allSwatches = active.items.flatMap((item) => {
+      const list: PaletteSwatch[] = []
+      if (item.palette) list.push(...item.palette)
+      if (item.swatch) list.push(item.swatch)
+      return list
+    })
     return aggregatePalette(allSwatches, 8)
   }, [active])
+
+  const setViewportForActive = useCallback(
+    (updater: WhiteboardViewport | ((current: WhiteboardViewport) => WhiteboardViewport)) => {
+      setViewport((current) => {
+        const next = typeof updater === 'function' ? updater(current) : updater
+        if (activeBoardIdRef.current) {
+          viewportsByBoard.current.set(activeBoardIdRef.current, next)
+        }
+        return next
+      })
+    },
+    [],
+  )
+
+  const switchBoard = useCallback((nextBoardId: string) => {
+    setActiveId(nextBoardId)
+    setSelectedId(null)
+    const saved = viewportsByBoard.current.get(nextBoardId)
+    setViewport(saved ? { ...saved } : { ...DEFAULT_VIEWPORT })
+  }, [])
+
+  useEffect(() => {
+    const nextId = active?.id ?? ''
+    if (nextId !== activeBoardIdRef.current) {
+      activeBoardIdRef.current = nextId
+      if (nextId) {
+        const saved = viewportsByBoard.current.get(nextId)
+        if (saved) setViewport({ ...saved })
+      }
+    }
+  }, [active?.id])
+
+  const updateItems = useCallback(
+    (nextItems: MoodBoardItem[]) => {
+      if (!active) return
+      onCommand({ type: 'update-mood-board', moodBoardId: active.id, patch: { items: nextItems } })
+    },
+    [active, onCommand],
+  )
+
+  const patchItem = useCallback(
+    (itemId: string, updater: (item: MoodBoardItem) => MoodBoardItem) => {
+      if (!active) return
+      updateItems(active.items.map((item) => (item.id === itemId ? updater(item) : item)))
+    },
+    [active, updateItems],
+  )
+
+  const viewportCenterWorld = useCallback(
+    (width: number, height: number): { x: number; y: number } => {
+      const stage = stageRef.current
+      const insetLeft = boardsOpen ? 344 : 76
+      if (!stage) {
+        return { x: 40, y: 40 }
+      }
+      const rect = stage.getBoundingClientRect()
+      const screenX = insetLeft + Math.max(80, (rect.width - insetLeft) / 2)
+      const screenY = Math.max(120, rect.height / 2)
+      const center = screenToWorld(screenX, screenY, viewport)
+      const stagger = ((active?.items.length ?? 0) % 5) * 26
+      return {
+        x: Math.round(center.x - width / 2 + stagger),
+        y: Math.round(center.y - height / 2 + stagger),
+      }
+    },
+    [active?.items.length, boardsOpen, viewport],
+  )
+
+  const addCanvasItem = useCallback(
+    (kind: Exclude<MoodBoardItemKind, 'image'>, options?: { swatch?: PaletteSwatch; caption?: string }) => {
+      if (!active) return
+      const dims = defaultDimensionsForKind(kind)
+      const pos = viewportCenterWorld(dims.width, dims.height)
+      const id = newId()
+      const base: MoodBoardItem = {
+        id,
+        kind,
+        image: '',
+        caption:
+          options?.caption ??
+          (kind === 'heading'
+            ? 'Visual Direction'
+            : kind === 'frame'
+              ? 'Scene Look'
+              : kind === 'swatch'
+                ? 'Key Tone'
+                : 'Note'),
+        notes: '',
+        x: pos.x,
+        y: pos.y,
+        width: dims.width,
+        height: dims.height,
+      }
+      if (kind === 'note' || kind === 'frame') {
+        base.color = kind === 'note' ? 'amber' : 'slate'
+      }
+      if (kind === 'swatch') {
+        base.swatch = options?.swatch ?? boardPalette[0] ?? DEFAULT_SWATCH
+      }
+      updateItems([...active.items, base])
+      setSelectedId(id)
+      setTool('select')
+    },
+    [active, boardPalette, updateItems, viewportCenterWorld],
+  )
+
+  const uploadImageFiles = useCallback(
+    async (files: File[], worldAnchor?: { x: number; y: number }) => {
+      if (!active || files.length === 0) return
+      const imageFiles = files.filter((file) => !file.type || file.type.startsWith('image/'))
+      if (imageFiles.length === 0) return
+      const commands: AtomicCommand[] = []
+      const added: MoodBoardItem[] = []
+      const baseIndex = active.items.length
+      const imageDims = defaultDimensionsForKind('image')
+
+      for (let i = 0; i < imageFiles.length; i += 1) {
+        const file = imageFiles[i]!
+        const [stored, palette] = await Promise.all([storeImageFile(file), extractPaletteFromImageFile(file, 5)])
+        commands.push({ type: 'add-media', hash: stored.hash, media: stored.media })
+        const stem = file.name.replace(/\.[^.]+$/, '') || `Reference ${baseIndex + i + 1}`
+        const col = (baseIndex + i) % 3
+        const row = Math.floor((baseIndex + i) / 3)
+        const pos = worldAnchor
+          ? { x: Math.round(worldAnchor.x + i * 320), y: Math.round(worldAnchor.y) }
+          : { x: col * 324, y: row * 380 }
+        const item: MoodBoardItem = {
+          id: newId(),
+          kind: 'image',
+          image: stored.hash,
+          caption: stem,
+          notes: '',
+          x: pos.x,
+          y: pos.y,
+          width: imageDims.width,
+        }
+        if (palette.length > 0) item.palette = palette
+        added.push(item)
+      }
+      commands.push({
+        type: 'update-mood-board',
+        moodBoardId: active.id,
+        patch: { items: [...active.items, ...added] },
+      })
+      onCommand({ type: 'batch', commands })
+      if (added.length > 0) {
+        setSelectedId(added[added.length - 1]!.id)
+      }
+    },
+    [active, onCommand],
+  )
+
+  const fitToBoard = useCallback(() => {
+    if (!active) return
+    const stage = stageRef.current
+    const width = stage ? stage.clientWidth : 960
+    const height = stage ? stage.clientHeight : 640
+    const insetLeft = width > 720 ? (boardsOpen ? 344 : 76) : 64
+    const next = computeFitViewport(active.items, width, height, insetLeft)
+    setViewportForActive(next)
+  }, [active, boardsOpen, setViewportForActive])
+
+  const zoomStep = useCallback(
+    (delta: number) => {
+      const stage = stageRef.current
+      const anchorX = stage ? stage.clientWidth / 2 : 480
+      const anchorY = stage ? stage.clientHeight / 2 : 320
+      setViewportForActive((current) => zoomAroundPoint(current, current.zoom + delta, anchorX, anchorY))
+    },
+    [setViewportForActive],
+  )
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      if (isEditableElement(event.target)) return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      if (event.code === 'Space') {
+        event.preventDefault()
+        setSpacePanning(true)
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'v') {
+        setTool('select')
+      } else if (key === 'h') {
+        setTool('pan')
+      } else if (key === 'n' && active) {
+        event.preventDefault()
+        addCanvasItem('note')
+      } else if (key === 't' && active) {
+        event.preventDefault()
+        addCanvasItem('heading')
+      } else if (key === 'c' && active) {
+        event.preventDefault()
+        addCanvasItem('swatch')
+      } else if (key === 'f' && active) {
+        event.preventDefault()
+        addCanvasItem('frame')
+      } else if (key === '0' && active) {
+        event.preventDefault()
+        fitToBoard()
+      } else if (event.key === '+' || event.key === '=') {
+        event.preventDefault()
+        zoomStep(0.15)
+      } else if (event.key === '-') {
+        event.preventDefault()
+        zoomStep(-0.15)
+      } else if (event.key === 'Escape') {
+        setSelectedId(null)
+      } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId && active) {
+        event.preventDefault()
+        updateItems(active.items.filter((entry) => entry.id !== selectedId))
+        setSelectedId(null)
+      }
+    }
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') setSpacePanning(false)
+    }
+
+    const onPaste = (event: ClipboardEvent) => {
+      if (!active || isEditableElement(event.target)) return
+      const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'))
+      if (files.length === 0) return
+      event.preventDefault()
+      const anchor = viewportCenterWorld(290, 340)
+      void uploadImageFiles(files, anchor)
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [active, addCanvasItem, fitToBoard, selectedId, updateItems, uploadImageFiles, viewportCenterWorld, zoomStep])
 
   if (!project) {
     return (
@@ -118,19 +470,10 @@ export function MoodBoards({
       moodBoard.targetId = boardTargetId
     }
     onCommand({ type: 'add-mood-board', moodBoard })
-    setActiveId(id)
+    switchBoard(id)
     setBoardName('')
     setBoardTargetId('')
-  }
-
-  function updateItems(nextItems: MoodBoardItem[]) {
-    if (!active) return
-    onCommand({ type: 'update-mood-board', moodBoardId: active.id, patch: { items: nextItems } })
-  }
-
-  function patchItem(itemId: string, updater: (item: MoodBoardItem) => MoodBoardItem) {
-    if (!active) return
-    updateItems(active.items.map((item) => (item.id === itemId ? updater(item) : item)))
+    setCreateFormOpen(false)
   }
 
   function moveItem(itemId: string, delta: -1 | 1) {
@@ -148,28 +491,7 @@ export function MoodBoards({
   async function onUploadImages(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files ? [...event.target.files] : []
     event.target.value = ''
-    if (!active || files.length === 0) return
-    const commands: AtomicCommand[] = []
-    const added: MoodBoardItem[] = []
-    for (const file of files) {
-      const [stored, palette] = await Promise.all([storeImageFile(file), extractPaletteFromImageFile(file, 5)])
-      commands.push({ type: 'add-media', hash: stored.hash, media: stored.media })
-      const stem = file.name.replace(/\.[^.]+$/, '')
-      const item: MoodBoardItem = {
-        id: newId(),
-        image: stored.hash,
-        caption: stem,
-        notes: '',
-      }
-      if (palette.length > 0) item.palette = palette
-      added.push(item)
-    }
-    commands.push({
-      type: 'update-mood-board',
-      moodBoardId: active.id,
-      patch: { items: [...active.items, ...added] },
-    })
-    onCommand({ type: 'batch', commands })
+    await uploadImageFiles(files)
   }
 
   async function exportLookbook() {
@@ -202,235 +524,1055 @@ export function MoodBoards({
     }
   }
 
+  function onStagePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null
+    if (target?.closest('.moodboard-left-submenu, .moodboard-top-hud, .moodboard-bottom-hud')) {
+      return
+    }
+    const wantsPan =
+      tool === 'pan' ||
+      spacePanning ||
+      event.button === 1 ||
+      (event.button === 0 && !target?.closest('.moodboard-wb-item'))
+
+    if (!wantsPan) return
+    event.preventDefault()
+    if (!target?.closest('.moodboard-wb-item')) {
+      setSelectedId(null)
+    }
+    stageRef.current?.setPointerCapture(event.pointerId)
+    panOriginRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      panX: viewport.panX,
+      panY: viewport.panY,
+    }
+    setIsPanning(true)
+  }
+
+  function onStagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const pan = panOriginRef.current
+    if (pan && pan.pointerId === event.pointerId) {
+      const dx = event.clientX - pan.startX
+      const dy = event.clientY - pan.startY
+      setViewportForActive((current) => ({
+        ...current,
+        panX: Math.round((pan.panX + dx) * 10) / 10,
+        panY: Math.round((pan.panY + dy) * 10) / 10,
+      }))
+      return
+    }
+
+    const action = itemActionRef.current
+    if (!action || action.pointerId !== event.pointerId) return
+    const dxWorld = (event.clientX - action.startClientX) / viewport.zoom
+    const dyWorld = (event.clientY - action.startClientY) / viewport.zoom
+    if (Math.abs(dxWorld) > 1 || Math.abs(dyWorld) > 1) {
+      action.moved = true
+    }
+
+    if (action.mode === 'move') {
+      const rawX = action.origX + dxWorld
+      const rawY = action.origY + dyWorld
+      const nextPreview: DragPreview = {
+        itemId: action.itemId,
+        x: Math.round(event.shiftKey ? snapCoordinate(rawX) : rawX),
+        y: Math.round(event.shiftKey ? snapCoordinate(rawY) : rawY),
+        width: action.origW,
+        height: action.origH,
+      }
+      dragPreviewRef.current = nextPreview
+      setDragPreview(nextPreview)
+    } else {
+      const mins = minDimensionsForKind(action.kind)
+      const rawW = Math.max(mins.width, action.origW + dxWorld)
+      const rawH = Math.max(mins.height, action.origH + dyWorld)
+      const nextPreview: DragPreview = {
+        itemId: action.itemId,
+        x: action.origX,
+        y: action.origY,
+        width: Math.round(event.shiftKey ? snapCoordinate(rawW) : rawW),
+        height: Math.round(event.shiftKey ? snapCoordinate(rawH) : rawH),
+      }
+      dragPreviewRef.current = nextPreview
+      setDragPreview(nextPreview)
+    }
+  }
+
+  function finishPointerInteraction(event: ReactPointerEvent<HTMLDivElement>) {
+    const pan = panOriginRef.current
+    if (pan && pan.pointerId === event.pointerId) {
+      panOriginRef.current = null
+      setIsPanning(false)
+      if (stageRef.current?.hasPointerCapture(event.pointerId)) {
+        stageRef.current.releasePointerCapture(event.pointerId)
+      }
+    }
+
+    const action = itemActionRef.current
+    if (action && action.pointerId === event.pointerId) {
+      const preview = dragPreviewRef.current
+      itemActionRef.current = null
+      dragPreviewRef.current = null
+      setDragPreview(null)
+      if (stageRef.current?.hasPointerCapture(event.pointerId)) {
+        stageRef.current.releasePointerCapture(event.pointerId)
+      }
+      if (action.moved && preview) {
+        patchItem(action.itemId, (current) => {
+          const updated: MoodBoardItem = {
+            ...current,
+            x: preview.x,
+            y: preview.y,
+            width: preview.width,
+          }
+          if (action.mode === 'resize' && (action.kind === 'frame' || action.kind === 'note')) {
+            updated.height = preview.height
+          }
+          return updated
+        })
+      }
+    }
+  }
+
+  function startItemDrag(item: MoodBoardItem, index: number, event: ReactPointerEvent<HTMLElement>) {
+    if (tool === 'pan' || spacePanning || event.button !== 0) return
+    if (isInteractiveElement(event.target)) return
+    event.stopPropagation()
+    setSelectedId(item.id)
+    const rect = resolveItemRect(item, index)
+    stageRef.current?.setPointerCapture(event.pointerId)
+    itemActionRef.current = {
+      mode: 'move',
+      itemId: item.id,
+      kind: item.kind ?? 'image',
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      origX: rect.x,
+      origY: rect.y,
+      origW: rect.width,
+      origH: rect.height,
+      moved: false,
+    }
+    const preview: DragPreview = {
+      itemId: item.id,
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    }
+    dragPreviewRef.current = preview
+    setDragPreview(preview)
+  }
+
+  function startItemResize(item: MoodBoardItem, index: number, event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    event.preventDefault()
+    setSelectedId(item.id)
+    const rect = resolveItemRect(item, index)
+    stageRef.current?.setPointerCapture(event.pointerId)
+    itemActionRef.current = {
+      mode: 'resize',
+      itemId: item.id,
+      kind: item.kind ?? 'image',
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      origX: rect.x,
+      origY: rect.y,
+      origW: rect.width,
+      origH: rect.height,
+      moved: false,
+    }
+    const preview: DragPreview = {
+      itemId: item.id,
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    }
+    dragPreviewRef.current = preview
+    setDragPreview(preview)
+  }
+
+  function onStageWheel(event: ReactWheelEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null
+    if (target?.closest('.moodboard-boards-drawer, textarea')) return
+    const stage = stageRef.current
+    if (!stage) return
+    const rect = stage.getBoundingClientRect()
+    const anchorX = event.clientX - rect.left
+    const anchorY = event.clientY - rect.top
+    const factor = event.deltaY < 0 ? 1.1 : 0.9
+    setViewportForActive((current) => zoomAroundPoint(current, current.zoom * factor, anchorX, anchorY))
+  }
+
+  function onStageDragOver(event: ReactDragEvent<HTMLDivElement>) {
+    if (!active) return
+    if (event.dataTransfer.types.includes('Files')) {
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      if (!dropActive) setDropActive(true)
+    }
+  }
+
+  function onStageDragLeave(event: ReactDragEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDropActive(false)
+  }
+
+  function onStageDrop(event: ReactDragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDropActive(false)
+    if (!active) return
+    const files = [...event.dataTransfer.files].filter((file) => !file.type || file.type.startsWith('image/'))
+    if (files.length === 0) return
+    const stage = stageRef.current
+    if (!stage) {
+      void uploadImageFiles(files)
+      return
+    }
+    const rect = stage.getBoundingClientRect()
+    const world = screenToWorld(event.clientX - rect.left, event.clientY - rect.top, viewport)
+    void uploadImageFiles(files, { x: Math.round(world.x - 145), y: Math.round(world.y - 120) })
+  }
+
+  function onItemHandleKeyDown(item: MoodBoardItem, index: number, event: ReactKeyboardEvent<HTMLElement>) {
+    const step = event.shiftKey ? 56 : 16
+    const rect = resolveItemRect(item, index)
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, x: rect.x - step, y: rect.y }))
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, x: rect.x + step, y: rect.y }))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, x: rect.x, y: rect.y - step }))
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      patchItem(item.id, (cur) => ({ ...cur, x: rect.x, y: rect.y + step }))
+    }
+  }
+
+  function tidyActiveBoard() {
+    if (!active || active.items.length === 0) return
+    const next = tidyGridLayout(active.items)
+    updateItems(next)
+    const stage = stageRef.current
+    const width = stage ? stage.clientWidth : 960
+    const height = stage ? stage.clientHeight : 640
+    const insetLeft = width > 720 ? (boardsOpen ? 344 : 76) : 64
+    setViewportForActive(computeFitViewport(next, width, height, insetLeft))
+  }
+
   const createTargets = targetOptions(boardScope)
+  const effectiveTool = spacePanning ? 'pan' : tool
+  const showCreateForm = boards.length === 0 || createFormOpen
+  const stageStyle = {
+    '--wb-pan-x': viewport.panX,
+    '--wb-pan-y': viewport.panY,
+    '--wb-zoom': viewport.zoom,
+  } as CSSProperties
 
   return (
-    <section className="visual-screen">
-      <form
-        className="element-form ui-card visual-create-card"
-        onSubmit={(event) => {
-          event.preventDefault()
-          createBoard()
-        }}
-      >
-        <label>
-          {copy.moodBoardName}
-          <input
-            type="text"
-            value={boardName}
-            placeholder={copy.moodBoardPlaceholder}
-            onChange={(event) => setBoardName(event.target.value)}
-          />
-        </label>
-        <label>
-          {copy.moodBoardScope}
-          <select
-            value={boardScope}
-            onChange={(event) => {
-              setBoardScope(event.target.value as MoodBoardScope)
-              setBoardTargetId('')
-            }}
-          >
-            {moodBoardScopes.map((scope) => (
-              <option key={scope} value={scope}>
-                {scopeLabel(scope)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {createTargets.length > 0 ? (
-          <label>
-            {copy.moodBoardTarget}
-            <select value={boardTargetId} onChange={(event) => setBoardTargetId(event.target.value)}>
-              <option value="">{copy.moodBoardNoTarget}</option>
-              {createTargets.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <button type="submit" className="primary">
-          {copy.addMoodBoard}
-        </button>
-      </form>
-
-      {boards.length === 0 ? <p>{copy.moodBoardsEmpty}</p> : null}
-
-      {boards.length > 0 ? (
-        <div className="element-form">
-          <label>
-            {copy.filterByScope}
-            <select
-              value={scopeFilter}
-              onChange={(event) => setScopeFilter(event.target.value as '' | MoodBoardScope)}
-            >
-              <option value="">{copy.allScopes}</option>
-              {moodBoardScopes.map((scope) => (
-                <option key={scope} value={scope}>
-                  {scopeLabel(scope)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {filteredBoards.length > 0 && active ? (
+    <section
+      ref={stageRef}
+      className="moodboard-stage"
+      style={stageStyle}
+      data-tool={effectiveTool}
+      data-panning={isPanning ? 'true' : 'false'}
+      data-drop-active={dropActive ? 'true' : 'false'}
+      aria-label={copy.moodBoardCanvasLabel}
+      onPointerDown={onStagePointerDown}
+      onPointerMove={onStagePointerMove}
+      onPointerUp={finishPointerInteraction}
+      onPointerCancel={finishPointerInteraction}
+      onWheel={onStageWheel}
+      onDragOver={onStageDragOver}
+      onDragLeave={onStageDragLeave}
+      onDrop={onStageDrop}
+    >
+      {/* Top Floating Title & Active Board Breadcrumb */}
+      <div className="moodboard-top-hud">
+        <div className="moodboard-title-pill">
+          {titleHeading ?? <h1>{copy.selectMoodBoard}</h1>}
+          {active ? (
             <>
-              <label>
-                {copy.selectMoodBoard}
-                <select value={active.id} onChange={(event) => setActiveId(event.target.value)}>
-                  {filteredBoards.map((board) => (
-                    <option key={board.id} value={board.id}>
-                      {board.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" disabled={holding} onClick={() => void exportLookbook()}>
-                {copy.exportLookbookPdf}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onCommand({ type: 'remove-mood-board', moodBoardId: active.id })
-                  setActiveId('')
-                }}
-              >
-                {copy.deleteMoodBoard}
-              </button>
+              <span className="moodboard-title-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="moodboard-active-name">{active.name}</span>
+              <span className="moodboard-scope-pill">{targetSummary(active)}</span>
             </>
           ) : null}
         </div>
-      ) : null}
+        <p className="moodboard-status-pill" role="status">
+          {status}
+        </p>
+      </div>
 
-      <p role="status">{status}</p>
+      {/* Floating Left Submenu: Tool Rail + Boards Navigator Drawer */}
+      <aside className="moodboard-left-submenu" aria-label={copy.moodBoardFloatingMenuLabel}>
+        <div className="moodboard-tool-rail" role="toolbar" aria-label={copy.moodBoardFloatingMenuLabel}>
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            aria-label={
+              boards.length > 0
+                ? `${copy.moodBoardBoardsToggle} ${boards.length}`
+                : copy.moodBoardBoardsToggle
+            }
+            aria-expanded={boardsOpen}
+            title={copy.moodBoardBoardsToggle}
+            onClick={() => setBoardsOpen((open) => !open)}
+          >
+            <BoardsIcon />
+            {boards.length > 0 ? (
+              <span className="moodboard-tool-badge">{boards.length}</span>
+            ) : null}
+          </button>
 
-      {active ? (
-        <div className="moodboard-workspace">
-          <div className="moodboard-header">
-            <span className="project-group-badge">{targetSummary(active)}</span>
-            <label className="moodboard-notes-field">
-              {copy.moodBoardNotes}
-              <input
-                type="text"
-                key={`${active.id}:notes:${active.notes}`}
-                defaultValue={active.notes}
-                onBlur={(event) => {
-                  if (event.target.value === active.notes) return
-                  onCommand({
-                    type: 'update-mood-board',
-                    moodBoardId: active.id,
-                    patch: { notes: event.target.value },
-                  })
-                }}
-              />
-            </label>
-            <label>
-              {copy.uploadMoodImages}
-              <input type="file" accept="image/*" multiple onChange={(event) => void onUploadImages(event)} />
-            </label>
-          </div>
+          <span className="moodboard-tool-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            aria-label={copy.moodBoardToolSelect}
+            aria-pressed={effectiveTool === 'select'}
+            title={copy.moodBoardToolSelect}
+            onClick={() => setTool('select')}
+          >
+            <SelectIcon />
+          </button>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            aria-label={copy.moodBoardToolPan}
+            aria-pressed={effectiveTool === 'pan'}
+            title={copy.moodBoardToolPan}
+            onClick={() => setTool('pan')}
+          >
+            <HandIcon />
+          </button>
+
+          <span className="moodboard-tool-divider" aria-hidden="true" />
+
+          <span className="moodboard-tool-btn moodboard-upload-tool" title={copy.uploadMoodImages}>
+            <ImageIcon />
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={!active}
+              aria-label={copy.uploadMoodImages}
+              onChange={(event) => void onUploadImages(event)}
+            />
+          </span>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active}
+            aria-label={copy.moodBoardToolNote}
+            title={copy.moodBoardToolNote}
+            onClick={() => addCanvasItem('note')}
+          >
+            <NoteIcon />
+          </button>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active}
+            aria-label={copy.moodBoardToolHeading}
+            title={copy.moodBoardToolHeading}
+            onClick={() => addCanvasItem('heading')}
+          >
+            <HeadingIcon />
+          </button>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active}
+            aria-label={copy.moodBoardToolSwatch}
+            title={copy.moodBoardToolSwatch}
+            onClick={() => addCanvasItem('swatch')}
+          >
+            <SwatchIcon />
+          </button>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active}
+            aria-label={copy.moodBoardToolFrame}
+            title={copy.moodBoardToolFrame}
+            onClick={() => addCanvasItem('frame')}
+          >
+            <FrameIcon />
+          </button>
+
+          <span className="moodboard-tool-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active || active.items.length === 0}
+            aria-label={copy.moodBoardToolTidy}
+            title={copy.moodBoardToolTidy}
+            onClick={tidyActiveBoard}
+          >
+            <GridIcon />
+          </button>
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active}
+            aria-label={copy.moodBoardToolFit}
+            title={copy.moodBoardToolFit}
+            onClick={fitToBoard}
+          >
+            <FitIcon />
+          </button>
 
           {boardPalette.length > 0 ? (
-            <div className="palette-panel">
-              <h2>{copy.boardPaletteHeading}</h2>
-              <ul className="palette-strip" aria-label={copy.boardPaletteHeading}>
-                {boardPalette.map((swatch, index) => (
-                  <li key={`${swatch.r}-${swatch.g}-${swatch.b}-${index}`} className="palette-chip">
+            <button
+              type="button"
+              className="moodboard-tool-btn"
+              aria-label={copy.moodBoardPaletteToggle}
+              aria-pressed={paletteOpen}
+              title={copy.moodBoardPaletteToggle}
+              onClick={() => setPaletteOpen((open) => !open)}
+            >
+              <PaletteIcon />
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            className="moodboard-tool-btn"
+            disabled={!active || holding}
+            aria-label={copy.exportLookbookPdf}
+            title={copy.exportLookbookPdf}
+            onClick={() => void exportLookbook()}
+          >
+            <PdfIcon />
+          </button>
+        </div>
+
+        {boardsOpen ? (
+          <div className="moodboard-boards-drawer" role="region" aria-label={copy.moodBoardBoardsHeading}>
+            <div className="moodboard-drawer-head">
+              <h2>{copy.moodBoardBoardsHeading}</h2>
+              <button
+                type="button"
+                className="moodboard-drawer-close"
+                aria-label={copy.close}
+                onClick={() => setBoardsOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            {boards.length === 0 ? <p className="moodboard-empty-note">{copy.moodBoardsEmpty}</p> : null}
+
+            {boards.length > 0 ? (
+              <div className="moodboard-drawer-section">
+                <label>
+                  {copy.filterByScope}
+                  <select
+                    value={scopeFilter}
+                    onChange={(event) => setScopeFilter(event.target.value as '' | MoodBoardScope)}
+                  >
+                    <option value="">{copy.allScopes}</option>
+                    {moodBoardScopes.map((scope) => (
+                      <option key={scope} value={scope}>
+                        {scopeLabel(scope)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {filteredBoards.length === 0 ? (
+                  <p className="moodboard-empty-note">{copy.moodBoardNoMatchingBoards}</p>
+                ) : (
+                  <ul className="moodboard-board-list" aria-label={copy.selectMoodBoard}>
+                    {filteredBoards.map((board) => {
+                      const isCurrent = active?.id === board.id
+                      return (
+                        <li key={board.id}>
+                          <button
+                            type="button"
+                            className="moodboard-board-nav-btn"
+                            aria-current={isCurrent ? 'true' : undefined}
+                            onClick={() => switchBoard(board.id)}
+                          >
+                            <span className="moodboard-board-nav-main">
+                              <span className="moodboard-board-nav-title">{board.name}</span>
+                              <span className="moodboard-board-nav-meta">{targetSummary(board)}</span>
+                            </span>
+                            <span className="moodboard-board-nav-count">{board.items.length}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+
+                {active ? (
+                  <>
+                    <label>
+                      {copy.moodBoardNotes}
+                      <input
+                        type="text"
+                        key={`${active.id}:notes:${active.notes}`}
+                        defaultValue={active.notes}
+                        onBlur={(event) => {
+                          if (event.target.value === active.notes) return
+                          onCommand({
+                            type: 'update-mood-board',
+                            moodBoardId: active.id,
+                            patch: { notes: event.target.value },
+                          })
+                        }}
+                      />
+                    </label>
+                    <div className="moodboard-drawer-actions">
+                      <button
+                        type="button"
+                        onClick={() => setCreateFormOpen((open) => !open)}
+                      >
+                        {createFormOpen ? copy.close : `+ ${copy.moodBoardNewBoardToggle}`}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        onClick={() => {
+                          onCommand({ type: 'remove-mood-board', moodBoardId: active.id })
+                          setActiveId('')
+                          setSelectedId(null)
+                        }}
+                      >
+                        {copy.deleteMoodBoard}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
+            {showCreateForm ? (
+              <form
+                className="moodboard-drawer-section moodboard-create-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  createBoard()
+                }}
+              >
+                <label>
+                  {copy.moodBoardName}
+                  <input
+                    type="text"
+                    value={boardName}
+                    placeholder={copy.moodBoardPlaceholder}
+                    onChange={(event) => setBoardName(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {copy.moodBoardScope}
+                  <select
+                    value={boardScope}
+                    onChange={(event) => {
+                      setBoardScope(event.target.value as MoodBoardScope)
+                      setBoardTargetId('')
+                    }}
+                  >
+                    {moodBoardScopes.map((scope) => (
+                      <option key={scope} value={scope}>
+                        {scopeLabel(scope)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {createTargets.length > 0 ? (
+                  <label>
+                    {copy.moodBoardTarget}
+                    <select value={boardTargetId} onChange={(event) => setBoardTargetId(event.target.value)}>
+                      <option value="">{copy.moodBoardNoTarget}</option>
+                      {createTargets.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                <button type="submit" className="primary">
+                  {copy.addMoodBoard}
+                </button>
+              </form>
+            ) : null}
+          </div>
+        ) : null}
+      </aside>
+
+      {/* Empty Canvas Prompt */}
+      {active && active.items.length === 0 ? (
+        <div className="moodboard-canvas-hint">
+          <p>{copy.moodBoardEmptyCanvasHint}</p>
+        </div>
+      ) : null}
+
+      {/* Infinite World Layer */}
+      {active ? (
+        <div className="moodboard-world">
+          <ol className="moodboard-items-list">
+            {active.items.map((item, index) => {
+              const kind: MoodBoardItemKind = item.kind ?? 'image'
+              const rect = resolveItemRect(item, index)
+              const live = dragPreview?.itemId === item.id ? dragPreview : null
+              const x = live ? live.x : rect.x
+              const y = live ? live.y : rect.y
+              const w = live ? live.width : rect.width
+              const h = live ? live.height : rect.height
+              const isSelected = selectedId === item.id
+              const itemStyle = {
+                '--item-x': x,
+                '--item-y': y,
+                '--item-w': w,
+                '--item-h': h,
+                '--item-z': kind === 'frame' ? 1 : isSelected ? 20 + index : 2 + index,
+              } as CSSProperties
+
+              return (
+                <li
+                  key={item.id}
+                  className="moodboard-wb-item"
+                  style={itemStyle}
+                  data-kind={kind}
+                  data-tint={item.color}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  onPointerDown={(event) => startItemDrag(item, index, event)}
+                >
+                  <div className="moodboard-item-handle">
+                    <span
+                      className="moodboard-item-grip"
+                      tabIndex={0}
+                      aria-label={`${item.caption || kind} — drag or use arrow keys to position`}
+                      onKeyDown={(event) => onItemHandleKeyDown(item, index, event)}
+                    >
+                      ⋮⋮
+                    </span>
+                    {kind === 'note' || kind === 'frame' ? (
+                      <div className="moodboard-item-tint-row" role="group" aria-label={copy.moodBoardSwatchColor}>
+                        {moodBoardNoteColors.map((tint) => (
+                          <button
+                            key={tint}
+                            type="button"
+                            className="moodboard-tint-dot"
+                            data-color={tint}
+                            aria-label={noteColorLabel(tint)}
+                            aria-pressed={(item.color ?? 'slate') === tint}
+                            onClick={() => patchItem(item.id, (cur) => ({ ...cur, color: tint }))}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    {kind !== 'image' ? (
+                      <button
+                        type="button"
+                        className="moodboard-item-del"
+                        aria-label={`${copy.moodBoardDeleteNote} ${index + 1}`}
+                        onClick={() => {
+                          updateItems(active.items.filter((entry) => entry.id !== item.id))
+                          if (selectedId === item.id) setSelectedId(null)
+                        }}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {kind === 'image' ? (
+                    <div className="moodboard-card">
+                      <div className="moodboard-image-box">
+                        <MediaThumb
+                          hash={item.image}
+                          alt={item.caption || `Reference ${index + 1}`}
+                          className="moodboard-thumb"
+                        />
+                      </div>
+                      {item.palette && item.palette.length > 0 ? (
+                        <ul
+                          className="palette-strip"
+                          aria-label={`Palette for ${item.caption || `image ${index + 1}`}`}
+                        >
+                          {item.palette.map((swatch, swatchIndex) => (
+                            <li key={`${item.id}-sw-${swatchIndex}`} className="palette-chip">
+                              <span
+                                className="palette-swatch"
+                                style={{ backgroundColor: swatchCssColor(swatch) }}
+                                aria-hidden="true"
+                              />
+                              <span className="palette-label">{formatSwatchLabel(swatch)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="frame-meta">
+                        <label>
+                          {copy.moodItemCaption}
+                          <input
+                            type="text"
+                            aria-label={`${copy.moodItemCaption} ${index + 1}`}
+                            key={`${item.id}:caption:${item.caption}`}
+                            defaultValue={item.caption}
+                            onBlur={(event) => {
+                              if (event.target.value === item.caption) return
+                              patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
+                            }}
+                          />
+                        </label>
+                        <label>
+                          {copy.moodItemNotes}
+                          <input
+                            type="text"
+                            aria-label={`${copy.moodItemNotes} ${index + 1}`}
+                            key={`${item.id}:notes:${item.notes}`}
+                            defaultValue={item.notes}
+                            onBlur={(event) => {
+                              if (event.target.value === item.notes) return
+                              patchItem(item.id, (current) => ({ ...current, notes: event.target.value }))
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="shot-card-actions">
+                        <button
+                          type="button"
+                          disabled={index <= 0}
+                          aria-label={`${copy.moveUp} ${index + 1}`}
+                          onClick={() => moveItem(item.id, -1)}
+                        >
+                          {copy.moveUp}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index >= active.items.length - 1}
+                          aria-label={`${copy.moveDown} ${index + 1}`}
+                          onClick={() => moveItem(item.id, 1)}
+                        >
+                          {copy.moveDown}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${copy.deleteMoodItem} ${index + 1}`}
+                          onClick={() => {
+                            updateItems(active.items.filter((entry) => entry.id !== item.id))
+                            if (selectedId === item.id) setSelectedId(null)
+                          }}
+                        >
+                          {copy.deleteMoodItem}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {kind === 'note' ? (
+                    <div className="moodboard-note-body">
+                      <input
+                        type="text"
+                        aria-label={`${copy.moodBoardNoteTitle} ${index + 1}`}
+                        placeholder={copy.moodBoardNoteTitle}
+                        key={`${item.id}:caption:${item.caption}`}
+                        defaultValue={item.caption}
+                        onBlur={(event) => {
+                          if (event.target.value === item.caption) return
+                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
+                        }}
+                      />
+                      <textarea
+                        aria-label={`${copy.moodBoardNoteBody} ${index + 1}`}
+                        placeholder={copy.moodBoardNoteBody}
+                        key={`${item.id}:notes:${item.notes}`}
+                        defaultValue={item.notes}
+                        onBlur={(event) => {
+                          if (event.target.value === item.notes) return
+                          patchItem(item.id, (current) => ({ ...current, notes: event.target.value }))
+                        }}
+                      />
+                    </div>
+                  ) : null}
+
+                  {kind === 'heading' ? (
+                    <div className="moodboard-heading-body">
+                      <input
+                        type="text"
+                        className="moodboard-heading-input"
+                        aria-label={`${copy.moodBoardHeadingText} ${index + 1}`}
+                        placeholder={copy.moodBoardHeadingText}
+                        key={`${item.id}:caption:${item.caption}`}
+                        defaultValue={item.caption}
+                        onBlur={(event) => {
+                          if (event.target.value === item.caption) return
+                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
+                        }}
+                      />
+                    </div>
+                  ) : null}
+
+                  {kind === 'swatch' ? (
+                    <div className="moodboard-swatch-body">
+                      <div
+                        className="moodboard-swatch-preview"
+                        style={{ backgroundColor: swatchCssColor(item.swatch ?? DEFAULT_SWATCH) }}
+                      >
+                        <input
+                          type="color"
+                          className="moodboard-swatch-picker"
+                          aria-label={`${copy.moodBoardSwatchColor} ${index + 1}`}
+                          value={rgbToHexString(
+                            (item.swatch ?? DEFAULT_SWATCH).r,
+                            (item.swatch ?? DEFAULT_SWATCH).g,
+                            (item.swatch ?? DEFAULT_SWATCH).b,
+                          )}
+                          onChange={(event) => {
+                            const parsed = hexStringToRgb(event.target.value)
+                            if (!parsed) return
+                            patchItem(item.id, (current) => ({ ...current, swatch: parsed }))
+                          }}
+                        />
+                      </div>
+                      <span className="moodboard-swatch-rgb">
+                        {formatSwatchLabel(item.swatch ?? DEFAULT_SWATCH)}
+                      </span>
+                      <input
+                        type="text"
+                        aria-label={`${copy.moodItemCaption} ${index + 1}`}
+                        placeholder={copy.moodItemCaption}
+                        key={`${item.id}:caption:${item.caption}`}
+                        defaultValue={item.caption}
+                        onBlur={(event) => {
+                          if (event.target.value === item.caption) return
+                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
+                        }}
+                      />
+                    </div>
+                  ) : null}
+
+                  {kind === 'frame' ? (
+                    <div className="moodboard-frame-head">
+                      <input
+                        type="text"
+                        aria-label={`${copy.moodBoardFrameLabel} ${index + 1}`}
+                        placeholder={copy.moodBoardFrameLabel}
+                        key={`${item.id}:caption:${item.caption}`}
+                        defaultValue={item.caption}
+                        onBlur={(event) => {
+                          if (event.target.value === item.caption) return
+                          patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
+                        }}
+                      />
+                    </div>
+                  ) : null}
+
+                  <div
+                    className="moodboard-resize-handle"
+                    aria-hidden="true"
+                    title={copy.moodBoardResizeHandle}
+                    onPointerDown={(event) => startItemResize(item, index, event)}
+                  />
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      ) : null}
+
+      {/* Bottom Floating HUD: Extracted Board Palette + Zoom Controls */}
+      <div className="moodboard-bottom-hud">
+        {active && boardPalette.length > 0 && paletteOpen ? (
+          <div className="palette-panel">
+            <h2>{copy.boardPaletteHeading}</h2>
+            <ul className="palette-strip" aria-label={copy.boardPaletteHeading}>
+              {boardPalette.map((swatch, index) => (
+                <li key={`${swatch.r}-${swatch.g}-${swatch.b}-${index}`} className="palette-chip">
+                  <button
+                    type="button"
+                    className="palette-chip-btn"
+                    title={copy.moodBoardPinSwatch}
+                    onClick={() =>
+                      addCanvasItem('swatch', { swatch, caption: formatSwatchLabel(swatch) })
+                    }
+                  >
                     <span
                       className="palette-swatch"
                       style={{ backgroundColor: swatchCssColor(swatch) }}
                       aria-hidden="true"
                     />
                     <span className="palette-label">{formatSwatchLabel(swatch)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
-          <ol className="moodboard-grid">
-            {active.items.map((item, index) => (
-              <li key={item.id} className="moodboard-card">
-                <div className="moodboard-image-box">
-                  <MediaThumb
-                    hash={item.image}
-                    alt={item.caption || `Reference ${index + 1}`}
-                    className="moodboard-thumb"
-                  />
-                </div>
-                {item.palette && item.palette.length > 0 ? (
-                  <ul className="palette-strip" aria-label={`Palette for ${item.caption || `image ${index + 1}`}`}>
-                    {item.palette.map((swatch, swatchIndex) => (
-                      <li key={`${item.id}-sw-${swatchIndex}`} className="palette-chip">
-                        <span
-                          className="palette-swatch"
-                          style={{ backgroundColor: swatchCssColor(swatch) }}
-                          aria-hidden="true"
-                        />
-                        <span className="palette-label">{formatSwatchLabel(swatch)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="frame-meta">
-                  <label>
-                    {copy.moodItemCaption}
-                    <input
-                      type="text"
-                      aria-label={`${copy.moodItemCaption} ${index + 1}`}
-                      key={`${item.id}:caption:${item.caption}`}
-                      defaultValue={item.caption}
-                      onBlur={(event) => {
-                        if (event.target.value === item.caption) return
-                        patchItem(item.id, (current) => ({ ...current, caption: event.target.value }))
-                      }}
-                    />
-                  </label>
-                  <label>
-                    {copy.moodItemNotes}
-                    <input
-                      type="text"
-                      aria-label={`${copy.moodItemNotes} ${index + 1}`}
-                      key={`${item.id}:notes:${item.notes}`}
-                      defaultValue={item.notes}
-                      onBlur={(event) => {
-                        if (event.target.value === item.notes) return
-                        patchItem(item.id, (current) => ({ ...current, notes: event.target.value }))
-                      }}
-                    />
-                  </label>
-                </div>
-                <div className="shot-card-actions">
-                  <button
-                    type="button"
-                    disabled={index <= 0}
-                    aria-label={`${copy.moveUp} ${index + 1}`}
-                    onClick={() => moveItem(item.id, -1)}
-                  >
-                    {copy.moveUp}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index >= active.items.length - 1}
-                    aria-label={`${copy.moveDown} ${index + 1}`}
-                    onClick={() => moveItem(item.id, 1)}
-                  >
-                    {copy.moveDown}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${copy.deleteMoodItem} ${index + 1}`}
-                    onClick={() => updateItems(active.items.filter((entry) => entry.id !== item.id))}
-                  >
-                    {copy.deleteMoodItem}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
+        <div className="moodboard-zoom-bar" role="group" aria-label={copy.moodBoardZoomReset}>
+          <button
+            type="button"
+            aria-label={copy.moodBoardZoomOut}
+            onClick={() => zoomStep(-0.15)}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label={`${Math.round(viewport.zoom * 100)}% — ${copy.moodBoardZoomReset}`}
+            title={copy.moodBoardZoomReset}
+            onClick={() =>
+              setViewportForActive((current) => ({ ...current, zoom: clampZoom(1) }))
+            }
+          >
+            {`${Math.round(viewport.zoom * 100)}%`}
+          </button>
+          <button
+            type="button"
+            aria-label={copy.moodBoardZoomIn}
+            onClick={() => zoomStep(0.15)}
+          >
+            +
+          </button>
+          <button type="button" disabled={!active} onClick={fitToBoard}>
+            {copy.moodBoardToolFit}
+          </button>
         </div>
-      ) : null}
+      </div>
     </section>
+  )
+}
+
+function BoardsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <rect x="3" y="4" width="7" height="7" rx="1.5" />
+      <rect x="14" y="4" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="6" rx="1.5" />
+      <rect x="14" y="14" width="7" height="6" rx="1.5" />
+    </svg>
+  )
+}
+
+function SelectIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M5 4l13 7-6 2-2 6-5-15z" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function HandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path
+        d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0V12m0-2.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-2a6 6 0 0 1-5.2-3L4.7 13a1.5 1.5 0 0 1 2.4-1.8L8 12z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function ImageIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="M21 16l-5-5-6 6-3-3-4 4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function NoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M5 4h14v11l-5 5H5V4z" strokeLinejoin="round" />
+      <path d="M14 15v5M14 15h5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function HeadingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M5 6h14M12 6v13M9 19h6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SwatchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path
+        d="M12 3.5c-4.7 0-8.5 3.6-8.5 8a8.2 8.2 0 0 0 8.5 8.5c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.3a3.7 3.7 0 0 0 3.7-3.7c0-3.7-4-6.3-9-6.3z"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="10" r="1" fill="currentColor" />
+      <circle cx="12" cy="7.5" r="1" fill="currentColor" />
+      <circle cx="16" cy="9.5" r="1" fill="currentColor" />
+    </svg>
+  )
+}
+
+function FrameIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M7 3v18M17 3v18M3 7h18M3 17h18" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function GridIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <rect x="14" y="14" width="6" height="6" rx="1" />
+    </svg>
+  )
+}
+
+function FitIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function PaletteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <rect x="3" y="6" width="4.5" height="12" rx="1" />
+      <rect x="9.75" y="6" width="4.5" height="12" rx="1" />
+      <rect x="16.5" y="6" width="4.5" height="12" rx="1" />
+    </svg>
+  )
+}
+
+function PdfIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5z" strokeLinejoin="round" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" strokeLinecap="round" />
+    </svg>
   )
 }

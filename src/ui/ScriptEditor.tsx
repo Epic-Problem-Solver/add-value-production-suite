@@ -364,6 +364,10 @@ function WritePane({
   const [acDismissedAt, setAcDismissedAt] = useState<number | null>(null)
   const [acIndex, setAcIndex] = useState(0)
   const [dragSceneIdx, setDragSceneIdx] = useState<number | null>(null)
+  const [stickyLineKind, setStickyLineKind] = useState<{
+    lineIndex: number
+    kind: ConvertibleElementKind
+  } | null>(null)
 
   const setCursorRange = useCallback((start: number, end: number) => {
     cursorPosRef.current = start
@@ -551,6 +555,7 @@ function WritePane({
     setRedoStack((stack) => [...stack, current])
     lastTypingStampRef.current = 0
     setAcDismissedAt(null)
+    setStickyLineKind(null)
     updateDraft(previous.text, false)
     focusEditorAt(previous.start, previous.end, false)
   }
@@ -563,6 +568,7 @@ function WritePane({
     setUndoStack((stack) => [...stack, current])
     lastTypingStampRef.current = 0
     setAcDismissedAt(null)
+    setStickyLineKind(null)
     updateDraft(next.text, false)
     focusEditorAt(next.start, next.end, false)
   }
@@ -572,6 +578,7 @@ function WritePane({
     const el = textareaRef.current
     const start = el ? el.selectionStart : cursorPosRef.current || draft.length
     const end = el ? el.selectionEnd : cursorEndRef.current || start
+    setStickyLineKind(null)
     applyEditResult(insertHelperSnippet(draft, start, end, kind), true)
   }
 
@@ -583,7 +590,14 @@ function WritePane({
       rememberLineCase(draft, pos)
     }
     const recalled = kind === 'action' ? recalledLineCase(draft, pos) : undefined
-    applyEditResult(convertLineElement(draft, pos, kind, recalled), false)
+    const result = convertLineElement(draft, pos, kind, recalled)
+    const nextInfo = classifyCursorLine(result.text, result.cursor)
+    if (kind === 'character') {
+      setStickyLineKind({ lineIndex: nextInfo.lineIndex, kind: 'character' })
+    } else {
+      setStickyLineKind(null)
+    }
+    applyEditResult(result, false)
   }
 
   function applyEmphasis(kind: 'bold' | 'italic' | 'underline') {
@@ -661,15 +675,18 @@ function WritePane({
   }, [acDismissedAt, autocompleteContext, cursorPos, draft, locked, project])
 
   const activeAcIndex = autocomplete ? Math.min(acIndex, autocomplete.items.length - 1) : 0
+  const activeStickyKind =
+    stickyLineKind && stickyLineKind.lineIndex === cursorInfo.lineIndex ? stickyLineKind.kind : null
 
   const activeElementKind: ConvertibleElementKind =
-    cursorInfo.kind === 'blank'
+    activeStickyKind ??
+    (cursorInfo.kind === 'blank'
       ? cursorInfo.inDialogue
         ? 'dialogue'
         : 'action'
       : elementButtons.some((item) => item.kind === cursorInfo.kind)
         ? (cursorInfo.kind as ConvertibleElementKind)
-        : 'action'
+        : 'action')
 
   function acceptAutocomplete(item: AutocompleteItem) {
     if (locked) return
@@ -763,21 +780,43 @@ function WritePane({
           rememberLineCase(draft, start)
         }
         const recalled = targetBtn.kind === 'action' ? recalledLineCase(draft, start) : undefined
-        applyEditResult(convertLineElement(draft, start, targetBtn.kind, recalled), false)
+        const result = convertLineElement(draft, start, targetBtn.kind, recalled)
+        const nextInfo = classifyCursorLine(result.text, result.cursor)
+        setStickyLineKind(
+          targetBtn.kind === 'character' ? { lineIndex: nextInfo.lineIndex, kind: 'character' } : null,
+        )
+        applyEditResult(result, false)
         return true
       }
     }
 
     if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
+      if (activeStickyKind === 'character' && cursorInfo.kind === 'blank') {
+        setStickyLineKind(null)
+        return true
+      }
       rememberLineCase(draft, start)
       const recalled = recalledLineCase(draft, start)
-      applyEditResult(handleSmartTab(draft, start, end, event.shiftKey, recalled), false)
+      const result = handleSmartTab(draft, start, end, event.shiftKey, recalled)
+      const nextInfo = classifyCursorLine(result.text, result.cursor)
+      setStickyLineKind(
+        nextInfo.kind === 'character' ? { lineIndex: nextInfo.lineIndex, kind: 'character' } : null,
+      )
+      applyEditResult(result, false)
       return true
     }
 
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-      const next = handleSmartEnter(draft, start, end)
+      setStickyLineKind(null)
+      const next =
+        handleSmartEnter(draft, start, end) ??
+        (activeStickyKind === 'character' &&
+        start === end &&
+        cursorInfo.lineText.trim().length > 0 &&
+        start === cursorInfo.lineEnd
+          ? { text: `${draft.slice(0, start)}\n${draft.slice(end)}`, cursor: start + 1 }
+          : null)
       if (next) {
         event.preventDefault()
         applyEditResult(next, false)
@@ -1077,12 +1116,13 @@ function WritePane({
                 scriptInk={scriptInk}
                 cursorPos={cursorPos}
                 focusRequest={focusRequest}
+                forcedActiveKind={activeStickyKind}
                 changedLines={changedLines}
                 autocomplete={autocomplete}
                 activeAcIndex={activeAcIndex}
                 onAcceptAutocomplete={acceptAutocomplete}
                 onCursorChange={setCursorRange}
-                onDraftChange={(nextDraft, nextCursor, isTyping) => {
+                onDraftChange={(nextDraft, nextCursor, isTyping, editedKind) => {
                   const now = Date.now()
                   const prevText = latestDraftRef.current
                   const delta = Math.abs(nextDraft.length - prevText.length)
@@ -1094,6 +1134,12 @@ function WritePane({
                     })
                   }
                   lastTypingStampRef.current = isTyping ? now : 0
+                  if (editedKind === 'character' && isTyping) {
+                    const editedInfo = classifyCursorLine(nextDraft, nextCursor)
+                    setStickyLineKind({ lineIndex: editedInfo.lineIndex, kind: 'character' })
+                  } else if (!isTyping) {
+                    setStickyLineKind(null)
+                  }
                   setAcDismissedAt(null)
                   setAcIndex(0)
                   updateDraft(nextDraft, false)
@@ -1114,7 +1160,7 @@ function WritePane({
               <div className="editor-source-header">
                 <label htmlFor="fountain-editor">{copy.fountainScript}</label>
                 <span className="element-indicator">
-                  {elementKindLabel(cursorInfo.kind)}
+                  {elementKindLabel(activeStickyKind ?? cursorInfo.kind)}
                 </span>
               </div>
 
@@ -1158,7 +1204,35 @@ function WritePane({
                 onChange={(event) => {
                   const now = Date.now()
                   const prevText = latestDraftRef.current
-                  const nextText = event.target.value
+                  let nextText = event.target.value
+                  let selStart = event.target.selectionStart
+                  let selEnd = event.target.selectionEnd
+                  let transformedCaret = false
+
+                  const prevInfo = classifyCursorLine(prevText, cursorPosRef.current)
+                  const wasCharLine =
+                    prevInfo.kind === 'character' ||
+                    (stickyLineKind?.lineIndex === prevInfo.lineIndex && stickyLineKind.kind === 'character')
+                  if (wasCharLine && countNewlines(nextText) === countNewlines(prevText)) {
+                    const lineStart = selStart <= 0 ? 0 : nextText.lastIndexOf('\n', selStart - 1) + 1
+                    const nextNl = nextText.indexOf('\n', selStart)
+                    const lineEnd = nextNl < 0 ? nextText.length : nextNl
+                    const lineSlice = nextText.slice(lineStart, lineEnd)
+                    if (!lineSlice.trimStart().startsWith('@')) {
+                      setStickyLineKind({ lineIndex: prevInfo.lineIndex, kind: 'character' })
+                      if (/\p{Ll}/u.test(lineSlice)) {
+                        const before = nextText.slice(lineStart, selStart).toUpperCase()
+                        const after = nextText.slice(selStart, lineEnd).toUpperCase()
+                        nextText = `${nextText.slice(0, lineStart)}${before}${after}${nextText.slice(lineEnd)}`
+                        selStart = lineStart + before.length
+                        selEnd = selStart
+                        transformedCaret = true
+                      }
+                    }
+                  } else if (countNewlines(nextText) !== countNewlines(prevText)) {
+                    setStickyLineKind(null)
+                  }
+
                   const delta = Math.abs(nextText.length - prevText.length)
                   if (now - lastTypingStampRef.current > 600 || delta > 1 || nextText.endsWith('\n')) {
                     pushUndoCheckpoint({
@@ -1168,10 +1242,14 @@ function WritePane({
                     })
                   }
                   lastTypingStampRef.current = now
-                  setCursorRange(event.target.selectionStart, event.target.selectionEnd)
                   setAcDismissedAt(null)
                   setAcIndex(0)
                   updateDraft(nextText)
+                  if (transformedCaret) {
+                    focusEditorAt(selStart, selEnd, false)
+                  } else {
+                    setCursorRange(selStart, selEnd)
+                  }
                 }}
                 onBlur={() => commitText(latestDraftRef.current)}
               />
@@ -1495,7 +1573,7 @@ function WritePane({
       {layout !== 'focus' ? (
         <div className="editor-statusbar">
           <span className="editor-status-hint">
-            {`${elementKindLabel(cursorInfo.kind)} · Tab to cycle · Ctrl+F to find`}
+            {`${elementKindLabel(activeStickyKind ?? cursorInfo.kind)} · Tab to cycle · Ctrl+F to find`}
           </span>
           <span className="editor-stats">{formatStats(stats)}</span>
           <button
@@ -2312,6 +2390,14 @@ function EmphasisText({ text }: { text: string }) {
       })}
     </>
   )
+}
+
+function countNewlines(text: string): number {
+  let count = 0
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) count += 1
+  }
+  return count
 }
 
 function elementKindLabel(kind: ReturnType<typeof classifyCursorLine>['kind']): string {

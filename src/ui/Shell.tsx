@@ -435,10 +435,13 @@ export function Shell() {
   const currentViewPhase =
     view === 'home' ? undefined : navPhases.find((phase) => phase.items.includes(view))
   const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
+  const isMoodBoardWorkspace = view === 'mood-boards' && Boolean(openProject)
 
   return (
     <div
-      className={isScriptWorkspace ? 'app app-script' : 'app'}
+      className={
+        isScriptWorkspace ? 'app app-script' : isMoodBoardWorkspace ? 'app app-moodboard' : 'app'
+      }
       onTouchStart={(event) => {
         if (posture !== 'phone' || view === 'home') return
         const touch = event.touches[0]
@@ -680,8 +683,16 @@ export function Shell() {
             ) : null}
           </nav>
         )}
-        <main className={isScriptWorkspace ? 'screen screen-script' : 'screen'}>
-          {!isScriptWorkspace ? (
+        <main
+          className={
+            isScriptWorkspace
+              ? 'screen screen-script'
+              : isMoodBoardWorkspace
+                ? 'screen screen-moodboard'
+                : 'screen'
+          }
+        >
+          {!isScriptWorkspace && !isMoodBoardWorkspace ? (
             <div className="screen-header">
               {currentViewPhase ? (
                 <span className="phase-pill" data-phase={currentViewPhase.id}>
@@ -939,6 +950,13 @@ export function Shell() {
             {view === 'mood-boards' ? (
               <MoodBoards
                 project={openProject}
+                titleHeading={
+                  isMoodBoardWorkspace ? (
+                    <h1 ref={headingRef} tabIndex={-1}>
+                      {viewLabel(view)}
+                    </h1>
+                  ) : undefined
+                }
                 onCommand={(command) => {
                   if (!openProject) return
                   void changeOpenProject(openProject.id, command)

@@ -152,6 +152,57 @@ test('V1.1 mood boards upload images, extract palettes, edit items, and export l
   await axe(page, 'mood boards 360px')
 })
 
+test('V1.1b mood board infinite dark whiteboard tools, zoom/pan, and floating left board switcher', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await setupProjectWithScript(page)
+  await openSection(page, 'Mood boards')
+
+  // Create two boards from the floating left submenu
+  await page.getByRole('textbox', { name: copy.moodBoardName }).fill('Act I Dawn')
+  await page.getByRole('button', { name: copy.addMoodBoard }).click()
+
+  await page.getByRole('button', { name: `+ ${copy.moodBoardNewBoardToggle}` }).click()
+  await page.getByRole('textbox', { name: copy.moodBoardName }).fill('Act II Night')
+  await page.getByLabel(copy.moodBoardScope).selectOption('scene')
+  await page.getByRole('button', { name: copy.addMoodBoard }).click()
+
+  await expect(page.locator('.moodboard-active-name')).toHaveText('Act II Night')
+
+  // Add whiteboard items via the floating left tool rail
+  await page.getByRole('button', { name: copy.moodBoardToolNote }).click()
+  await page.getByRole('button', { name: copy.moodBoardToolHeading }).click()
+  await page.getByRole('button', { name: copy.moodBoardToolSwatch }).click()
+  await page.getByRole('button', { name: copy.moodBoardToolFrame }).click()
+  await expect(page.locator('.moodboard-wb-item')).toHaveCount(4)
+
+  // Zoom controls update the readout
+  const zoomReadout = page.getByRole('button', { name: new RegExp(copy.moodBoardZoomReset) })
+  await page.getByRole('button', { name: copy.moodBoardZoomIn }).click()
+  await expect(zoomReadout).toHaveText('115%')
+  await zoomReadout.click()
+  await expect(zoomReadout).toHaveText('100%')
+
+  // Switch between boards using the floating left board list
+  await page.locator('.moodboard-board-nav-btn', { hasText: 'Act I Dawn' }).click()
+  await expect(page.locator('.moodboard-active-name')).toHaveText('Act I Dawn')
+  await expect(page.locator('.moodboard-wb-item')).toHaveCount(0)
+
+  await page.locator('.moodboard-board-nav-btn', { hasText: 'Act II Night' }).click()
+  await expect(page.locator('.moodboard-active-name')).toHaveText('Act II Night')
+  await expect(page.locator('.moodboard-wb-item')).toHaveCount(4)
+
+  // Collapse and reopen the boards drawer from the left floating rail
+  const boardsToggle = page.getByRole('button', { name: new RegExp(copy.moodBoardBoardsToggle) })
+  await boardsToggle.click()
+  await expect(page.locator('.moodboard-boards-drawer')).toHaveCount(0)
+  await boardsToggle.click()
+  await expect(page.locator('.moodboard-boards-drawer')).toBeVisible()
+
+  await axe(page, 'mood board infinite whiteboard desktop')
+})
+
 test('V1.2 sketchpad draws & saves frames with onion-skin; V1.3 animatic plays, scrubs, adds audio, and exports EDL', async ({
   page,
 }) => {

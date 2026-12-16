@@ -105,7 +105,8 @@ export async function moodBoardPdf(
         borderWidth: 0.5,
       })
 
-      const embedded = await embedImage(pdfDoc, imagesByHash.get(item.image))
+      const kind = item.kind ?? 'image'
+      const embedded = item.image ? await embedImage(pdfDoc, imagesByHash.get(item.image)) : null
       if (embedded) {
         const scale = Math.min((cardWidth - 6) / embedded.width, (imageHeight - 6) / embedded.height)
         const drawW = embedded.width * scale
@@ -116,6 +117,28 @@ export async function moodBoardPdf(
           width: drawW,
           height: drawH,
         })
+      } else if (kind === 'swatch' && item.swatch) {
+        page.drawRectangle({
+          x: x + 8,
+          y: imgBoxY + 8,
+          width: cardWidth - 16,
+          height: imageHeight - 16,
+          color: rgb(item.swatch.r / 255, item.swatch.g / 255, item.swatch.b / 255),
+          borderColor: border,
+          borderWidth: 0.5,
+        })
+      } else if (kind !== 'image') {
+        const previewLines = wrapText(
+          item.caption.trim() || item.notes.trim() || kind.toUpperCase(),
+          printTokens.smallPt,
+          cardWidth - 16,
+        ).slice(0, 6)
+        let boxY = imgBoxY + imageHeight - 18
+        for (const line of previewLines) {
+          if (boxY < imgBoxY + 8) break
+          page.drawText(line, { x: x + 8, y: boxY, size: printTokens.smallPt, font, color: ink })
+          boxY -= printTokens.smallPt + 3
+        }
       }
 
       let cursorY = imgBoxY - 12

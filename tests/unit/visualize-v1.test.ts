@@ -37,6 +37,16 @@ import {
   formatSwatchLabel,
   swatchCssColor,
 } from '../../src/visual/palette'
+import {
+  computeFitViewport,
+  hexStringToRgb,
+  resolveItemRect,
+  rgbToHexString,
+  screenToWorld,
+  tidyGridLayout,
+  worldToScreen,
+  zoomAroundPoint,
+} from '../../src/visual/moodboard-canvas'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fontBytes = new Uint8Array(readFileSync(join(here, '../../src/pdf/script-latin-400.ttf')))
@@ -150,6 +160,70 @@ describe('V1.1 palette extraction & lookbook PDF', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(bytes.byteLength).toBeGreaterThan(2000)
   })
+
+  it('computes infinite whiteboard coordinate transforms, zoom-around-cursor, fit, and tidy grid', () => {
+    const vp = { panX: 200, panY: 100, zoom: 1.5 }
+    const world = screenToWorld(350, 250, vp)
+    expect(world).toEqual({ x: 100, y: 100 })
+    expect(worldToScreen(world.x, world.y, vp)).toEqual({ x: 350, y: 250 })
+
+    // Zooming around an anchor point keeps that world point fixed under the cursor
+    const zoomed = zoomAroundPoint(vp, 2, 350, 250)
+    expect(zoomed.zoom).toBe(2)
+    expect(screenToWorld(350, 250, zoomed)).toEqual({ x: 100, y: 100 })
+
+    const items = [
+      { id: 'i1', kind: 'image' as const, image: 'h1', caption: 'A', notes: '', x: 0, y: 0, width: 290 },
+      { id: 'n1', kind: 'note' as const, image: '', caption: 'Note', notes: 'Warm backlight', x: 600, y: 400 },
+      { id: 'f1', kind: 'frame' as const, image: '', caption: 'Act 1', notes: '', x: -100, y: -50 },
+    ]
+    const fit = computeFitViewport(items, 1000, 700, 320)
+    expect(fit.zoom).toBeGreaterThanOrEqual(0.25)
+    expect(fit.zoom).toBeLessThanOrEqual(1)
+
+    const tidied = tidyGridLayout(items)
+    const tidiedImg = resolveItemRect(tidied[0]!, 0)
+    const tidiedNote = resolveItemRect(tidied[1]!, 1)
+    expect(tidiedImg.x).toBe(0)
+    expect(tidiedNote.x).toBeGreaterThan(tidiedImg.x)
+
+    const hex = rgbToHexString(255, 180, 84)
+    expect(hexStringToRgb(hex)).toEqual({ r: 255, g: 180, b: 84 })
+  })
+
+  it('validates extended mood board whiteboard items and rejects image items without an image hash', () => {
+    const project = makeProject()
+    const valid = apply(project, {
+      type: 'add-mood-board',
+      moodBoard: {
+        id: 'mb-wb',
+        name: 'Whiteboard Look',
+        scope: 'overall',
+        notes: '',
+        items: [
+          { id: 'n1', kind: 'note', image: '', caption: 'Lighting', notes: 'Tungsten key', x: 120, y: 80, color: 'amber' },
+          { id: 'h1', kind: 'heading', image: '', caption: 'ACT I', notes: '', x: 0, y: 0, width: 320 },
+          { id: 's1', kind: 'swatch', image: '', caption: 'Key', notes: '', swatch: { r: 255, g: 180, b: 84 } },
+          { id: 'f1', kind: 'frame', image: '', caption: 'Barn', notes: '', width: 480, height: 360, color: 'slate' },
+        ],
+      },
+    })
+    expect(() => validate(valid)).not.toThrow()
+
+    const badProject = {
+      ...valid,
+      moodBoards: [
+        {
+          id: 'mb-bad',
+          name: 'Broken',
+          scope: 'overall' as const,
+          notes: '',
+          items: [{ id: 'bad1', image: '', caption: 'Missing image', notes: '' }],
+        },
+      ],
+    }
+    expect(() => validate(badProject)).toThrow()
+  })
 })
 
 describe('V1.3 animatic timing, mattes, and CMX 3600 EDL', () => {
@@ -255,6 +329,70 @@ describe('V1.4 2D floor plans geometry, SVG, and PDF', () => {
     const bytes = await floorPlanPdf(project, plan, fontBytes)
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(bytes.byteLength).toBeGreaterThan(2000)
+  })
+
+  it('computes infinite whiteboard coordinate transforms, zoom-around-cursor, fit, and tidy grid', () => {
+    const vp = { panX: 200, panY: 100, zoom: 1.5 }
+    const world = screenToWorld(350, 250, vp)
+    expect(world).toEqual({ x: 100, y: 100 })
+    expect(worldToScreen(world.x, world.y, vp)).toEqual({ x: 350, y: 250 })
+
+    // Zooming around an anchor point keeps that world point fixed under the cursor
+    const zoomed = zoomAroundPoint(vp, 2, 350, 250)
+    expect(zoomed.zoom).toBe(2)
+    expect(screenToWorld(350, 250, zoomed)).toEqual({ x: 100, y: 100 })
+
+    const items = [
+      { id: 'i1', kind: 'image' as const, image: 'h1', caption: 'A', notes: '', x: 0, y: 0, width: 290 },
+      { id: 'n1', kind: 'note' as const, image: '', caption: 'Note', notes: 'Warm backlight', x: 600, y: 400 },
+      { id: 'f1', kind: 'frame' as const, image: '', caption: 'Act 1', notes: '', x: -100, y: -50 },
+    ]
+    const fit = computeFitViewport(items, 1000, 700, 320)
+    expect(fit.zoom).toBeGreaterThanOrEqual(0.25)
+    expect(fit.zoom).toBeLessThanOrEqual(1)
+
+    const tidied = tidyGridLayout(items)
+    const tidiedImg = resolveItemRect(tidied[0]!, 0)
+    const tidiedNote = resolveItemRect(tidied[1]!, 1)
+    expect(tidiedImg.x).toBe(0)
+    expect(tidiedNote.x).toBeGreaterThan(tidiedImg.x)
+
+    const hex = rgbToHexString(255, 180, 84)
+    expect(hexStringToRgb(hex)).toEqual({ r: 255, g: 180, b: 84 })
+  })
+
+  it('validates extended mood board whiteboard items and rejects image items without an image hash', () => {
+    const project = makeProject()
+    const valid = apply(project, {
+      type: 'add-mood-board',
+      moodBoard: {
+        id: 'mb-wb',
+        name: 'Whiteboard Look',
+        scope: 'overall',
+        notes: '',
+        items: [
+          { id: 'n1', kind: 'note', image: '', caption: 'Lighting', notes: 'Tungsten key', x: 120, y: 80, color: 'amber' },
+          { id: 'h1', kind: 'heading', image: '', caption: 'ACT I', notes: '', x: 0, y: 0, width: 320 },
+          { id: 's1', kind: 'swatch', image: '', caption: 'Key', notes: '', swatch: { r: 255, g: 180, b: 84 } },
+          { id: 'f1', kind: 'frame', image: '', caption: 'Barn', notes: '', width: 480, height: 360, color: 'slate' },
+        ],
+      },
+    })
+    expect(() => validate(valid)).not.toThrow()
+
+    const badProject = {
+      ...valid,
+      moodBoards: [
+        {
+          id: 'mb-bad',
+          name: 'Broken',
+          scope: 'overall' as const,
+          notes: '',
+          items: [{ id: 'bad1', image: '', caption: 'Missing image', notes: '' }],
+        },
+      ],
+    }
+    expect(() => validate(badProject)).toThrow()
   })
 })
 
