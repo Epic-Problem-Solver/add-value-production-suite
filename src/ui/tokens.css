@@ -76,8 +76,24 @@
   --phase-shoot-active: #ad262a;
   --phase-project: #3c342c;
   --phase-project-active: #51463b;
+  --phase-studio: #165763;
+  --phase-studio-active: #1d6f7e;
   --phase-ink: #faf6ee;
   --phase-ink-muted: rgba(250, 246, 238, 0.84);
+
+  /* Studio Desk & Tactile Feedback tokens */
+  --studio-sidebar-width: 216px;
+  --studio-paper-max: 760px;
+  --studio-card-min: 270px;
+  --studio-paper-pad: 36px;
+  --studio-thumb-size: 64px;
+  --studio-logo-max-h: 52px;
+  --studio-logo-max-w: 180px;
+  --studio-banner-bottom: 20px;
+  --studio-accent-bar: 4px;
+  --studio-dot-size: 8px;
+  --studio-glow-duration: 600ms;
+  --studio-press-duration: 90ms;
 
   /* Roomy is the safe default (phone, unknown devices, first paint). */
   --density-row: 44px;

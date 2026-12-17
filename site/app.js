@@ -299,6 +299,42 @@ node dist-mcp/avps-mcp.mjs --dir /path/to/Projects --read-only`,
   });
 
   /* ------------------------------------------------------------------------
+     4b. Public Roadmap Status Filter
+     ------------------------------------------------------------------------ */
+  const roadmapFilterBtns = Array.from(document.querySelectorAll('[data-roadmap-filter]'));
+  const roadmapItems = Array.from(document.querySelectorAll('[data-roadmap-status]'));
+
+  function applyRoadmapFilter(filterKey) {
+    roadmapFilterBtns.forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-roadmap-filter') === filterKey));
+    });
+
+    const visibleItems = [];
+    roadmapItems.forEach((item) => {
+      const status = item.getAttribute('data-roadmap-status');
+      const show = filterKey === 'all' || status === filterKey;
+      item.hidden = !show;
+      item.classList.remove('is-first-visible', 'is-last-visible');
+      if (show) visibleItems.push(item);
+    });
+
+    if (visibleItems.length > 0) {
+      visibleItems[0].classList.add('is-first-visible');
+      visibleItems[visibleItems.length - 1].classList.add('is-last-visible');
+    }
+  }
+
+  if (roadmapFilterBtns.length > 0 && roadmapItems.length > 0) {
+    roadmapFilterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filterKey = btn.getAttribute('data-roadmap-filter') || 'all';
+        applyRoadmapFilter(filterKey);
+      });
+    });
+    applyRoadmapFilter('all');
+  }
+
+  /* ------------------------------------------------------------------------
      5. OS Detection + Hero CTA & Checksum Command Sync
      ------------------------------------------------------------------------ */
   function detectPlatform() {

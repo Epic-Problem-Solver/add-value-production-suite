@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { newId, type CastingCandidate, type Contact, type Department, type Project } from '../model'
 import { deepEqual } from '../model/equal'
+import type { StudioWorkspace } from '../studio/types'
 import { expiredBackupIds } from './backups'
 
 export interface StoredProject {
@@ -22,6 +23,12 @@ export interface StoredMedia {
   data: ArrayBuffer
 }
 
+export interface StoredStudioBackup {
+  id: string
+  savedAt: string
+  workspace: StudioWorkspace
+}
+
 interface AvpsDb extends DBSchema {
   projects: { key: string; value: StoredProject }
   contacts: { key: string; value: Contact }
@@ -30,11 +37,15 @@ interface AvpsDb extends DBSchema {
   media: { key: string; value: StoredMedia }
   backups: { key: string; value: StoredBackup; indexes: { 'by-project': string } }
   handles: { key: string; value: FileSystemFileHandle }
+  studio: { key: string; value: StudioWorkspace }
+  studioBackups: { key: string; value: StoredStudioBackup }
 }
 
 const DATABASE = 'avps'
-const DATABASE_VERSION = 4
+const DATABASE_VERSION = 5
 const ORIGINAL_PREFIX = 'original:'
+const STUDIO_KEY = 'default'
+const MAX_STUDIO_BACKUPS = 15
 
 let opening: Promise<IDBPDatabase<AvpsDb>> | null = null
 
@@ -52,6 +63,10 @@ function open(): Promise<IDBPDatabase<AvpsDb>> {
         if (oldVersion < 2) database.createObjectStore('handles')
         if (oldVersion < 3) database.createObjectStore('companyDepartments', { keyPath: 'id' })
         if (oldVersion < 4) database.createObjectStore('talent', { keyPath: 'id' })
+        if (oldVersion < 5) {
+          database.createObjectStore('studio')
+          database.createObjectStore('studioBackups', { keyPath: 'id' })
+        }
       },
     })
   }
@@ -224,6 +239,43 @@ export async function saveMedia(hash: string, media: StoredMedia): Promise<void>
 export async function getMedia(hash: string): Promise<StoredMedia | undefined> {
   const database = await open()
   return database.get('media', hash)
+}
+
+export async function loadStudioWorkspace(): Promise<StudioWorkspace | null> {
+  const database = await open()
+  return (await database.get('studio', STUDIO_KEY)) ?? null
+}
+
+export async function saveStudioWorkspace(workspace: StudioWorkspace): Promise<StudioWorkspace> {
+  const database = await open()
+  const tx = database.transaction(['studio', 'studioBackups'], 'readwrite')
+  const store = tx.objectStore('studio')
+  const backups = tx.objectStore('studioBackups')
+  const existing = await store.get(STUDIO_KEY)
+  if (!existing || !deepEqual(existing, workspace)) {
+    if (existing) {
+      await backups.add({
+        id: newId(),
+        savedAt: existing.updatedAt,
+        workspace: existing,
+      })
+      const all = await backups.getAll()
+      if (all.length > MAX_STUDIO_BACKUPS) {
+        const sorted = [...all].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+        for (const stale of sorted.slice(MAX_STUDIO_BACKUPS)) {
+          await backups.delete(stale.id)
+        }
+      }
+    }
+    await store.put(workspace, STUDIO_KEY)
+  }
+  await tx.done
+  return workspace
+}
+
+export async function clearStudioWorkspace(): Promise<void> {
+  const database = await open()
+  await database.delete('studio', STUDIO_KEY)
 }
 
 let persistOnce: Promise<boolean | null> | null = null

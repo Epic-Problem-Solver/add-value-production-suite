@@ -1,0 +1,347 @@
+import type { Contact } from '../model'
+import { buildLegalTemplate, DEFAULT_STUDIO_LEGAL_NOTICE } from './defaults'
+import type { StudioWorkspace } from './types'
+
+export const SAMPLE_STUDIO_CONTACT_IDS = [
+  'sample-studio-crew-maya',
+  'sample-studio-crew-devon',
+  'sample-studio-crew-elena',
+  'sample-studio-crew-sam',
+] as const
+
+export function buildSampleStudioData(): {
+  workspace: StudioWorkspace
+  contacts: Contact[]
+} {
+  const now = new Date().toISOString()
+  const profile = {
+    name: 'Add Value Sample Studio',
+    tagline: 'Indie Narrative & Commercial Production House',
+    address: '412 Cinema Row, Suite 2B\nIndianapolis, IN 46204',
+    phone: '(317) 555-0194',
+    email: 'desk@addvaluesample.studio',
+    website: 'addvaluesample.studio',
+    taxId: 'EIN 84-1234567',
+    currency: 'USD',
+    defaultPaymentTerms: '50% booking deposit; remaining 50% Net 15 upon delivery of final masters.',
+    legalNotice: DEFAULT_STUDIO_LEGAL_NOTICE,
+    preset: 'production-house' as const,
+    hiddenSections: [],
+    onboardingDismissed: true,
+  }
+
+  const contacts: Contact[] = [
+    {
+      id: SAMPLE_STUDIO_CONTACT_IDS[0],
+      name: 'Maya Lin',
+      phone: '(317) 555-0142',
+      email: 'maya@linlighting.co',
+      notes: 'Fast setups, calm under pressure, owns 3-ton grip & LED package.',
+      shareOnCallSheet: 'name-role-phone',
+    },
+    {
+      id: SAMPLE_STUDIO_CONTACT_IDS[1],
+      name: 'Devon Brooks',
+      phone: '(317) 555-0188',
+      email: 'devon@brookssound.io',
+      notes: 'Location sound mixer & boom op. Timecode sync ready.',
+      shareOnCallSheet: 'name-role-phone-email',
+    },
+    {
+      id: SAMPLE_STUDIO_CONTACT_IDS[2],
+      name: 'Elena Vance',
+      phone: '(317) 555-0173',
+      email: 'elena@vancecamera.com',
+      notes: '1st AC / Focus Puller. Familiar with FX6, Alexa Mini LF, Nucleus-M.',
+      shareOnCallSheet: 'name-role-phone',
+    },
+    {
+      id: SAMPLE_STUDIO_CONTACT_IDS[3],
+      name: 'Sam Patel',
+      phone: '(317) 555-0119',
+      email: 'sam@patelcolor.tv',
+      notes: 'Offline editor & DaVinci Resolve colorist.',
+      shareOnCallSheet: 'name-role-phone-email',
+    },
+  ]
+
+  const dealMemo = buildLegalTemplate(
+    'deal-memo',
+    profile,
+    {
+      projectTitle: 'Harvest Moon',
+      partyName: 'Maya Lin',
+      partyRole: 'Gaffer',
+      partyEmail: 'maya@linlighting.co',
+      partyPhone: '(317) 555-0142',
+      datesSummary: 'Oct 15–16 (2 Shoot Days)',
+      compensation: '$750 / 10-hour day + $350/day 3-ton lighting kit',
+    },
+    (() => {
+      let i = 0
+      return () => `sample-legal-deal-${++i}`
+    })(),
+  )
+  dealMemo.id = 'sample-legal-deal-memo'
+  dealMemo.status = 'sent'
+
+  const clientAgreement = buildLegalTemplate(
+    'client-agreement',
+    profile,
+    {
+      projectTitle: 'Apex Running — Fall Anthem Spot',
+      partyName: 'Sarah Chen (Apex Running Co.)',
+      partyRole: 'Brand Producer',
+      partyEmail: 'sarah@apexrunning.example',
+      partyPhone: '(312) 555-0165',
+      datesSummary: 'Prep Oct 18–20 · Shoot Oct 21–22 · Delivery Nov 4',
+      compensation: '$24,500 fixed production fee (50% deposit, 50% on final delivery)',
+    },
+    (() => {
+      let i = 0
+      return () => `sample-legal-client-${++i}`
+    })(),
+  )
+  clientAgreement.id = 'sample-legal-client-agreement'
+  clientAgreement.status = 'draft'
+
+  const workspace: StudioWorkspace = {
+    formatVersion: 1,
+    updatedAt: now,
+    sampleLoaded: true,
+    profile,
+    gearKits: [
+      {
+        id: 'sample-kit-acam',
+        name: 'A-Cam FX6 Package',
+        caseLabel: 'Pelican 1510 #1',
+        dayRate: 525,
+        notes: 'Primary cinema camera package with zooms, monitor, and 4x V-mounts.',
+      },
+      {
+        id: 'sample-kit-light',
+        name: 'Key Lighting & Diffusion Kit',
+        caseLabel: 'Rolling Soft Case #2',
+        dayRate: 320,
+        notes: 'Fast interview & indie narrative lighting kit.',
+      },
+    ],
+    gearItems: [
+      {
+        id: 'sample-gear-fx6',
+        name: 'Sony FX6 Full-Frame Cinema Body',
+        category: 'camera',
+        kitId: 'sample-kit-acam',
+        serialNumber: 'FX6-409182',
+        replacementValue: 6000,
+        dayRate: 275,
+        quantity: 1,
+        status: 'ready',
+        notes: 'Top handle, LCD, Tilta cage, V-mount plate',
+        maintenanceNotes: 'Sensor cleaned 2 weeks ago',
+      },
+      {
+        id: 'sample-gear-lens-1',
+        name: 'Sony FE 24-70mm f/2.8 GM II',
+        category: 'lens',
+        kitId: 'sample-kit-acam',
+        serialNumber: 'GM2-88241',
+        replacementValue: 2300,
+        dayRate: 90,
+        quantity: 1,
+        status: 'ready',
+        notes: 'UV filter + magnetic ND adapter ring',
+        maintenanceNotes: '',
+      },
+      {
+        id: 'sample-gear-mon',
+        name: 'SmallHD Indie 5 Touchscreen Monitor',
+        category: 'monitoring',
+        kitId: 'sample-kit-acam',
+        serialNumber: 'SHD-11904',
+        replacementValue: 1300,
+        dayRate: 65,
+        quantity: 1,
+        status: 'ready',
+        notes: '2x thin SDI + sunhood',
+        maintenanceNotes: '',
+      },
+      {
+        id: 'sample-gear-batt',
+        name: 'Core SWX Nano 98Wh V-Mount',
+        category: 'media',
+        kitId: 'sample-kit-acam',
+        serialNumber: 'CSW-98-SET4',
+        replacementValue: 310,
+        dayRate: 25,
+        quantity: 4,
+        status: 'ready',
+        notes: 'Dual travel charger in pouch',
+        maintenanceNotes: '',
+      },
+      {
+        id: 'sample-gear-600d',
+        name: 'Aputure LS 600d Pro Daylight COB',
+        category: 'lighting',
+        kitId: 'sample-kit-light',
+        serialNumber: 'APU-600D-219',
+        replacementValue: 1890,
+        dayRate: 120,
+        quantity: 1,
+        status: 'ready',
+        notes: 'Rolling case, Light Dome III + grid',
+        maintenanceNotes: '',
+      },
+      {
+        id: 'sample-gear-tubes',
+        name: 'Astera Titan Tube 4-Light Kit',
+        category: 'lighting',
+        kitId: 'sample-kit-light',
+        serialNumber: 'AST-TT4-077',
+        replacementValue: 3400,
+        dayRate: 165,
+        quantity: 1,
+        status: 'out',
+        notes: 'Charging case + CRMX Art7',
+        maintenanceNotes: 'Tube #3 slight scuff on end cap',
+      },
+      {
+        id: 'sample-gear-tripod',
+        name: 'Sachtler Flowtech 75 + Aktiv8 Head',
+        category: 'support',
+        serialNumber: 'SAC-FT75-552',
+        replacementValue: 3650,
+        dayRate: 110,
+        quantity: 1,
+        status: 'ready',
+        notes: 'Mid-level spreader + rubber feet',
+        maintenanceNotes: '',
+      },
+      {
+        id: 'sample-gear-audio',
+        name: 'Sennheiser MKH 416 + Carbon Boom',
+        category: 'audio',
+        serialNumber: 'SEN-416-308',
+        replacementValue: 1350,
+        dayRate: 65,
+        quantity: 1,
+        status: 'service',
+        notes: 'Rycote windshield + 25ft Mogami XLR',
+        maintenanceNotes: 'Check XLR barrel latch before next shoot',
+      },
+    ],
+    crewMeta: {
+      [SAMPLE_STUDIO_CONTACT_IDS[0]]: {
+        contactId: SAMPLE_STUDIO_CONTACT_IDS[0],
+        primaryRole: 'Gaffer',
+        department: 'Lighting',
+        dayRate: 750,
+        kitFee: 350,
+        gearOwned: '3-ton grip van, Aputure 1200d, Skypanel S60',
+        w9OnFile: true,
+        coiOnFile: true,
+        ndaOnFile: true,
+        unionStatus: 'Non-Union',
+        dietary: 'Vegetarian',
+        producerNotes: 'First call for narrative and commercial shoots.',
+      },
+      [SAMPLE_STUDIO_CONTACT_IDS[1]]: {
+        contactId: SAMPLE_STUDIO_CONTACT_IDS[1],
+        primaryRole: 'Production Sound Mixer',
+        department: 'Sound',
+        dayRate: 700,
+        kitFee: 300,
+        gearOwned: 'Sound Devices 833, 4x Lectrosonics lavs, Tentacle Sync',
+        w9OnFile: true,
+        coiOnFile: false,
+        ndaOnFile: true,
+        unionStatus: 'Non-Union',
+        dietary: '',
+        producerNotes: 'Always delivers clean polywav + sound reports.',
+      },
+      [SAMPLE_STUDIO_CONTACT_IDS[2]]: {
+        contactId: SAMPLE_STUDIO_CONTACT_IDS[2],
+        primaryRole: '1st AC / Focus Puller',
+        department: 'Camera',
+        dayRate: 650,
+        kitFee: 150,
+        gearOwned: 'Preston HU3, SmallHD 702, AC cart',
+        w9OnFile: true,
+        coiOnFile: true,
+        ndaOnFile: false,
+        unionStatus: 'IATSE 600',
+        dietary: 'No shellfish',
+        producerNotes: 'Rock solid on Steadicam and handheld days.',
+      },
+      [SAMPLE_STUDIO_CONTACT_IDS[3]]: {
+        contactId: SAMPLE_STUDIO_CONTACT_IDS[3],
+        primaryRole: 'Editor / Colorist',
+        department: 'Post',
+        dayRate: 600,
+        kitFee: 0,
+        gearOwned: 'Resolve Studio + calibrated OLED bay',
+        w9OnFile: false,
+        coiOnFile: false,
+        ndaOnFile: true,
+        unionStatus: 'Non-Union',
+        dietary: '',
+        producerNotes: 'Great pacing for 30s/60s brand spots.',
+      },
+    },
+    clients: [
+      {
+        id: 'sample-client-apex',
+        name: 'Sarah Chen',
+        company: 'Apex Running Co.',
+        email: 'sarah@apexrunning.example',
+        phone: '(312) 555-0165',
+        website: 'apexrunning.example',
+        brandNotes: 'High-contrast natural light, handheld energy, 16:9 + 9:16 social cutdowns.',
+        tags: ['Commercial', 'Retainer'],
+        notes: 'Prefers concise 1-page treatment decks and Net 15 invoices.',
+      },
+      {
+        id: 'sample-client-hearth',
+        name: 'Marcus Reid',
+        company: 'Hearth Coffee Roasters',
+        email: 'marcus@hearthcoffee.example',
+        phone: '(317) 555-0130',
+        website: 'hearthcoffee.example',
+        brandNotes: 'Warm tungsten tones, slow macro pours, acoustic sound design.',
+        tags: ['Brand Doc', 'Local'],
+        notes: 'Quarterly mini-doc series about origin farms & baristas.',
+      },
+    ],
+    locations: [
+      {
+        id: 'sample-loc-foundry',
+        name: 'Old Foundry Brick Loft',
+        address: '820 Industrial Pkwy, Unit 4, Indianapolis, IN',
+        parking: 'Private gated lot — room for 2 grip trucks + 10 crew cars',
+        contactName: 'Dana Holt (Property Manager)',
+        contactPhone: '(317) 555-0199',
+        contactEmail: 'dana@foundryloft.example',
+        dayFee: '$1,200 / 12-hour day',
+        powerNotes: '200A 3-phase camlock in freight hall; 20A circuits on south wall',
+        scoutingNotes: 'Huge east-facing windows — golden morning light 7am–10am. Freight elevator 8ft wide.',
+        tags: ['Loft', 'Daylight', 'Truck Access'],
+      },
+      {
+        id: 'sample-loc-stage',
+        name: 'Midwest Cyc & Insert Stage',
+        address: '1505 West Market St, Indianapolis, IN',
+        parking: 'Roll-up bay door + 12 paved spaces',
+        contactName: 'Ray Morales',
+        contactPhone: '(317) 555-0154',
+        contactEmail: 'bookings@midwestcyc.example',
+        dayFee: '$950 / day (paint refresh $250)',
+        powerNotes: 'Dedicated quiet HVAC + 100A studio tie-in',
+        scoutingNotes: '30x25 pre-lit white cyc, green room, kitchenette, makeup station.',
+        tags: ['Soundstage', 'Cyc Wall', 'Sound-Treated'],
+      },
+    ],
+    legalDocs: [dealMemo, clientAgreement],
+  }
+
+  return { workspace, contacts }
+}

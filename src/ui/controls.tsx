@@ -124,13 +124,26 @@ export function InlineInput({
 }) {
   const [draft, setDraft] = useState(value)
   const [prevValue, setPrevValue] = useState(value)
+  const [flashing, setFlashing] = useState(false)
+  const flashTimer = useRef<number | null>(null)
   if (value !== prevValue) {
     setPrevValue(value)
     setDraft(value)
   }
 
+  useEffect(() => {
+    return () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    }
+  }, [])
+
   function commit(next: string) {
-    if (next !== value) onCommit(next)
+    if (next !== value) {
+      onCommit(next)
+      setFlashing(true)
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+      flashTimer.current = window.setTimeout(() => setFlashing(false), 620)
+    }
   }
 
   return (
@@ -140,7 +153,9 @@ export function InlineInput({
       inputMode={inputMode}
       list={list}
       disabled={disabled}
-      className={['ui-inline-input', className ?? ''].filter(Boolean).join(' ')}
+      className={['ui-inline-input', flashing ? 'is-saved-flash' : '', className ?? '']
+        .filter(Boolean)
+        .join(' ')}
       value={draft}
       placeholder={placeholder}
       aria-label={ariaLabel}
@@ -180,20 +195,35 @@ export function InlineTextarea({
 }) {
   const [draft, setDraft] = useState(value)
   const [prevValue, setPrevValue] = useState(value)
+  const [flashing, setFlashing] = useState(false)
+  const flashTimer = useRef<number | null>(null)
   if (value !== prevValue) {
     setPrevValue(value)
     setDraft(value)
   }
 
+  useEffect(() => {
+    return () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    }
+  }, [])
+
   function commit(next: string) {
-    if (next !== value) onCommit(next)
+    if (next !== value) {
+      onCommit(next)
+      setFlashing(true)
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+      flashTimer.current = window.setTimeout(() => setFlashing(false), 620)
+    }
   }
 
   return (
     <textarea
       id={id}
       rows={rows}
-      className={['ui-inline-textarea', className ?? ''].filter(Boolean).join(' ')}
+      className={['ui-inline-textarea', flashing ? 'is-saved-flash' : '', className ?? '']
+        .filter(Boolean)
+        .join(' ')}
       value={draft}
       placeholder={placeholder}
       aria-label={ariaLabel}

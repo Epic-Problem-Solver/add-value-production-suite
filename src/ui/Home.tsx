@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { pickProjectFile } from '../files/save'
 import {
   DEFAULT_PRESET_ID,
@@ -14,11 +24,18 @@ import {
   type Project,
   type ProjectPresetId,
 } from '../model'
+import { buildLegalTemplate, type StudioSectionId } from '../studio'
 import type { StoredProject } from '../store/db'
 import { copy, deleteProjectConfirm, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { moduleLabels, navPhases } from './modules'
 import type { useProjectLibrary } from './project-library'
+import { ConfirmActionButton, QuietUndoToast } from './studio-primitives'
+import { useStudioWorkspace } from './studio-store'
+import { StudioGear } from './studio/StudioGear'
+import { StudioIdentity } from './studio/StudioIdentity'
+import { StudioLegal } from './studio/StudioLegal'
+import { StudioPeople } from './studio/StudioPeople'
 
 type Library = ReturnType<typeof useProjectLibrary>
 
@@ -34,6 +51,9 @@ export function Home({
   focusHeading: () => void
 }) {
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [studioSection, setStudioSection] = useState<StudioSectionId>('projects')
+  const [selectedLegalDocId, setSelectedLegalDocId] = useState<string | null>(null)
+  const studio = useStudioWorkspace()
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
@@ -143,6 +163,74 @@ export function Home({
   const active = records?.filter((row) => !row.project.archived) ?? []
   const archived = records?.filter((row) => row.project.archived) ?? []
   const shown = archivedOpen ? [...active, ...archived] : active
+  const allProjects = useMemo(() => (records ?? []).map((row) => row.project), [records])
+
+  const hiddenStudio = studio.workspace.profile.hiddenSections
+  const allStudioNav: readonly { id: StudioSectionId; label: string; count?: number }[] = [
+    { id: 'projects', label: 'Projects', count: records !== null ? active.length : undefined },
+    { id: 'gear', label: 'Gear Locker', count: studio.workspace.gearItems.length },
+    {
+      id: 'people',
+      label: 'Crew & Clients',
+      count: studio.contacts.length + studio.workspace.clients.length,
+    },
+    { id: 'legal', label: 'Legal & Contracts', count: studio.workspace.legalDocs.length },
+    { id: 'identity', label: 'Studio Identity' },
+  ]
+  const visibleStudioNav = allStudioNav.filter(
+    (item) => item.id === 'projects' || !hiddenStudio.includes(item.id),
+  )
+
+  const effectiveSection: StudioSectionId = visibleStudioNav.some((item) => item.id === studioSection)
+    ? studioSection
+    : 'projects'
+
+  useEffect(() => {
+    if (effectiveSection === 'projects') return
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey) {
+        if (studio.undo()) event.preventDefault()
+      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+        if (studio.redo()) event.preventDefault()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [effectiveSection, studio])
+
+  function handleDraftLegal(prefill: {
+    kind: 'deal-memo' | 'client-agreement' | 'location-release'
+    partyName: string
+    partyRole: string
+    partyEmail: string
+    partyPhone: string
+    compensation?: string
+  }) {
+    const doc = buildLegalTemplate(prefill.kind, studio.workspace.profile, {
+      partyName: prefill.partyName,
+      partyRole: prefill.partyRole,
+      partyEmail: prefill.partyEmail,
+      partyPhone: prefill.partyPhone,
+      compensation: prefill.compensation,
+    })
+    studio.dispatch({ type: 'add-legal-doc', doc }, `Drafted ${doc.title}`)
+    setSelectedLegalDocId(doc.id)
+    setStudioSection('legal')
+  }
+
+  const showOnboardingDoorway =
+    studio.loaded &&
+    !library.error &&
+    !studio.workspace.profile.onboardingDismissed &&
+    studio.workspace.gearItems.length === 0 &&
+    studio.workspace.clients.length === 0 &&
+    studio.workspace.legalDocs.length === 0
 
   async function chooseProjectFile() {
     try {
@@ -229,51 +317,136 @@ export function Home({
         })
       }}
     >
-      <div className="home-hero ui-card">
-        <div className="home-hero-copy">
-          <span className="meta-pill meta-pill-accent">{copy.homeEyebrow}</span>
-          <p className="home-hero-title">{copy.homeHeroTitle}</p>
-          <p className="home-lead">{copy.homeLead}</p>
-        </div>
-        <div className="home-actions">
-          <button
-            type="button"
-            className="primary"
-            onClick={(event) => {
-              newProjectTrigger.current = event.currentTarget
-              setNewProjectTitle('')
-              setNewProjectOpen(true)
-            }}
-          >
-            {copy.newProject}
-          </button>
-          <button type="button" className="home-action-secondary" onClick={onImport}>
-            {copy.importScript}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void library.ensureSample().then(() => onOpen(library.sampleId))
-            }}
-          >
-            {copy.openSample}
-          </button>
-          <button type="button" onClick={() => void chooseProjectFile()}>
-            {copy.openProjectFile}
-          </button>
-        </div>
-      </div>
-      <input
-        ref={openRef}
-        className="file-input"
-        type="file"
-        tabIndex={-1}
-        aria-hidden="true"
-        accept=".avps,application/zip"
-        onChange={onProjectFile}
-      />
-      {openName ? <p className="file-name">{openName}</p> : null}
-      {library.error ? <p className="error">{copy.projectsUnreadable}</p> : null}
+      <div className="home-studio-shell">
+        <nav className="studio-sidebar" aria-label="Studio tools">
+          <div className="studio-sidebar-head">
+            <span className="phase-pill" data-phase="studio">
+              Studio
+            </span>
+            <button
+              type="button"
+              className="studio-sidebar-name"
+              title="Edit studio identity"
+              onClick={() => setStudioSection('identity')}
+            >
+              {studio.workspace.profile.name.trim() || 'Your Studio'}
+            </button>
+          </div>
+          <ul className="studio-sidebar-list">
+            {visibleStudioNav.map((item) => {
+              const isCurrent = effectiveSection === item.id
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={['studio-nav-btn', isCurrent ? 'is-active' : ''].filter(Boolean).join(' ')}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={() => setStudioSection(item.id)}
+                  >
+                    <span className="studio-nav-label">{item.label}</span>
+                    {item.count !== undefined && item.count > 0 ? (
+                      <span className="studio-nav-count">{item.count}</span>
+                    ) : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="studio-sidebar-foot">
+            <span className="studio-sidebar-hint">Local-first · Auto-saved</span>
+          </div>
+        </nav>
+
+        <div className="home-studio-main">
+          {effectiveSection === 'projects' ? (
+            <>
+              <div className="home-hero ui-card">
+                <div className="home-hero-copy">
+                  <span className="meta-pill meta-pill-accent">{copy.homeEyebrow}</span>
+                  <p className="home-hero-title">{copy.homeHeroTitle}</p>
+                  <p className="home-lead">{copy.homeLead}</p>
+                </div>
+                <div className="home-actions">
+                  <button
+                    type="button"
+                    className="primary studio-tactile-btn"
+                    onClick={(event) => {
+                      newProjectTrigger.current = event.currentTarget
+                      setNewProjectTitle('')
+                      setNewProjectOpen(true)
+                    }}
+                  >
+                    {copy.newProject}
+                  </button>
+                  <button type="button" className="home-action-secondary studio-tactile-btn" onClick={onImport}>
+                    {copy.importScript}
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-tactile-btn"
+                    onClick={() => {
+                      void library.ensureSample().then(() => onOpen(library.sampleId))
+                    }}
+                  >
+                    {copy.openSample}
+                  </button>
+                  <button type="button" className="studio-tactile-btn" onClick={() => void chooseProjectFile()}>
+                    {copy.openProjectFile}
+                  </button>
+                </div>
+              </div>
+              <input
+                ref={openRef}
+                className="file-input"
+                type="file"
+                tabIndex={-1}
+                aria-hidden="true"
+                accept=".avps,application/zip"
+                onChange={onProjectFile}
+              />
+              {openName ? <p className="file-name">{openName}</p> : null}
+              {library.error ? <p className="error">{copy.projectsUnreadable}</p> : null}
+
+              {showOnboardingDoorway ? (
+                <section className="studio-doorway" aria-label="Studio quick start">
+                  <div className="studio-doorway-copy">
+                    <strong className="studio-doorway-title">Manage your studio alongside your films</strong>
+                    <p className="studio-doorway-sub">
+                      Keep owned gear kits, crew &amp; client dossiers, and printable agreements right here — offline, zero setup wizard.
+                    </p>
+                  </div>
+                  <div className="studio-doorway-actions">
+                    <ConfirmActionButton
+                      label="Explore Sample Studio"
+                      confirmedLabel="Sample Ready"
+                      className="primary"
+                      onAction={async () => {
+                        await studio.loadSampleStudio()
+                        setStudioSection('gear')
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="studio-tactile-btn"
+                      onClick={() => {
+                        studio.dispatch({ type: 'update-profile', patch: { onboardingDismissed: true } })
+                        setStudioSection('identity')
+                      }}
+                    >
+                      Set Up My Studio
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() =>
+                        studio.dispatch({ type: 'update-profile', patch: { onboardingDismissed: true } })
+                      }
+                    >
+                      Not now
+                    </button>
+                  </div>
+                </section>
+              ) : null}
 
       <section className="home-projects-section" aria-labelledby="home-projects-heading">
         <div className="home-section-head">
@@ -390,6 +563,32 @@ export function Home({
           </li>
         </ol>
       </section>
+            </>
+          ) : null}
+
+          {effectiveSection === 'gear' ? (
+            <StudioGear studio={studio} projects={allProjects} onProjectCommand={library.change} />
+          ) : null}
+          {effectiveSection === 'people' ? (
+            <StudioPeople
+              studio={studio}
+              projects={allProjects}
+              onProjectCommand={library.change}
+              onDraftLegal={handleDraftLegal}
+            />
+          ) : null}
+          {effectiveSection === 'legal' ? (
+            <StudioLegal studio={studio} projects={allProjects} initialDocId={selectedLegalDocId} />
+          ) : null}
+          {effectiveSection === 'identity' ? <StudioIdentity studio={studio} /> : null}
+        </div>
+      </div>
+
+      <QuietUndoToast
+        banner={studio.undoBanner}
+        onUndo={studio.undo}
+        onDismiss={studio.dismissBanner}
+      />
       {newProjectOpen ? (
         <dialog
           ref={newProjectDialogRef}

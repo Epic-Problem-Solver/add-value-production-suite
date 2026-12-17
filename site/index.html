@@ -1024,6 +1024,285 @@
       </section>
 
       <!-- ==================================================================
+           PRODUCT ROADMAP (Shipped Timeline & Planned Work)
+           ================================================================== -->
+      <section class="section" id="roadmap">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> PUBLIC ROADMAP</p>
+              <h2 class="section-title">What shipped.<br />What's next.</h2>
+            </div>
+            <p class="section-lead">
+              Built in the open with real release dates. Everything shipped is live today in the
+              web app and local build — and every planned addition keeps the core local-first
+              <code>.avps</code> workflow free forever.
+            </p>
+          </div>
+
+          <div class="roadmap-toolbar">
+            <div class="roadmap-filters" role="group" aria-label="Filter roadmap milestones">
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="all" aria-pressed="true">
+                All <span class="roadmap-count">9</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="shipped" aria-pressed="false">
+                Shipped <span class="roadmap-count">5</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="in-progress" aria-pressed="false">
+                In Progress <span class="roadmap-count">1</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="planned" aria-pressed="false">
+                Planned <span class="roadmap-count">3</span>
+              </button>
+            </div>
+
+            <div class="roadmap-doc-links">
+              <a
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CHANGELOG.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Full Changelog ↗
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/roadmap-v2.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Detailed v2 Spec ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="roadmap-timeline" id="roadmap-timeline">
+            <!-- SHIPPED -->
+            <article class="roadmap-item" data-roadmap-status="shipped">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-shipped"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">DEC 3 – 6, 2026</span>
+                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+                </div>
+                <h3 class="roadmap-title">Core Script-to-Call-Sheet Pipeline</h3>
+                <p class="roadmap-desc">
+                  Established the local-first PWA foundation, immutable <code>.avps</code> archive
+                  with 200-step undo, Fountain/Final Draft/PDF/TXT script import, scene locking and
+                  eighths pagination, breakdown tagging, drag-and-drop stripboard, Day Out of Days,
+                  contacts, OpenStreetMap locations, NWS weather, sides, and offline phone call
+                  sheets (&lt; 300 KB).
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">.avps Archive</span>
+                  <span class="badge">Fountain / FDX / PDF</span>
+                  <span class="badge">Breakdown &amp; Stripboard</span>
+                  <span class="badge">Offline Phone Call Sheets</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="shipped">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-shipped"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">DEC 12, 2026</span>
+                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+                </div>
+                <h3 class="roadmap-title">v2 Workflow Suite &amp; Local MCP Server</h3>
+                <p class="roadmap-desc">
+                  Expanded across all five phases: smart screenplay typing, beat cards, and
+                  non-destructive revision merge; split-pane stripboard with conflict and
+                  turnaround engine; storyboard sketchpad, pre-vis animatic sequencer, and 2D floor
+                  plans; department prep checklists, calendar, budget, set log &amp; DPR;
+                  device-adaptive postures, <code>Ctrl+K</code> search, field-pack merge, and the
+                  local <code>avps-mcp</code> server.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Revision Merge</span>
+                  <span class="badge">Split Stripboard &amp; Conflicts</span>
+                  <span class="badge">Pre-vis &amp; Floor Plans</span>
+                  <span class="badge">Set Log &amp; DPR</span>
+                  <span class="badge">avps-mcp Server</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="shipped">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-shipped"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">DEC 13, 2026</span>
+                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+                </div>
+                <h3 class="roadmap-title">v0.1.0 Desktop Launcher &amp; +VPS Branding</h3>
+                <p class="roadmap-desc">
+                  Shipped the first downloadable 6 MB Go desktop launcher for Windows, Linux, and
+                  macOS serving the embedded offline PWA at <code>127.0.0.1:8742</code>, complete
+                  with +VPS visual identity, Windows launcher icon, and installable PWA PNG icons.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Release v0.1.0</span>
+                  <span class="badge">Go Desktop Launcher</span>
+                  <span class="badge">Installable PWA</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="shipped">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-shipped"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">DEC 15, 2026</span>
+                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+                </div>
+                <h3 class="roadmap-title">Warm Studio Theme, Mood Board Canvas &amp; Web App Deploy</h3>
+                <p class="roadmap-desc">
+                  Launched the combined landing site and live <code>/app</code> deployment, refreshed
+                  the interface with the warm 5-phase cinematic theme, added a pan-zoom mood board
+                  whiteboard with sticky notes, color swatches, and frames, plus workspace context
+                  menus and guided empty states.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Live Web App (/app)</span>
+                  <span class="badge">Mood Board Whiteboard</span>
+                  <span class="badge">5-Phase Theme</span>
+                  <span class="badge">Context Menus</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="shipped">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-shipped"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">DEC 16, 2026</span>
+                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+                </div>
+                <h3 class="roadmap-title">Episodic TV, Animation Pipeline, Idea Capture &amp; Presets</h3>
+                <p class="roadmap-desc">
+                  Added episodic TV series support (episodes, shooting blocks, cast tiers), an
+                  animation pipeline with shots, assets, and discipline stages, idea capture with
+                  inline voice memos and doc sidebar, project workspace presets with an in-app
+                  toolkit switcher, and an in-app feedback dialog.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Episodic TV Series</span>
+                  <span class="badge">Animation Pipeline</span>
+                  <span class="badge">Voice-Memo Idea Capture</span>
+                  <span class="badge">Workspace Presets</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- IN PROGRESS -->
+            <article class="roadmap-item" data-roadmap-status="in-progress">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-progress"></span>
+              </div>
+              <div class="roadmap-card roadmap-card-highlight">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">NEXT UP · SYNC1.2</span>
+                  <span class="roadmap-status roadmap-status-progress">In Progress</span>
+                </div>
+                <h3 class="roadmap-title">Periodic Local Multi-Device Sync</h3>
+                <p class="roadmap-desc">
+                  Extending the shipped non-destructive <code>.avps</code> field-pack merge with
+                  optional periodic sync against a linked shared folder or local LAN peer so Phone,
+                  Tablet, and Desktop pick up updates automatically while staying 100% local-first.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Shared Folder / LAN Sync</span>
+                  <span class="badge">Phone · Tablet · Desktop</span>
+                  <span class="badge">Zero Account Required</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- PLANNED -->
+            <article class="roadmap-item" data-roadmap-status="planned">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-planned"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">PLANNED · STAGE M2</span>
+                  <span class="roadmap-status roadmap-status-planned">Planned</span>
+                </div>
+                <h3 class="roadmap-title">Live Browser-Tab MCP Bridge</h3>
+                <p class="roadmap-desc">
+                  An opt-in <code>127.0.0.1</code> WebSocket/SSE bridge in the desktop launcher so
+                  external AI agents can execute validated, <code>Ctrl+Z</code>-undoable commands
+                  live inside your open browser tab without manual file reloads.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Live Undoable MCP</span>
+                  <span class="badge">Localhost-Only Token</span>
+                  <span class="badge">Opt-In</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="planned">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-planned"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">PLANNED · STAGES 10–11</span>
+                  <span class="roadmap-status roadmap-status-planned">Planned</span>
+                </div>
+                <h3 class="roadmap-title">Signed Desktop Installers &amp; Production Templates</h3>
+                <p class="roadmap-desc">
+                  Code-signed Windows and macOS desktop builds (removing SmartScreen and Gatekeeper
+                  warnings), curated starter project templates, in-app About &amp; network
+                  disclosure screens, and non-intrusive release update checks.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">Signed Windows &amp; macOS</span>
+                  <span class="badge">Starter Templates</span>
+                  <span class="badge">Release Polish</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="roadmap-item" data-roadmap-status="planned">
+              <div class="roadmap-rail" aria-hidden="true">
+                <span class="roadmap-dot roadmap-dot-planned"></span>
+              </div>
+              <div class="roadmap-card">
+                <div class="roadmap-card-head">
+                  <span class="roadmap-date">FUTURE · STAGE SYNC2</span>
+                  <span class="roadmap-status roadmap-status-planned">Planned</span>
+                </div>
+                <h3 class="roadmap-title">Optional Hosted Encrypted Cloud Sync</h3>
+                <p class="roadmap-desc">
+                  Opt-in real-time sync relay with end-to-end encrypted project rooms, offline
+                  write queuing for spotty set reception, automated backups, and role-aware crew
+                  views — billed per project owner with cancel anytime, while local
+                  <code>.avps</code> stays free forever.
+                </p>
+                <div class="roadmap-tags">
+                  <span class="badge">E2E Encrypted Rooms</span>
+                  <span class="badge">Offline Write Queue</span>
+                  <span class="badge">Opt-In Only</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
            DOWNLOAD CENTER (Direct GitHub Releases + Checksums)
            ================================================================== -->
       <section class="section" id="download">
@@ -1378,6 +1657,9 @@
                 </a>
               </li>
               <li>
+                <a href="#roadmap">Product Roadmap</a>
+              </li>
+              <li>
                 <a
                   href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CHANGELOG.md"
                   target="_blank"
@@ -1434,11 +1716,12 @@
 
         <div class="footer-colophon">
           <span>ADD VALUE PRODUCTION SUITE (+VPS) · AGPL-3.0-OR-LATER</span>
-          <span>ZERO TELEMETRY · ZERO COOKIES · SELF-HOSTED FONTS</span>
+          <span>APP: ZERO TELEMETRY · ZERO COOKIES · SELF-HOSTED FONTS</span>
         </div>
       </div>
     </footer>
 
     <script src="./app.js" defer></script>
+    <!-- avps:analytics -->
   </body>
 </html>
