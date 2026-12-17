@@ -350,10 +350,15 @@ test('project titles look like buttons, 3-dot menu works, and help tooltips togg
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tooltip')).toHaveCount(0)
 
-  // 3-dot menu opens, passes axe, and closes on Escape
+  // 3-dot menu opens, keeps Group input strictly inside popover, passes axe, and closes on Escape
   await openMenu(page, copy.newProject)
   await expect(page.getByRole('button', { name: copy.renameProject })).toBeVisible()
   await expect(page.getByRole('button', { name: copy.deleteProject })).toBeVisible()
+  const popoverBox = await page.locator('.project-menu-popover').boundingBox()
+  const groupInputBox = await page.getByLabel(copy.group).boundingBox()
+  expect(popoverBox).not.toBeNull()
+  expect(groupInputBox).not.toBeNull()
+  expect(groupInputBox!.x + groupInputBox!.width).toBeLessThanOrEqual(popoverBox!.x + popoverBox!.width)
   await axe(page, 'project 3-dot menu open')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: copy.renameProject })).toHaveCount(0)
