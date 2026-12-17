@@ -109,6 +109,16 @@ test('axe is clean on the shell in both themes and densities', async ({ page }) 
     await page.emulateMedia({ colorScheme: item.scheme })
     await page.goto('/#/settings')
     await expect(page.locator('html')).toHaveAttribute('data-theme', item.scheme)
+    // Wait for theme color/background CSS transitions to finish before axe samples computed styles.
+    await page.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      await Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+          .map((animation) => animation.finished),
+      )
+    })
     const results = await new AxeBuilder({ page }).analyze()
     const bad = results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
     expect(bad, `${item.scheme} ${item.width}`).toEqual([])
