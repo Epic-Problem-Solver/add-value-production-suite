@@ -5,7 +5,7 @@
 # Add Value Production Suite
 
 **Open-source, local-first pre-production for indie film & video shoots.**
-Write or import a script, break it down, schedule your shoot, and export call sheets, sides, and reports — with no account, no subscription, and no cloud server.
+Write or import a script, break it down, schedule your shoot, and export call sheets, sides, and reports — with no account, subscription, or cloud server required.
 
 - **Local-first & offline:** Runs in your browser or as an installed desktop app; your work stays on your machine.
 - **Portable project files:** Save and share everything — script, breakdown, schedule, and media — in a single `.avps` archive.
