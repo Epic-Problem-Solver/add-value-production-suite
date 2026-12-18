@@ -613,7 +613,7 @@ export function searchProject(
     }
   }
 
-  // Calendar events & prep tasks
+  // Calendar events
   if (visible('calendar')) {
     for (const event of project.calendarEvents ?? []) {
       const score = matchTokens(
@@ -636,11 +636,17 @@ export function searchProject(
         })
       }
     }
+  }
+
+  // Production tasks (routes to Task Board when visible, otherwise Calendar)
+  const taskModule = visible('tasks') ? 'tasks' : visible('calendar') ? 'calendar' : null
+  if (taskModule) {
     for (const task of project.prepTasks ?? []) {
       const score = matchTokens(
         [
           [task.title, 9],
           [task.department, 6],
+          [task.assigneeName ?? '', 6],
           [task.notes, 4],
         ],
         tokens,
@@ -650,9 +656,9 @@ export function searchProject(
           id: `task:${task.id}`,
           title: task.title,
           snippet: compact(`${task.department}${task.dueDate ? ` · due ${task.dueDate}` : ''}`),
-          moduleId: 'calendar',
-          phaseLabel: phaseLabelFor('calendar'),
-          sectionLabel: sectionPath('calendar'),
+          moduleId: taskModule,
+          phaseLabel: phaseLabelFor(taskModule),
+          sectionLabel: sectionPath(taskModule),
           score,
         })
       }

@@ -15,6 +15,7 @@ export const moduleKeys = [
   'stripboard',
   'dood',
   'calendar',
+  'tasks',
   'budget',
   'contacts',
   'locations',
@@ -244,13 +245,25 @@ export interface CalendarEventPatch {
   locationId?: Id | null
 }
 
+export const taskStatuses = ['todo', 'in-progress', 'blocked', 'done'] as const
+export type TaskStatus = (typeof taskStatuses)[number]
+
+export interface PrepTaskSubtask {
+  id: Id
+  title: string
+  done: boolean
+}
+
 export interface PrepTask {
   id: Id
   title: string
   department: string
   dueDate?: string
   done: boolean
+  status?: TaskStatus
   assigneeContactId?: Id
+  assigneeName?: string
+  subtasks?: PrepTaskSubtask[]
   notes: string
 }
 
@@ -259,7 +272,10 @@ export interface PrepTaskPatch {
   department?: string
   dueDate?: string | null
   done?: boolean
+  status?: TaskStatus
   assigneeContactId?: Id | null
+  assigneeName?: string | null
+  subtasks?: PrepTaskSubtask[]
   notes?: string
 }
 

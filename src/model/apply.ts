@@ -1488,14 +1488,26 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       const tasks = project.prepTasks ?? []
       assertNewId(tasks, command.task.id, 'prep task')
       assertText(command.task.title, 'Task title')
-      draft.replacePrepTasks([
-        ...tasks,
-        {
-          ...command.task,
-          title: command.task.title.trim(),
-          department: command.task.department.trim(),
-        },
-      ])
+      const added: PrepTask = {
+        ...command.task,
+        title: command.task.title.trim(),
+        department: command.task.department.trim(),
+      }
+      if (added.status !== undefined) {
+        added.done = added.status === 'done'
+      }
+      if (added.assigneeName !== undefined) {
+        const trimmedName = added.assigneeName.trim()
+        if (trimmedName) added.assigneeName = trimmedName
+        else delete added.assigneeName
+      }
+      if (added.subtasks !== undefined) {
+        added.subtasks = added.subtasks.map((sub) => {
+          assertText(sub.title, 'Subtask title')
+          return { ...sub, title: sub.title.trim() }
+        })
+      }
+      draft.replacePrepTasks([...tasks, added])
       return
     }
     case 'update-prep-task': {
@@ -1505,10 +1517,25 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
         task.title = command.patch.title.trim()
       }
       if (command.patch.department !== undefined) task.department = command.patch.department.trim()
-      if (command.patch.done !== undefined) task.done = command.patch.done
+      if (command.patch.status !== undefined) {
+        task.status = command.patch.status
+        task.done = command.patch.status === 'done'
+      } else if (command.patch.done !== undefined) {
+        task.done = command.patch.done
+        if (task.status !== undefined) {
+          task.status = command.patch.done ? 'done' : task.status === 'done' ? 'todo' : task.status
+        }
+      }
       if (command.patch.notes !== undefined) task.notes = command.patch.notes
+      if (command.patch.subtasks !== undefined) {
+        task.subtasks = command.patch.subtasks.map((sub) => {
+          assertText(sub.title, 'Subtask title')
+          return { ...sub, title: sub.title.trim() }
+        })
+      }
       writeOptional(task, 'dueDate', blankToNull(command.patch.dueDate))
       writeOptional(task, 'assigneeContactId', blankToNull(command.patch.assigneeContactId))
+      writeOptional(task, 'assigneeName', blankToNull(command.patch.assigneeName))
       return
     }
     case 'remove-prep-task': {

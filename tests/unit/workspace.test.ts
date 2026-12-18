@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   FILM_MODULE_KEYS,
+  PROJECT_PRESETS,
   apply,
   buildWorkspaceForPreset,
   createProject,
@@ -26,7 +27,13 @@ describe('project workspace presets', () => {
     expect(isWorkspaceCustomized(legacy)).toBe(false)
   })
 
-  it('creates a Short Film Starter project with only Script, Pre-vis, Calendar, and Contacts', () => {
+  it('includes the ideas module in every project preset', () => {
+    for (const preset of PROJECT_PRESETS) {
+      expect(preset.modules).toContain('ideas')
+    }
+  })
+
+  it('creates a Short Film Starter project with Ideas, Script, Pre-vis, Calendar, and Contacts', () => {
     const project = createProject({
       title: 'Weekend Short',
       id: 'p-short',
@@ -34,7 +41,8 @@ describe('project workspace presets', () => {
       preset: 'short-starter',
     })
     expect(project.workspace).toEqual({ preset: 'short-starter', format: 'film' })
-    expect([...resolveVisibleModuleSet(project)]).toEqual(['script', 'previs', 'calendar', 'contacts'])
+    expect([...resolveVisibleModuleSet(project)]).toEqual(['ideas', 'script', 'previs', 'calendar', 'contacts'])
+    expect(isModuleVisible(project, 'ideas')).toBe(true)
     expect(isModuleVisible(project, 'script')).toBe(true)
     expect(isModuleVisible(project, 'previs')).toBe(true)
     expect(isModuleVisible(project, 'calendar')).toBe(true)
@@ -97,7 +105,7 @@ describe('project workspace presets', () => {
     // Legacy set-hidden-modules keeps workspace synced too
     project = apply(project, {
       type: 'set-hidden-modules',
-      hiddenModules: moduleKeys.filter((key) => !['script', 'previs', 'calendar', 'contacts'].includes(key)),
+      hiddenModules: moduleKeys.filter((key) => !['ideas', 'script', 'previs', 'calendar', 'contacts'].includes(key)),
     })
     expect(project.workspace).toEqual({ preset: 'short-starter', format: 'film' })
     expect(isWorkspaceCustomized(project)).toBe(false)

@@ -102,6 +102,7 @@ const ShotLists = lazy(() => import('./ShotLists').then((module) => ({ default: 
 const Sides = lazy(() => import('./Sides').then((module) => ({ default: module.Sides })))
 const Storyboards = lazy(() => import('./Storyboards').then((module) => ({ default: module.Storyboards })))
 const Stripboard = lazy(() => import('./Stripboard').then((module) => ({ default: module.Stripboard })))
+const TaskBoard = lazy(() => import('./TaskBoard').then((module) => ({ default: module.TaskBoard })))
 const StudioBinderImport = lazy(() =>
   import('./StudioBinderImport').then((module) => ({ default: module.StudioBinderImport })),
 )
@@ -181,7 +182,8 @@ const relatedModulesByView: Partial<Record<ViewId, readonly (typeof navItems)[nu
   pipeline: ['storyboards', 'previs', 'elements', 'budget'],
   stripboard: ['dood', 'calendar', 'call-sheets', 'budget'],
   dood: ['stripboard', 'calendar', 'casting', 'budget'],
-  calendar: ['stripboard', 'call-sheets', 'dood', 'contacts'],
+  calendar: ['tasks', 'stripboard', 'call-sheets', 'dood', 'contacts'],
+  tasks: ['calendar', 'contacts', 'stripboard', 'elements'],
   budget: ['stripboard', 'dood', 'reports', 'contacts'],
   contacts: ['call-sheets', 'casting', 'locations'],
   locations: ['location-scout', 'stripboard', 'call-sheets', 'floor-plans'],
@@ -1704,6 +1706,15 @@ export function Shell() {
             ) : null}
             {view === 'calendar' ? (
               <Calendar
+                project={openProject}
+                onCommand={(command) => {
+                  if (!openProject) return
+                  void changeOpenProject(openProject.id, command)
+                }}
+              />
+            ) : null}
+            {view === 'tasks' ? (
+              <TaskBoard
                 project={openProject}
                 onCommand={(command) => {
                   if (!openProject) return

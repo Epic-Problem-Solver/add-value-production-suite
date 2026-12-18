@@ -18,6 +18,7 @@ const phaseForSection: Record<string, string> = {
   Stripboard: 'Plan',
   'Day Out of Days': 'Plan',
   Calendar: 'Plan',
+  'Task board': 'Plan',
   Budget: 'Plan',
   Contacts: 'Plan',
   Locations: 'Plan',

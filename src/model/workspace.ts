@@ -30,7 +30,7 @@ export const FILM_MODULE_KEYS: readonly ModuleKey[] = moduleKeys.filter(
   (key) => key !== 'episodes' && key !== 'pipeline',
 )
 
-const SHORT_STARTER_MODULES: readonly ModuleKey[] = ['script', 'previs', 'calendar', 'contacts']
+const SHORT_STARTER_MODULES: readonly ModuleKey[] = ['ideas', 'script', 'previs', 'calendar', 'contacts']
 
 const ANIMATION_MODULES: readonly ModuleKey[] = [
   'ideas',
@@ -44,6 +44,7 @@ const ANIMATION_MODULES: readonly ModuleKey[] = [
   'casting',
   'pipeline',
   'calendar',
+  'tasks',
   'budget',
   'contacts',
   'sides',
@@ -63,6 +64,7 @@ const STOP_MOTION_MODULES: readonly ModuleKey[] = [
   'casting',
   'pipeline',
   'calendar',
+  'tasks',
   'budget',
   'contacts',
   'set-log',
@@ -86,6 +88,7 @@ const INDIE_FILM_MODULES: readonly ModuleKey[] = [
   'casting',
   'stripboard',
   'calendar',
+  'tasks',
   'budget',
   'contacts',
   'locations',
@@ -107,7 +110,7 @@ export const PROJECT_PRESETS: readonly ProjectPresetDefinition[] = [
     id: 'short-starter',
     name: 'Short Film Starter',
     shortLabel: 'Short Starter',
-    tagline: 'Lean setup for quick shorts: Script, Pre-vis, Calendar, and Contacts.',
+    tagline: 'Lean setup for quick shorts: Ideas, Script, Pre-vis, Calendar, and Contacts.',
     format: 'film',
     modules: SHORT_STARTER_MODULES,
     selectable: true,
@@ -154,7 +157,7 @@ export const PROJECT_PRESETS: readonly ProjectPresetDefinition[] = [
     shortLabel: 'Custom',
     tagline: 'Hand-picked combination of tools tailored to this project.',
     format: 'film',
-    modules: ['script'],
+    modules: ['ideas', 'script'],
     selectable: false,
   },
 ] as const
@@ -257,6 +260,11 @@ export const MODULE_TOOL_META: Record<ModuleKey, ModuleToolMeta> = {
     hasData: (project) =>
       (project.calendarEvents?.length ?? 0) > 0 ||
       project.schedules.some((schedule) => Boolean(schedule.startDate) || (schedule.nonShootDays?.length ?? 0) > 0),
+  },
+  tasks: {
+    key: 'tasks',
+    summary: 'Assign tasks to crew and track progress across Kanban, swimlanes, and list views.',
+    hasData: (project) => (project.prepTasks?.length ?? 0) > 0,
   },
   budget: {
     key: 'budget',

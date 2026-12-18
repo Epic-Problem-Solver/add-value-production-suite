@@ -17,6 +17,7 @@ export const moduleLabels: Record<ModuleKey, string> = {
   stripboard: 'Stripboard',
   dood: 'Day Out of Days',
   calendar: 'Calendar',
+  tasks: 'Task board',
   budget: 'Budget',
   contacts: 'Contacts',
   locations: 'Locations',
@@ -44,7 +45,7 @@ export const navPhases: readonly NavPhase[] = [
     items: ['mood-boards', 'storyboards', 'shot-lists', 'floor-plans', 'location-scout', 'previs'],
   },
   { id: 'breakdown', label: 'Breakdown', shortLabel: 'B', items: ['breakdown', 'elements'] },
-  { id: 'plan', label: 'Plan', shortLabel: 'P', items: ['casting', 'pipeline', 'stripboard', 'dood', 'calendar', 'budget', 'contacts', 'locations'] },
+  { id: 'plan', label: 'Plan', shortLabel: 'P', items: ['casting', 'pipeline', 'stripboard', 'dood', 'calendar', 'tasks', 'budget', 'contacts', 'locations'] },
   { id: 'shoot', label: 'Shoot', shortLabel: 'S', items: ['call-sheets', 'set-log', 'sides', 'reports'] },
   { id: 'project', label: 'Project', shortLabel: 'Pr', items: ['settings'] },
 ]

@@ -145,6 +145,7 @@ export {
   shotLenses,
   shotMovements,
   shotSizes,
+  taskStatuses,
 } from './types'
 export type {
   AnimaticAudioKind,
@@ -245,6 +246,7 @@ export type {
   PrepStatus,
   PrepTask,
   PrepTaskPatch,
+  PrepTaskSubtask,
   PrevisClip,
   PrevisClipKind,
   PrevisFramerate,
@@ -282,4 +284,5 @@ export type {
   Strip,
   TakeLog,
   TakeLogPatch,
+  TaskStatus,
 } from './types'

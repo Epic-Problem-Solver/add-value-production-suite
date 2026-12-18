@@ -47,6 +47,7 @@ import {
   scriptSources,
   shareModes,
   shotComplexities,
+  taskStatuses,
   type Project,
   type Strip,
 } from './types'
@@ -261,13 +262,22 @@ const calendarEventSchema = z
   })
   .refine((event) => !event.endDate || event.endDate >= event.date, 'End date is before start date.')
 
+const prepTaskSubtaskSchema = z.strictObject({
+  id,
+  title: text,
+  done: z.boolean(),
+})
+
 const prepTaskSchema = z.strictObject({
   id,
   title: text,
   department: z.string(),
   dueDate: isoDate.optional(),
   done: z.boolean(),
+  status: z.enum(taskStatuses).optional(),
   assigneeContactId: id.optional(),
+  assigneeName: z.string().optional(),
+  subtasks: z.array(prepTaskSubtaskSchema).optional(),
   notes: z.string(),
 })
 
@@ -1499,7 +1509,10 @@ const prepTaskPatchSchema = z
     department: z.string().optional(),
     dueDate: isoDate.nullable().optional(),
     done: z.boolean().optional(),
+    status: z.enum(taskStatuses).optional(),
     assigneeContactId: id.nullable().optional(),
+    assigneeName: z.string().nullable().optional(),
+    subtasks: z.array(prepTaskSubtaskSchema).optional(),
     notes: z.string().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
