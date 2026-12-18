@@ -3,24 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Add Value Production Suite (+VPS) — Local-First Film &amp; Video Production</title>
+    <title>Add Value Production Suite (+VPS) — Studio &amp; Film Production Software</title>
     <meta
       name="description"
-      content="Open-source, local-first production suite for film, commercial, documentary, and video teams. Write, visualize, break down, schedule, and run on-set production — no account, subscription, or cloud required."
+      content="All-in-one studio management and film production software. Manage crew, gear, and contracts, then take every shoot from script to call sheets and wrap — 100% offline, with no monthly subscription."
     />
     <meta name="theme-color" content="#0f0d0b" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Add Value Production Suite (+VPS)" />
     <meta
       property="og:description"
-      content="Open-source, local-first production suite for film & video teams. Script to wrap — call sheets, sides, set logs, DPRs, and NLE handoff in one portable .avps file."
+      content="Run your studio. Own every shoot. Crew vault, gear locker, scripts, storyboards, stripboards, and offline phone call sheets in one portable file."
     />
     <meta property="og:image" content="./assets/logo-black-bg.svg" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Add Value Production Suite (+VPS)" />
     <meta
       name="twitter:description"
-      content="Local-first, offline-capable film and video production suite. AGPL-3.0 source is free forever. The hosted app and preview downloads are free during the v0.x open beta. At v1.0.0, official builds move to a one-time Polar purchase."
+      content="Studio management and script-to-wrap production software that works 100% offline. Free during the v0.x Open Beta; one-time purchase at v1.0.0."
     />
     <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
@@ -31,7 +31,20 @@
     <a class="skip-link" href="#main">Skip to content</a>
 
     <!-- ====================================================================
-         Sticky Architectural Header
+         Prominent Open Beta Announcement Bar
+         ==================================================================== -->
+    <div class="beta-ribbon" role="region" aria-label="Open beta notice">
+      <div class="beta-ribbon-inner">
+        <span class="beta-ribbon-tag">OPEN BETA · <span data-release-tag>v0.2.0</span></span>
+        <p class="beta-ribbon-text">
+          Free in your browser and on desktop during v0.x — moves to a one-time purchase at v1.0.
+        </p>
+        <a class="beta-ribbon-link" href="#pricing">See beta &amp; pricing plan →</a>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         Sticky Navigation Header
          ==================================================================== -->
     <header class="site-header">
       <div class="header-inner">
@@ -59,9 +72,9 @@
 
         <nav class="header-nav" aria-label="Primary">
           <a href="#workflow">Workflow</a>
-          <a href="#compare">Why Local</a>
-          <a href="#capabilities">Architecture</a>
-          <a href="#mcp">AI / MCP</a>
+          <a href="#features">Studio &amp; Set</a>
+          <a href="#compare">Compare</a>
+          <a href="#pricing">Pricing</a>
           <a href="#download">Download</a>
         </nav>
 
@@ -97,7 +110,7 @@
 
     <main id="main">
       <!-- ==================================================================
-           HERO: Clarity + OS-Detected Download + Brand Monolith
+           HERO: Clear Studio + Production Positioning & Prominent Beta
            ================================================================== -->
       <section class="hero" id="top">
         <div class="container">
@@ -105,30 +118,29 @@
             <div class="hero-copy">
               <div class="hero-status-bar">
                 <span class="hero-status-pill">
-                  <span>RELEASE</span>
+                  <span>OPEN BETA</span>
                   <span data-release-tag>v0.2.0</span>
                 </span>
-                <span>OPEN SOURCE · AGPL-3.0</span>
-                <span>BROWSER PWA + DESKTOP LAUNCHER</span>
+                <span>FREE DURING v0.x</span>
+                <span>NO ACCOUNT REQUIRED</span>
               </div>
 
               <h1 class="hero-title">
-                Production.
-                <span class="hero-title-outline">All of it.</span>
+                Run your studio.
+                <span class="hero-title-outline">Own every shoot.</span>
               </h1>
 
               <p class="hero-subtitle">
-                Write, storyboard, break down, schedule, and run set operations — from first draft
-                through call sheets, sides, set logs, Daily Production Reports, and NLE handoff.
-                Launch instantly in your browser on Mac, Windows, Linux, or tablet — or download the
-                local launcher. Everything stays in one portable <code>.avps</code> file on your
-                own device.
+                All-in-one studio management and film production software. Manage your crew,
+                clients, gear locker, and contracts — then take every project from first script to
+                call sheets and wrap. Everything works offline and saves in one portable file on
+                your own device.
               </p>
 
               <div class="hero-cta-group">
                 <a class="btn btn-primary hero-primary-btn" href="./app/">
-                  <span>Launch Web App</span>
-                  <span class="btn-meta">NO INSTALL · ALL OS</span>
+                  <span>Launch Free Beta</span>
+                  <span class="btn-meta">IN YOUR BROWSER</span>
                   <span aria-hidden="true">→</span>
                 </a>
 
@@ -140,16 +152,16 @@
                   <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                     <path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" />
                   </svg>
-                  <span id="hero-download-label">Download Windows (x64)</span>
+                  <span id="hero-download-label">Download for Windows</span>
                   <span class="btn-meta" id="hero-download-meta">v0.2.0 · 6.2 MB</span>
                 </a>
               </div>
 
               <p class="hero-reassurance">
-                <span>+ Runs 100% locally in your browser</span>
-                <span>+ Works offline</span>
-                <span>+ Open beta: hosted app and preview downloads are free during v0.x</span>
-                <span>+ StudioBinder CSV &amp; Final Draft import</span>
+                <span>+ Works 100% offline</span>
+                <span>+ Zero sign-ups or tracking</span>
+                <span>+ Imports StudioBinder &amp; Final Draft</span>
+                <span>+ Open source (AGPL-3.0)</span>
               </p>
             </div>
           </div>
@@ -163,12 +175,12 @@
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> INTERACTIVE WALKTHROUGH</p>
-              <h2 class="section-title">Five phases.<br />One workspace.</h2>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> INTERACTIVE PREVIEW</p>
+              <h2 class="section-title">Script to wrap.<br />Always in sync.</h2>
             </div>
             <p class="section-lead">
-              Every module reads from the same validated project document. Lock a scene, rename a
-              prop, or move a strip — call sheets, sides, and reports stay in sync.
+              Click through the five production phases below. Change a scene, rename a prop, or
+              move a shoot day — your schedule, sides, and call sheets update automatically.
             </p>
           </div>
 
@@ -210,7 +222,7 @@
                 </svg>
               </span>
               <span class="phase-tab-label">Visualize</span>
-              <span class="phase-tab-meta">Shots · Boards · Pre-vis</span>
+              <span class="phase-tab-meta">Shots · Boards · Floor Plans</span>
             </button>
             <button
               class="phase-tab"
@@ -229,7 +241,7 @@
                 </svg>
               </span>
               <span class="phase-tab-label">Breakdown</span>
-              <span class="phase-tab-meta">Tags · Rules Reader</span>
+              <span class="phase-tab-meta">Tagging · Elements</span>
             </button>
             <button
               class="phase-tab"
@@ -267,7 +279,7 @@
                 </svg>
               </span>
               <span class="phase-tab-label">Shoot</span>
-              <span class="phase-tab-meta">Call Sheets · Sides · DPR</span>
+              <span class="phase-tab-meta">Call Sheets · Sides · Wrap</span>
             </button>
           </div>
 
@@ -279,7 +291,7 @@
                     <span></span><span></span><span></span>
                   </span>
                   <span class="app-topbar-file">NIGHT_SHIFT_PROD.avps</span>
-                  <span class="badge">OFFLINE · LOCALHOST:8742</span>
+                  <span class="badge">SAVED LOCALLY · WORKS OFFLINE</span>
                 </div>
                 <div class="app-topbar-right">
                   <span>Search <span class="kbd">Ctrl+K</span></span>
@@ -337,7 +349,7 @@
                     </ul>
                   </div>
                   <p class="app-sidebar-note" id="sidebar-note">
-                    Imports .fountain, Final Draft (.fdx), text-layer PDF, and plain text.
+                    Import Final Draft, Fountain, PDF, or plain text scripts in seconds.
                   </p>
                 </aside>
 
@@ -350,11 +362,11 @@
                     aria-labelledby="tab-write"
                   >
                     <div class="canvas-head">
-                      <h3 class="canvas-title">Formatted Fountain Screenplay</h3>
+                      <h3 class="canvas-title">Screenplay &amp; Revisions</h3>
                       <div class="canvas-badges">
                         <span class="badge badge-solid">LOCKED · BLUE REV</span>
                         <span class="badge">SCENE 14A</span>
-                        <span class="badge">LETTER · 2 3/8 PGS</span>
+                        <span class="badge">2 3/8 PAGES</span>
                       </div>
                     </div>
 
@@ -379,8 +391,8 @@
                     </div>
 
                     <div class="canvas-footer">
-                      <span>Imports: .fountain · .fdx · text-layer .pdf · .txt</span>
-                      <span>Exports: Paginated Letter / A4 PDF · Fountain</span>
+                      <span>Imports: Final Draft (.fdx) · Fountain · PDF · Plain text</span>
+                      <span>Exports: Formatted Letter / A4 PDF · Fountain</span>
                     </div>
                   </div>
 
@@ -396,7 +408,7 @@
                       <h3 class="canvas-title">Storyboards, Shot Lists &amp; Pre-vis</h3>
                       <div class="canvas-badges">
                         <span class="badge badge-solid">2.39:1 SCOPE</span>
-                        <span class="badge">NLE: FCPXML / EDL / OTIO</span>
+                        <span class="badge">EXPORTS TO RESOLVE / PREMIERE / FCP</span>
                       </div>
                     </div>
 
@@ -414,14 +426,11 @@
                             <line x1="266" y1="0" x2="266" y2="225" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
                             <line x1="0" y1="75" x2="400" y2="75" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
                             <line x1="0" y1="150" x2="400" y2="150" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
-                            <!-- Perspective laundromat lines -->
                             <rect x="24" y="42" width="118" height="140" stroke="currentColor" stroke-width="1.5" />
                             <circle cx="83" cy="112" r="36" stroke="currentColor" stroke-width="1.5" />
                             <circle cx="83" cy="112" r="22" stroke="currentColor" stroke-opacity="0.45" />
-                            <!-- Character silhouette -->
                             <circle cx="255" cy="84" r="18" stroke="currentColor" stroke-width="2" />
                             <path d="M222 184c4-40 16-62 33-62s29 22 33 62" stroke="currentColor" stroke-width="2" />
-                            <!-- Camera dolly arrow -->
                             <path d="M168 198h64m0 0-8-6m8 6-8 6" stroke="currentColor" stroke-width="1.8" />
                             <text x="16" y="24" fill="currentColor" font-family="Courier Prime, monospace" font-size="11" font-weight="700">
                               SHOT 14A · 35MM · DOLLY IN
@@ -474,8 +483,8 @@
                     </div>
 
                     <div class="canvas-footer">
-                      <span>Includes: Mood boards · 2D Floor Plans · Location Scout · Animatic Pre-vis</span>
-                      <span>Exports: Shot List PDF/CSV · NLE Timelines</span>
+                      <span>Includes: Mood Boards · 2D Floor Plans · Location Scout · Animatic Pre-vis</span>
+                      <span>Exports: Shot List PDF/CSV · Editing Timelines</span>
                     </div>
                   </div>
 
@@ -488,7 +497,7 @@
                     hidden
                   >
                     <div class="canvas-head">
-                      <h3 class="canvas-title">Scene Breakdown &amp; Rules Reader</h3>
+                      <h3 class="canvas-title">Scene Breakdown &amp; Smart Suggestions</h3>
                       <div class="canvas-badges">
                         <span class="badge badge-solid">KEYS 1–9 TAGGER</span>
                         <span class="badge">PACE: 4 PGS / DAY</span>
@@ -536,7 +545,7 @@
                         </div>
 
                         <div class="suggestion-box" id="demo-suggestion-box">
-                          <p class="suggestion-head">Script Reader Suggestion (Local Rules)</p>
+                          <p class="suggestion-head">Auto-Detected Element</p>
                           <div class="suggestion-item">
                             <span><strong>SOAKED CANVAS DUFFLE</strong> · PROPS</span>
                             <button class="mini-btn" id="accept-suggestion-btn" type="button">
@@ -548,7 +557,7 @@
                     </div>
 
                     <div class="canvas-footer">
-                      <span>Speaking roles auto-numbered · Merge &amp; rename updates every scene</span>
+                      <span>Speaking roles auto-numbered · Rename once, updates every scene</span>
                       <span>Exports: Breakdown Sheets · Summary · Elements CSV</span>
                     </div>
                   </div>
@@ -564,8 +573,8 @@
                     <div class="canvas-head">
                       <h3 class="canvas-title">Stripboard &amp; Day Out of Days</h3>
                       <div class="canvas-badges">
-                        <span class="badge badge-solid">DRAG / KEYBOARD SORT</span>
-                        <span class="badge">2 SCHEDULE VERSIONS</span>
+                        <span class="badge badge-solid">DRAG TO REORDER</span>
+                        <span class="badge">MULTIPLE SCHEDULE VERSIONS</span>
                       </div>
                     </div>
 
@@ -618,7 +627,7 @@
                     </div>
 
                     <div class="canvas-footer">
-                      <span>Includes: Casting · Budget · Calendar (.ics) · Contacts · Locations</span>
+                      <span>Includes: Casting · Budget · Calendar · Contacts · Locations</span>
                       <span>Exports: One-Liner · Shooting Schedule · DOOD PDF/CSV</span>
                     </div>
                   </div>
@@ -632,11 +641,11 @@
                     hidden
                   >
                     <div class="canvas-head">
-                      <h3 class="canvas-title">On-Set Operations: Call Sheets, Sides &amp; DPR</h3>
+                      <h3 class="canvas-title">Call Sheets, Sides &amp; Daily Wrap Reports</h3>
                       <div class="canvas-badges">
-                        <span class="badge badge-solid">PHONE HTML &lt; 300 KB</span>
+                        <span class="badge badge-solid">OFFLINE PHONE READY</span>
                         <span class="badge">SET LOG &amp; DPR</span>
-                        <span class="badge">GEAR PACKS &amp; RELEASES</span>
+                        <span class="badge">GEAR &amp; RELEASES</span>
                       </div>
                     </div>
 
@@ -660,7 +669,7 @@
                             St. Jude Medical (1.4 mi)
                           </div>
                           <div class="cs-box">
-                            <strong>Forecast (Optional NWS)</strong>
+                            <strong>Weather Forecast</strong>
                             54°F · Clear · Sunset 18:19
                           </div>
                           <div class="cs-box">
@@ -676,8 +685,7 @@
                             OFFLINE PHONE CALL SHEET
                           </p>
                           <p style="margin: 0 0 10px; color: var(--fg-secondary)">
-                            Single self-contained HTML file. Makes <strong>zero network requests</strong>
-                            when cast &amp; crew open it on set.
+                            Opens right on any phone with <strong>no app, no login, and no cell service</strong>.
                           </p>
                           <div class="phone-action-row">
                             <span class="phone-pill">TAP TO CALL</span>
@@ -691,8 +699,8 @@
                     </div>
 
                     <div class="canvas-footer">
-                      <span>Includes: Sides (NOT SHOOTING strikethrough) · Set Log &amp; DPR · Gear Packs · Release Forms</span>
-                      <span>Exports: PDF · Per-Person Zip · Offline Phone HTML · Device Sync</span>
+                      <span>Includes: Sides · Set Log &amp; DPR · Gear Packs · Release Forms</span>
+                      <span>Exports: Printable PDF · Per-Person Zip · Offline Phone Call Sheet</span>
                     </div>
                   </div>
                 </div>
@@ -703,100 +711,18 @@
       </section>
 
       <!-- ==================================================================
-           WHY LOCAL-FIRST + STUDIOBINDER MIGRATION
+           STUDIO MANAGEMENT & ON-SET BENEFITS (Plain English, Zero Jargon)
            ================================================================== -->
-      <section class="section" id="compare">
+      <section class="section" id="features">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> BUILT FOR REAL SETS</p>
-              <h2 class="section-title">Own your production.<br />Not a monthly rental.</h2>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> STUDIO + SET</p>
+              <h2 class="section-title">Built for the office.<br />Built for the set.</h2>
             </div>
             <p class="section-lead">
-              Soundstages, remote locations, commercial agencies, and fast-moving crews shouldn't
-              depend on Wi-Fi or per-seat subscriptions just to run a shoot or log a wrap.
-            </p>
-          </div>
-
-          <div class="compare-grid">
-            <div class="compare-table-wrap">
-              <table class="compare-table">
-                <thead>
-                  <tr>
-                    <th>Requirement</th>
-                    <th>Typical Cloud Suites</th>
-                    <th class="col-vps">+VPS (Local-First)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Pricing</td>
-                    <td class="col-cloud">$29–$99+/mo per seat; projects lock when you cancel</td>
-                    <td class="col-vps">AGPL-3.0 source free forever. Hosted app and preview binaries free during the v0.x open beta. At v1.0.0, official builds are one-time ($19.99 launch, then $29, or $89) with a 30-day refund. Optional $15/mo studio sync only if buyers ask.</td>
-                  </tr>
-                  <tr>
-                    <td>On-Set Access</td>
-                    <td class="col-cloud">Requires login and live connection for edits &amp; exports</td>
-                    <td class="col-vps">100% offline desktop launcher &amp; installed PWA</td>
-                  </tr>
-                  <tr>
-                    <td>File Ownership</td>
-                    <td class="col-cloud">Trapped in proprietary cloud databases</td>
-                    <td class="col-vps">One portable .avps zip archive + JSON / CSV / PDF exports</td>
-                  </tr>
-                  <tr>
-                    <td>Crew Call Sheets</td>
-                    <td class="col-cloud">Email portals requiring crew accounts or cellular data</td>
-                    <td class="col-vps">Per-person PDF zip + self-contained &lt;300 KB phone HTML</td>
-                  </tr>
-                  <tr>
-                    <td>Telemetry</td>
-                    <td class="col-cloud">Analytics, tracking, and third-party scripts</td>
-                    <td class="col-vps">Zero telemetry. Optional OSM/NWS lookups on click only</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <aside class="migration-card">
-              <div>
-                <p class="eyebrow"><span class="eyebrow-plus">+</span> ZERO LOCK-IN</p>
-                <h3 class="migration-title">Switching from StudioBinder or Final Draft?</h3>
-                <p class="migration-text">
-                  Bring your existing scripts, breakdowns, schedules, shot lists, and contacts
-                  straight in from <strong>Settings</strong> — no re-typing from scratch.
-                </p>
-                <div class="import-chips">
-                  <span class="badge">StudioBinder CSV</span>
-                  <span class="badge">Final Draft .FDX</span>
-                  <span class="badge">Fountain .FOUNTAIN</span>
-                  <span class="badge">Text-Layer .PDF</span>
-                  <span class="badge">Plain Text .TXT</span>
-                </div>
-              </div>
-              <div>
-                <a class="btn btn-primary" href="./app/" style="width: 100%">
-                  Launch App &amp; Import Now →
-                </a>
-              </div>
-            </aside>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================================================================
-           SWISS 6-CELL ARCHITECTURE MATRIX
-           ================================================================== -->
-      <section class="section" id="capabilities">
-        <div class="container">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> SYSTEM ARCHITECTURE</p>
-              <h2 class="section-title">Engineered like a<br />field instrument.</h2>
-            </div>
-            <p class="section-lead">
-              No bloated Electron runtime. No cloud backend to break before call time. Just a tiny
-              Go launcher, a strict local PWA, and verifiable open-source code.
+              Most production tools stop at a single shoot and trap your work in the cloud. +VPS
+              runs your whole studio and stays reliable even when the Wi-Fi drops.
             </p>
           </div>
 
@@ -805,13 +731,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">01</span>
-                  <span class="cell-tag">PORTABLE ARCHIVE</span>
+                  <span class="cell-tag">STUDIO HUB</span>
                 </div>
-                <h3 class="cell-title">Single .AVPS File</h3>
+                <h3 class="cell-title">Crew, Clients &amp; Contracts</h3>
                 <p class="cell-body">
-                  Your screenplay, revisions, breakdown elements, stripboard versions, contacts,
-                  storyboards, and embedded media live in one standard zip archive. Copy it to a
-                  thumb drive or sync it however you want.
+                  Keep a master directory of your regular crew, vendors, and clients across every
+                  job. Brand your documents with your studio letterhead and export print-ready
+                  deal memos, talent releases, and contracts.
                 </p>
               </div>
             </article>
@@ -820,13 +746,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">02</span>
-                  <span class="cell-tag">ZERO NETWORK</span>
+                  <span class="cell-tag">EQUIPMENT</span>
                 </div>
-                <h3 class="cell-title">Offline Phone Call Sheets</h3>
+                <h3 class="cell-title">Visual Gear Locker</h3>
                 <p class="cell-body">
-                  Export a single HTML file under 300 KB that crew can open on any phone with zero
-                  signal. Shared phone numbers are tap-to-call, coordinates are tap-to-map, and cast
-                  versions automatically strip crew phone numbers.
+                  Track every camera, lens, light, and audio kit you own with serial numbers and
+                  replacement values. Generate a clean Insurance Equipment Schedule PDF in one
+                  click before a shoot.
                 </p>
               </div>
             </article>
@@ -835,13 +761,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">03</span>
-                  <span class="cell-tag">IMMUTABLE MODEL</span>
+                  <span class="cell-tag">WORKS ANYWHERE</span>
                 </div>
-                <h3 class="cell-title">200-Step Undo &amp; Schema Validation</h3>
+                <h3 class="cell-title">100% Offline Ready</h3>
                 <p class="cell-body">
-                  Every edit is an atomic, Zod-validated command with up to 200 undo steps. Merge or
-                  rename an element once and it stays consistent across scenes, schedules, DOOD, and
-                  exported reports.
+                  Soundstages, basements, and remote locations don't have reliable Wi-Fi. Open your
+                  project on your laptop or tablet and keep editing, scheduling, and printing call
+                  sheets without an internet connection.
                 </p>
               </div>
             </article>
@@ -850,13 +776,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">04</span>
-                  <span class="cell-tag">6.2 MB BINARY</span>
+                  <span class="cell-tag">CREW FRIENDLY</span>
                 </div>
-                <h3 class="cell-title">Localhost Desktop Launcher</h3>
+                <h3 class="cell-title">Zero-Signal Phone Call Sheets</h3>
                 <p class="cell-body">
-                  Double-click one self-contained executable. It binds strictly to
-                  <code>127.0.0.1:8742</code>, opens your browser, and installs as a standalone
-                  Taskbar / Desktop PWA in Chrome or Edge for full offline work.
+                  Send cast and crew a phone-friendly call sheet that opens instantly with no
+                  logins, no apps, and no reception. Numbers are tap-to-call, locations are
+                  tap-to-map, and cast versions hide crew contact info.
                 </p>
               </div>
             </article>
@@ -865,15 +791,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">05</span>
-                  <span class="cell-tag">STATIC-SITE/</span>
+                  <span class="cell-tag">TRUE OWNERSHIP</span>
                 </div>
-                <h3 class="cell-title">Self-Host for Phone &amp; Tablet</h3>
+                <h3 class="cell-title">One Portable Project File</h3>
                 <p class="cell-body">
-                  Every release zip bundles a ready-to-deploy <code>static-site/</code> folder.
-                  Drag it onto Cloudflare Pages, Netlify, or GitHub Pages to run your own private
-                  HTTPS copy on iOS or Android. Optional hosted encrypted sync, backups, and signed
-                  builds (charged per project owner, cancel anytime) are on the roadmap if you'd
-                  rather not maintain a server.
+                  Your script, revisions, breakdowns, schedules, storyboards, and contacts live in
+                  one <code>.avps</code> file on your own drive. Copy it to a hard drive, share it
+                  with a producer, or archive it forever.
                 </p>
               </div>
             </article>
@@ -882,13 +806,13 @@
               <div>
                 <div class="cell-top">
                   <span class="cell-index">06</span>
-                  <span class="cell-tag">PRIVACY DEFAULT</span>
+                  <span class="cell-tag">PRIVATE BY DEFAULT</span>
                 </div>
-                <h3 class="cell-title">Zero Telemetry. Period.</h3>
+                <h3 class="cell-title">Zero Tracking. Ever.</h3>
                 <p class="cell-body">
-                  No account required, no API keys stored in project files, and no background
-                  beacons. OpenStreetMap address/hospital lookups and US National Weather Service
-                  forecasts fire only when you explicitly click.
+                  No accounts, no background analytics, and nothing uploaded to a cloud server.
+                  Optional one-click lookups for local weather, maps, and nearest hospitals only
+                  connect when you ask them to.
                 </p>
               </div>
             </article>
@@ -897,19 +821,594 @@
       </section>
 
       <!-- ==================================================================
-           LOCAL AI / MCP SERVER (avps-mcp)
+           COMPARISON + EASY MIGRATION (Punchy & Scannable)
+           ================================================================== -->
+      <section class="section" id="compare">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> WHY SWITCH</p>
+              <h2 class="section-title">Own your tools.<br />Skip the monthly rent.</h2>
+            </div>
+            <p class="section-lead">
+              Stop paying per-seat fees just to open your own scripts and schedules.
+            </p>
+          </div>
+
+          <div class="compare-grid">
+            <div class="compare-table-wrap">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>What Matters</th>
+                    <th>Typical Cloud Suites</th>
+                    <th class="col-vps">+VPS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Pricing</td>
+                    <td class="col-cloud">$29–$99+/mo per seat; projects lock when you cancel</td>
+                    <td class="col-vps">Free in Open Beta · One-time purchase at v1.0</td>
+                  </tr>
+                  <tr>
+                    <td>Studio Tools</td>
+                    <td class="col-cloud">Separate apps for gear, contacts, and contracts</td>
+                    <td class="col-vps">Crew vault, gear locker &amp; legal docs built in</td>
+                  </tr>
+                  <tr>
+                    <td>On-Set Access</td>
+                    <td class="col-cloud">Requires Wi-Fi and logins to edit or export</td>
+                    <td class="col-vps">Works 100% offline on desktop or tablet</td>
+                  </tr>
+                  <tr>
+                    <td>Your Files</td>
+                    <td class="col-cloud">Trapped inside a cloud database</td>
+                    <td class="col-vps">One portable file on your own drive</td>
+                  </tr>
+                  <tr>
+                    <td>Call Sheets</td>
+                    <td class="col-cloud">Crew portals that break without cell signal</td>
+                    <td class="col-vps">Instant phone call sheets — no login or signal</td>
+                  </tr>
+                  <tr>
+                    <td>Privacy</td>
+                    <td class="col-cloud">Analytics, tracking, and third-party scripts</td>
+                    <td class="col-vps">Zero tracking; one-click weather &amp; map lookups</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <aside class="migration-card">
+              <div>
+                <p class="eyebrow"><span class="eyebrow-plus">+</span> EASY SWITCH</p>
+                <h3 class="migration-title">Moving from StudioBinder or Final Draft?</h3>
+                <p class="migration-text">
+                  Bring your existing scripts, breakdowns, schedules, shot lists, and contacts
+                  straight in from <strong>Settings</strong> — no starting over.
+                </p>
+                <div class="import-chips">
+                  <span class="badge">StudioBinder CSV</span>
+                  <span class="badge">Final Draft (.fdx)</span>
+                  <span class="badge">Fountain</span>
+                  <span class="badge">PDF Scripts</span>
+                  <span class="badge">Plain Text</span>
+                </div>
+              </div>
+              <div>
+                <a class="btn btn-primary" href="./app/" style="width: 100%">
+                  Launch App &amp; Import →
+                </a>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           OPEN BETA & v1.0 PRICING PLAN (Clear, Upfront, Zero Repetition)
+           ================================================================== -->
+      <section class="section" id="pricing">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> OPEN BETA &amp; PRICING</p>
+              <h2 class="section-title">Free during beta.<br />Pay once at v1.0.</h2>
+            </div>
+            <p class="section-lead">
+              No surprises. Here is exactly what is free right now during v0.x and how pricing works
+              when we launch v1.0.0.
+            </p>
+          </div>
+
+          <div class="pricing-grid">
+            <article class="pricing-card pricing-card-active">
+              <div>
+                <div class="pricing-card-head">
+                  <span class="badge badge-solid">AVAILABLE NOW</span>
+                  <span class="pricing-phase">v0.x OPEN BETA</span>
+                </div>
+                <h3 class="pricing-title">Open Beta Access</h3>
+                <p class="pricing-price">$0 <span>during v0.x</span></p>
+                <p class="pricing-desc">
+                  Use the full web app and download preview desktop builds free while we finish
+                  studio features and run real-set testing.
+                </p>
+                <ul class="pricing-list">
+                  <li>Full studio &amp; 5-phase production workspace</li>
+                  <li>Export your <code>.avps</code> files &amp; PDFs anytime</li>
+                  <li>No account, no credit card, no time limit during v0.x</li>
+                </ul>
+              </div>
+              <a class="btn btn-primary" href="./app/" style="width: 100%">
+                Launch Free Beta →
+              </a>
+            </article>
+
+            <article class="pricing-card">
+              <div>
+                <div class="pricing-card-head">
+                  <span class="badge">AT v1.0 LAUNCH</span>
+                  <span class="pricing-phase">ONE-TIME</span>
+                </div>
+                <h3 class="pricing-title">Indie Founder Build</h3>
+                <p class="pricing-price">$19.99 <span>launch · then $29</span></p>
+                <p class="pricing-desc">
+                  Official ready-to-run desktop app for solo filmmakers and indie producers. Pay
+                  once, own it forever.
+                </p>
+                <ul class="pricing-list">
+                  <li>Windows, Linux &amp; Mac ready-to-run downloads</li>
+                  <li>Free updates, no licence keys, no feature locks</li>
+                  <li>Community support &amp; optional supporter credit</li>
+                  <li>30-day no-questions-asked refund guarantee</li>
+                </ul>
+              </div>
+              <span class="pricing-coming">Launches with v1.0.0</span>
+            </article>
+
+            <article class="pricing-card">
+              <div>
+                <div class="pricing-card-head">
+                  <span class="badge">AT v1.0 LAUNCH</span>
+                  <span class="pricing-phase">ONE-TIME</span>
+                </div>
+                <h3 class="pricing-title">Studio Backer Pack</h3>
+                <p class="pricing-price">$89 <span>one-time</span></p>
+                <p class="pricing-desc">
+                  For production houses and agencies who want priority support and want to back
+                  independent film software.
+                </p>
+                <ul class="pricing-list">
+                  <li>Same ungated software &amp; free updates</li>
+                  <li>Priority email support + accounting invoice</li>
+                  <li>Featured Studio Backers credit &amp; website link</li>
+                  <li>30-day no-questions-asked refund guarantee</li>
+                </ul>
+              </div>
+              <span class="pricing-coming">Launches with v1.0.0</span>
+            </article>
+          </div>
+
+          <div class="pricing-notes">
+            <div>
+              <strong>What changes at v1.0?</strong>
+              This website switches from the hosted beta to an interactive sandbox demo (plus free
+              standalone tools like a phone call sheet maker and script page calculator). Make sure
+              to download your <code>.avps</code> files before v1.0.
+            </div>
+            <div>
+              <strong>Open source forever.</strong>
+              The AGPL-3.0 source code stays free on GitHub to build yourself forever — zero
+              licence keys or feature gates. Optional Studio Cloud Sync ($15/mo flat per studio) is
+              planned only if paying studios ask for it.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           DOWNLOAD & ACCESS CENTER
+           ================================================================== -->
+      <section class="section" id="download">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> GET STARTED</p>
+              <h2 class="section-title">Start in your browser.<br />Or download desktop.</h2>
+            </div>
+            <p class="section-lead">
+              Both options run locally on your device and work completely offline. Preview
+              downloads are free during the v0.x Open Beta.
+            </p>
+          </div>
+
+          <div class="browser-banner">
+            <div>
+              <p class="eyebrow">
+                <span class="eyebrow-plus">+</span> FASTEST WAY TO START · MAC, WINDOWS, LINUX &amp; TABLET
+              </p>
+              <h3 class="browser-banner-title">Open Directly in Your Browser</h3>
+              <p class="browser-banner-desc">
+                Nothing to install and no OS security pop-ups. Your work stays saved on your own
+                device — never uploaded to a server. Pin it to your Dock, Taskbar, or Home Screen
+                to use it offline on set.
+              </p>
+              <div class="browser-tips">
+                <span class="badge">Mac Safari: File → Add to Dock</span>
+                <span class="badge">Chrome / Edge: Click Install App</span>
+                <span class="badge">iPad: Share → Add to Home Screen</span>
+              </div>
+            </div>
+            <div class="browser-banner-actions">
+              <a class="btn btn-primary hero-primary-btn" href="./app/">
+                <span>Launch Web App</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <p class="dl-note" style="text-align: center">
+                Saves .avps files directly to your folders in Chrome &amp; Edge, or via standard
+                download in Safari &amp; Firefox.
+              </p>
+            </div>
+          </div>
+
+          <div class="download-meta-bar">
+            <div>
+              <strong>CURRENT BETA:</strong>
+              <span data-release-tag>v0.2.0</span>
+              <span id="release-date" style="color: var(--fg-muted); margin-left: 10px">
+                Published Dec 17, 2026
+              </span>
+            </div>
+            <div>
+              <a
+                id="sha256-link"
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/SHA256SUMS.txt"
+                style="text-decoration: underline; text-underline-offset: 4px"
+              >
+                Checksums ↗
+              </a>
+              &nbsp;·&nbsp;
+              <a
+                id="all-releases-link"
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="text-decoration: underline; text-underline-offset: 4px"
+              >
+                All GitHub Releases ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="download-grid">
+            <!-- WINDOWS -->
+            <article class="dl-card" id="card-windows">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">Windows</h3>
+                    <p class="dl-arch">Windows 10 / 11</p>
+                  </div>
+                  <span class="badge badge-solid" id="badge-windows">DESKTOP</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>Unzip the downloaded folder.</li>
+                  <li>Double-click <code>Production Suite.exe</code>.</li>
+                  <li>
+                    If Windows shows a preview warning, click <strong>More info → Run anyway</strong>
+                    (signed builds arrive at v1.0).
+                  </li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  data-asset="windows-x64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-windows-x64.zip"
+                >
+                  <span>Download for Windows</span>
+                  <span class="btn-meta" data-size="windows-x64">6.2 MB</span>
+                </a>
+                <p class="dl-note">
+                  Opens locally in your browser. Pin to your Taskbar for offline set use.
+                </p>
+              </div>
+            </article>
+
+            <!-- LINUX -->
+            <article class="dl-card" id="card-linux">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">Linux</h3>
+                    <p class="dl-arch">x64 &amp; arm64</p>
+                  </div>
+                  <span class="badge" id="badge-linux">DESKTOP</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>Unzip the archive for your system.</li>
+                  <li>Run <code>chmod +x production-suite &amp;&amp; ./production-suite</code>.</li>
+                  <li>Opens automatically in your default browser for offline work.</li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  data-asset="linux-x64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-linux-x64.zip"
+                >
+                  <span>Download Linux x64</span>
+                  <span class="btn-meta" data-size="linux-x64">6.1 MB</span>
+                </a>
+                <a
+                  class="btn btn-secondary"
+                  data-asset="linux-arm64"
+                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-linux-arm64.zip"
+                >
+                  <span>Download Linux arm64</span>
+                  <span class="btn-meta" data-size="linux-arm64">5.9 MB</span>
+                </a>
+              </div>
+            </article>
+
+            <!-- MACOS -->
+            <article class="dl-card" id="card-macos">
+              <div>
+                <div class="dl-card-head">
+                  <div>
+                    <h3 class="dl-os">macOS</h3>
+                    <p class="dl-arch">Apple Silicon &amp; Intel</p>
+                  </div>
+                  <span class="badge badge-solid" id="badge-macos">WEB APP</span>
+                </div>
+
+                <ol class="dl-steps">
+                  <li>Click <strong>Launch for Mac</strong> below — no security warnings.</li>
+                  <li>
+                    Pin to your Dock in <strong>Safari</strong> (<strong>File → Add to Dock</strong>)
+                    or <strong>Chrome / Edge</strong> (<strong>Install App</strong>).
+                  </li>
+                  <li>Runs offline and saves clean <code>.avps</code> files on your Mac.</li>
+                </ol>
+              </div>
+
+              <div class="dl-actions">
+                <a class="btn btn-primary" href="./app/">
+                  <span>Launch for Mac</span>
+                  <span class="btn-meta">NO INSTALL →</span>
+                </a>
+                <p class="dl-alt-links">
+                  Experimental desktop zips (untested):
+                  <a
+                    data-asset="macos-arm64"
+                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-macos-arm64.zip"
+                  >
+                    Apple Silicon (<span data-size="macos-arm64">6.0 MB</span>)
+                  </a>
+                  ·
+                  <a
+                    data-asset="macos-amd64"
+                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-macos-amd64.zip"
+                  >
+                    Intel (<span data-size="macos-amd64">6.1 MB</span>)
+                  </a>
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <details class="dev-details">
+            <summary class="dev-details-summary">
+              <span>Developer Options: Verify Checksum &amp; Build from Source</span>
+              <span class="dev-details-hint">Expand</span>
+            </summary>
+            <div class="verify-row">
+              <div class="verify-box">
+                <h3 class="verify-title">Verify SHA-256 Checksum</h3>
+                <p class="verify-desc">
+                  Confirm your download matches <code>SHA256SUMS.txt</code> before unzipping.
+                </p>
+                <div class="cmd-inline">
+                  <code id="verify-cmd">Get-FileHash -Algorithm SHA256 .\production-suite-v0.2.0-windows-x64.zip</code>
+                  <button type="button" data-copy-target="verify-cmd">Copy</button>
+                </div>
+              </div>
+
+              <div class="verify-box">
+                <h3 class="verify-title">Run from Source (AGPL-3.0)</h3>
+                <p class="verify-desc">
+                  Requires Node.js 22.13+ (and Go 1.24+ for the desktop launcher). Or download the
+                  <a
+                    data-asset="source"
+                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/source-v0.2.0.zip"
+                    style="text-decoration: underline; text-underline-offset: 4px; font-weight: 700"
+                  >
+                    source archive
+                  </a>.
+                </p>
+                <div class="cmd-inline">
+                  <code id="source-cmd">git clone https://github.com/Epic-Problem-Solver/add-value-production-suite.git &amp;&amp; cd add-value-production-suite &amp;&amp; npm install &amp;&amp; npm run dev</code>
+                  <button type="button" data-copy-target="source-cmd">Copy</button>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           PUBLIC ROADMAP (Clean, Plain English, Compact 2-Column Grid)
+           ================================================================== -->
+      <section class="section" id="roadmap">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> ROADMAP</p>
+              <h2 class="section-title">What's ready.<br />What's next.</h2>
+            </div>
+            <p class="section-lead">
+              We build in the open and ship fast. Here is what you can use today and what is coming
+              before and after v1.0.
+            </p>
+          </div>
+
+          <div class="roadmap-toolbar">
+            <div class="roadmap-filters" role="group" aria-label="Filter roadmap milestones">
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="all" aria-pressed="true">
+                All <span class="roadmap-count">8</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="shipped" aria-pressed="false">
+                Shipped <span class="roadmap-count">4</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="in-progress" aria-pressed="false">
+                In Progress <span class="roadmap-count">2</span>
+              </button>
+              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="planned" aria-pressed="false">
+                Planned <span class="roadmap-count">2</span>
+              </button>
+            </div>
+
+            <div class="roadmap-doc-links">
+              <a
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CHANGELOG.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Full Changelog ↗
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/studio-roadmap.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Studio Roadmap ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="roadmap-grid" id="roadmap-timeline">
+            <article class="roadmap-card" data-roadmap-status="shipped">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">DEC 2026</span>
+                <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+              </div>
+              <h3 class="roadmap-title">Full 5-Phase Production Pipeline</h3>
+              <p class="roadmap-desc">
+                Screenplay editor with revision tracking, storyboards, mood boards, 2D floor plans,
+                script breakdown, drag-and-drop stripboard, Day Out of Days, budget, offline phone
+                call sheets, sides, and Daily Production Reports.
+              </p>
+            </article>
+
+            <article class="roadmap-card" data-roadmap-status="shipped">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">DEC 2026</span>
+                <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+              </div>
+              <h3 class="roadmap-title">Studio Management Hub (Stage 1)</h3>
+              <p class="roadmap-desc">
+                Master Crew &amp; Clients directory, Studio Identity letterhead, Visual Gear Locker
+                with 1-click Insurance Equipment Schedule PDF, live-paper Legal &amp; Contractual
+                documents, and Studio Presets.
+              </p>
+            </article>
+
+            <article class="roadmap-card" data-roadmap-status="shipped">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">DEC 2026</span>
+                <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+              </div>
+              <h3 class="roadmap-title">Episodic TV, Animation &amp; Idea Capture</h3>
+              <p class="roadmap-desc">
+                Support for multi-episode TV series and shooting blocks, animation shot &amp; asset
+                tracking, voice-memo idea capture, and custom workspace presets.
+              </p>
+            </article>
+
+            <article class="roadmap-card" data-roadmap-status="shipped">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">DEC 2026</span>
+                <span class="roadmap-status roadmap-status-shipped">Shipped</span>
+              </div>
+              <h3 class="roadmap-title">Offline Browser App &amp; Desktop Launcher</h3>
+              <p class="roadmap-desc">
+                Run directly in your browser on any device or via the lightweight desktop launcher
+                for Windows and Linux — plus local AI assistant support via MCP.
+              </p>
+            </article>
+
+            <article class="roadmap-card roadmap-card-highlight" data-roadmap-status="in-progress">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">NEXT UP · PRE-v1.0</span>
+                <span class="roadmap-status roadmap-status-progress">In Progress</span>
+              </div>
+              <h3 class="roadmap-title">Studio Slate &amp; Double-Booking Alerts</h3>
+              <p class="roadmap-desc">
+                See shoot dates and holds across every project in one studio calendar, get instant
+                alerts when gear or crew are double-booked, and back up your entire studio in one
+                file.
+              </p>
+            </article>
+
+            <article class="roadmap-card roadmap-card-highlight" data-roadmap-status="in-progress">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">NEXT UP · PRE-v1.0</span>
+                <span class="roadmap-status roadmap-status-progress">In Progress</span>
+              </div>
+              <h3 class="roadmap-title">Local Multi-Device Sync &amp; Signed Builds</h3>
+              <p class="roadmap-desc">
+                Automatic syncing between your phone, tablet, and desktop over local Wi-Fi or a
+                shared folder, plus code-signed Windows and Mac builds for v1.0.
+              </p>
+            </article>
+
+            <article class="roadmap-card" data-roadmap-status="planned">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">PLANNED</span>
+                <span class="roadmap-status roadmap-status-planned">Planned</span>
+              </div>
+              <h3 class="roadmap-title">Client Quotes, Invoices &amp; Drive Vault</h3>
+              <p class="roadmap-desc">
+                Visual client pipeline, live quotes and invoices with private profit margins,
+                1-click project greenlight, and a hard drive / NAS footage tracker with QR labels.
+              </p>
+            </article>
+
+            <article class="roadmap-card" data-roadmap-status="planned">
+              <div class="roadmap-card-head">
+                <span class="roadmap-date">POST-v1.0 · OPT-IN</span>
+                <span class="roadmap-status roadmap-status-planned">Planned</span>
+              </div>
+              <h3 class="roadmap-title">Optional Studio Cloud Sync</h3>
+              <p class="roadmap-desc">
+                Encrypted multi-device sync and hosted client links ($15/mo flat per studio,
+                unlimited crew) — built only if paying studios ask for it.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           OPTIONAL: LOCAL AI ASSISTANT (For Power Users)
            ================================================================== -->
       <section class="section" id="mcp">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> OPTIONAL DEVELOPER POWER</p>
-              <h2 class="section-title">Works with local<br />AI agents via MCP.</h2>
+              <p class="eyebrow"><span class="eyebrow-plus">+</span> OPTIONAL POWER FEATURE</p>
+              <h2 class="section-title">Connect your own<br />local AI assistant.</h2>
             </div>
             <p class="section-lead">
-              Built-in offline Model Context Protocol server (<code>avps-mcp</code>) so Claude
-              Desktop, Cursor, or T3 Code can inspect and safely edit your <code>.avps</code> files
-              on disk.
+              Want AI help without uploading your script to a random web app? Connect Claude
+              Desktop, Cursor, or T3 Code directly to your local <code>.avps</code> files via MCP.
             </p>
           </div>
 
@@ -919,29 +1418,22 @@
                 <li>
                   <span class="mcp-bullet-plus">+</span>
                   <span>
-                    <strong>100% local &amp; schema-safe:</strong> Every write runs through the
-                    exact same Zod command pipeline as the app itself.
+                    <strong>Ask questions &amp; audit schedules:</strong> Spot turnaround issues,
+                    missing props, or cast conflicts in seconds.
                   </span>
                 </li>
                 <li>
                   <span class="mcp-bullet-plus">+</span>
                   <span>
-                    <strong>Crash-safe atomic saves:</strong> Preserves embedded media and writes a
-                    rolling <code>.avps.bak</code> backup before replacing your file.
+                    <strong>Draft shot lists &amp; alternate schedules:</strong> Propose new shoot
+                    orders without overwriting your original plan.
                   </span>
                 </li>
                 <li>
                   <span class="mcp-bullet-plus">+</span>
                   <span>
-                    <strong>16 production tools:</strong> Query scenes, run breakdown suggestions,
-                    flag schedule conflicts, draft shot lists, or propose alternate sorted schedules.
-                  </span>
-                </li>
-                <li>
-                  <span class="mcp-bullet-plus">+</span>
-                  <span>
-                    <strong>Read-only mode:</strong> Append <code>--read-only</code> for pure script
-                    Q&amp;A and schedule auditing with zero write access.
+                    <strong>Safe &amp; reversible:</strong> Runs 100% locally with automatic
+                    backups and an optional read-only mode.
                   </span>
                 </li>
               </ul>
@@ -953,7 +1445,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Read Full MCP Documentation ↗
+                  Read AI / MCP Setup Guide ↗
                 </a>
               </div>
             </div>
@@ -995,7 +1487,7 @@
                     data-mcp-tab="cli"
                     type="button"
                   >
-                    Build &amp; CLI
+                    CLI
                   </button>
                 </div>
                 <button class="copy-btn" id="copy-mcp-btn" type="button">Copy</button>
@@ -1015,621 +1507,7 @@
 }</code></pre>
 
               <div class="mcp-tools-strip">
-                TOOLS: read_script · list_scenes · list_elements · get_schedule · get_dood ·
-                run_script_reader · add_or_tag_element · propose_schedule_version
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================================================================
-           PRODUCT ROADMAP (Shipped Timeline & Planned Work)
-           ================================================================== -->
-      <section class="section" id="roadmap">
-        <div class="container">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> PUBLIC ROADMAP</p>
-              <h2 class="section-title">What shipped.<br />What's next.</h2>
-            </div>
-            <p class="section-lead">
-              Built in the open with real release dates. The AGPL-3.0 source stays free to
-              self-build forever. The hosted web app and preview downloads are free during the
-              v0.x open beta. At v1.0.0, official ready-to-run builds move to Polar and this site
-              becomes an interactive sandbox demo.
-            </p>
-          </div>
-
-          <div class="roadmap-toolbar">
-            <div class="roadmap-filters" role="group" aria-label="Filter roadmap milestones">
-              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="all" aria-pressed="true">
-                All <span class="roadmap-count">12</span>
-              </button>
-              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="shipped" aria-pressed="false">
-                Shipped <span class="roadmap-count">6</span>
-              </button>
-              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="in-progress" aria-pressed="false">
-                In Progress <span class="roadmap-count">2</span>
-              </button>
-              <button class="roadmap-filter-btn" type="button" data-roadmap-filter="planned" aria-pressed="false">
-                Planned <span class="roadmap-count">4</span>
-              </button>
-            </div>
-
-            <div class="roadmap-doc-links">
-              <a
-                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/CHANGELOG.md"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Full Changelog ↗
-              </a>
-              <span aria-hidden="true">·</span>
-              <a
-                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/roadmap-v2.md"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Detailed v2 Spec ↗
-              </a>
-              <span aria-hidden="true">·</span>
-              <a
-                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/blob/main/docs/studio-roadmap.md"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Studio Roadmap ↗
-              </a>
-            </div>
-          </div>
-
-          <div class="roadmap-timeline" id="roadmap-timeline">
-            <!-- SHIPPED -->
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 3 – 6, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">Core Script-to-Call-Sheet Pipeline</h3>
-                <p class="roadmap-desc">
-                  Established the local-first PWA foundation, immutable <code>.avps</code> archive
-                  with 200-step undo, Fountain/Final Draft/PDF/TXT script import, scene locking and
-                  eighths pagination, breakdown tagging, drag-and-drop stripboard, Day Out of Days,
-                  contacts, OpenStreetMap locations, NWS weather, sides, and offline phone call
-                  sheets (&lt; 300 KB).
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">.avps Archive</span>
-                  <span class="badge">Fountain / FDX / PDF</span>
-                  <span class="badge">Breakdown &amp; Stripboard</span>
-                  <span class="badge">Offline Phone Call Sheets</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 12, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">v2 Workflow Suite &amp; Local MCP Server</h3>
-                <p class="roadmap-desc">
-                  Expanded across all five phases: smart screenplay typing, beat cards, and
-                  non-destructive revision merge; split-pane stripboard with conflict and
-                  turnaround engine; storyboard sketchpad, pre-vis animatic sequencer, and 2D floor
-                  plans; department prep checklists, calendar, budget, set log &amp; DPR;
-                  device-adaptive postures, <code>Ctrl+K</code> search, field-pack merge, and the
-                  local <code>avps-mcp</code> server.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Revision Merge</span>
-                  <span class="badge">Split Stripboard &amp; Conflicts</span>
-                  <span class="badge">Pre-vis &amp; Floor Plans</span>
-                  <span class="badge">Set Log &amp; DPR</span>
-                  <span class="badge">avps-mcp Server</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 13, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">v0.1.0 Desktop Launcher &amp; +VPS Branding</h3>
-                <p class="roadmap-desc">
-                  Shipped the first downloadable 6 MB Go desktop launcher for Windows, Linux, and
-                  macOS serving the embedded offline PWA at <code>127.0.0.1:8742</code>, complete
-                  with +VPS visual identity, Windows launcher icon, and installable PWA PNG icons.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Release v0.1.0</span>
-                  <span class="badge">Go Desktop Launcher</span>
-                  <span class="badge">Installable PWA</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 15, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">Warm Studio Theme, Mood Board Canvas &amp; Web App Deploy</h3>
-                <p class="roadmap-desc">
-                  Launched the combined landing site and live <code>/app</code> deployment, refreshed
-                  the interface with the warm 5-phase cinematic theme, added a pan-zoom mood board
-                  whiteboard with sticky notes, color swatches, and frames, plus workspace context
-                  menus and guided empty states.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Live Web App (/app)</span>
-                  <span class="badge">Mood Board Whiteboard</span>
-                  <span class="badge">5-Phase Theme</span>
-                  <span class="badge">Context Menus</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 16, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">Episodic TV, Animation Pipeline, Idea Capture &amp; Presets</h3>
-                <p class="roadmap-desc">
-                  Added episodic TV series support (episodes, shooting blocks, cast tiers), an
-                  animation pipeline with shots, assets, and discipline stages, idea capture with
-                  inline voice memos and doc sidebar, project workspace presets with an in-app
-                  toolkit switcher, and an in-app feedback dialog.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Episodic TV Series</span>
-                  <span class="badge">Animation Pipeline</span>
-                  <span class="badge">Voice-Memo Idea Capture</span>
-                  <span class="badge">Workspace Presets</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="shipped">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-shipped"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">DEC 17, 2026</span>
-                  <span class="roadmap-status roadmap-status-shipped">Shipped</span>
-                </div>
-                <h3 class="roadmap-title">Home Studio Management (Stage S1)</h3>
-                <p class="roadmap-desc">
-                  Upgraded Home into a local-first Studio workspace with a collapsible Studio
-                  sidebar, Studio Presets (Solo Filmmaker, Production House, Stage &amp; Rental),
-                  living Sample Studio onboarding, Studio Identity letterhead editor, Master Crew
-                  &amp; Clients vault, Visual Gear Locker with 1-click Insurance Equipment Schedule
-                  PDF, and live-paper Legal &amp; Contractual documents with PDF export.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Studio Workspace</span>
-                  <span class="badge">Gear Locker &amp; PDF</span>
-                  <span class="badge">Crew &amp; Clients Vault</span>
-                  <span class="badge">Live-Paper Legal Docs</span>
-                  <span class="badge">Studio Identity</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- IN PROGRESS -->
-            <article class="roadmap-item" data-roadmap-status="in-progress">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-progress"></span>
-              </div>
-              <div class="roadmap-card roadmap-card-highlight">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">NEXT UP · STUDIO S2</span>
-                  <span class="roadmap-status roadmap-status-progress">In Progress</span>
-                </div>
-                <h3 class="roadmap-title">Magnetic Studio Slate, Collision Radar &amp; .avps-studio</h3>
-                <p class="roadmap-desc">
-                  Cross-project visual timeline reading live shoot dates from every
-                  <code>.avps</code> stripboard alongside 1st/2nd holds, instant gear/crew/space
-                  double-booking collision radar, global <code>Ctrl+K</code> studio-wide search,
-                  and portable <code>.avps-studio</code> backups.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Cross-Project Slate</span>
-                  <span class="badge">Collision Radar</span>
-                  <span class="badge">Studio Ctrl+K</span>
-                  <span class="badge">.avps-studio Archive</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="in-progress">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-progress"></span>
-              </div>
-              <div class="roadmap-card roadmap-card-highlight">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">NEXT UP · SYNC1.2</span>
-                  <span class="roadmap-status roadmap-status-progress">In Progress</span>
-                </div>
-                <h3 class="roadmap-title">Periodic Local Multi-Device Sync</h3>
-                <p class="roadmap-desc">
-                  Extending the shipped non-destructive <code>.avps</code> field-pack merge with
-                  optional periodic sync against a linked shared folder or local LAN peer so Phone,
-                  Tablet, and Desktop pick up updates automatically while staying 100% local-first.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Shared Folder / LAN Sync</span>
-                  <span class="badge">Phone · Tablet · Desktop</span>
-                  <span class="badge">Zero Account Required</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- PLANNED -->
-            <article class="roadmap-item" data-roadmap-status="planned">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-planned"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">PLANNED · STUDIO S3–S4</span>
-                  <span class="roadmap-status roadmap-status-planned">Planned</span>
-                </div>
-                <h3 class="roadmap-title">Client Pipeline, Live Quotes &amp; Footage Drive Vault</h3>
-                <p class="roadmap-desc">
-                  Visual lead Kanban, live WYSIWYG Quote &amp; Invoice paper canvas with private
-                  Profit Margin X-Ray, 1-click greenlight into <code>.avps</code>, monthly overhead
-                  runway, physical footage drive/NAS/LTO vault with QR spine labels, and touch-first
-                  offline gear pack-out.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Live Quotes &amp; Invoices</span>
-                  <span class="badge">1-Click Greenlight</span>
-                  <span class="badge">Footage Drive Vault</span>
-                  <span class="badge">Offline Gear Pack-Out</span>
-                </div>
-              </div>
-            </article>
-            <article class="roadmap-item" data-roadmap-status="planned">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-planned"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">PLANNED · STAGE M2</span>
-                  <span class="roadmap-status roadmap-status-planned">Planned</span>
-                </div>
-                <h3 class="roadmap-title">Live Browser-Tab MCP Bridge</h3>
-                <p class="roadmap-desc">
-                  An opt-in <code>127.0.0.1</code> WebSocket/SSE bridge in the desktop launcher so
-                  external AI agents can execute validated, <code>Ctrl+Z</code>-undoable commands
-                  live inside your open browser tab without manual file reloads.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Live Undoable MCP</span>
-                  <span class="badge">Localhost-Only Token</span>
-                  <span class="badge">Opt-In</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="planned">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-planned"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">PLANNED · STAGES 10–11</span>
-                  <span class="roadmap-status roadmap-status-planned">Planned</span>
-                </div>
-                <h3 class="roadmap-title">Signed Desktop Installers &amp; Production Templates</h3>
-                <p class="roadmap-desc">
-                  Code-signed Windows and macOS desktop builds (removing SmartScreen and Gatekeeper
-                  warnings), curated starter project templates, in-app About &amp; network
-                  disclosure screens, and non-intrusive release update checks.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">Signed Windows &amp; macOS</span>
-                  <span class="badge">Starter Templates</span>
-                  <span class="badge">Release Polish</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="roadmap-item" data-roadmap-status="planned">
-              <div class="roadmap-rail" aria-hidden="true">
-                <span class="roadmap-dot roadmap-dot-planned"></span>
-              </div>
-              <div class="roadmap-card">
-                <div class="roadmap-card-head">
-                  <span class="roadmap-date">FUTURE · STAGE SYNC2</span>
-                  <span class="roadmap-status roadmap-status-planned">Planned</span>
-                </div>
-                <h3 class="roadmap-title">Optional Hosted Encrypted Cloud Sync</h3>
-                <p class="roadmap-desc">
-                  Opt-in real-time sync relay with end-to-end encrypted project rooms, offline
-                  write queuing for spotty set reception, automated backups, and role-aware crew
-                  views. Post-1.0.0 and only if paying users ask: $15 a month flat per studio.
-                  The AGPL-3.0 source and the local <code>.avps</code> file stay free of licence keys.
-                </p>
-                <div class="roadmap-tags">
-                  <span class="badge">E2E Encrypted Rooms</span>
-                  <span class="badge">Offline Write Queue</span>
-                  <span class="badge">Opt-In Only</span>
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================================================================
-           DOWNLOAD CENTER (Direct GitHub Releases + Checksums)
-           ================================================================== -->
-      <section class="section" id="download">
-        <div class="container">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow"><span class="eyebrow-plus">+</span> BROWSER &amp; DESKTOP</p>
-              <h2 class="section-title">Run in browser.<br />Or download local.</h2>
-            </div>
-            <p class="section-lead">
-              Open beta (v0.2.0). The full app in the browser and the preview desktop launchers
-              on GitHub Releases are free during v0.x. At v1.0.0 those official builds move to
-              Polar, GitHub Releases keep source archives only, and this site switches to an
-              interactive sandbox. Download your <code>.avps</code> projects before then. The
-              AGPL-3.0 source stays free to build yourself.
-            </p>
-          </div>
-
-          <div class="browser-banner">
-            <div>
-              <p class="eyebrow">
-                <span class="eyebrow-plus">+</span> RECOMMENDED · MAC, WINDOWS, LINUX &amp; TABLET
-              </p>
-              <h3 class="browser-banner-title">Full App — Directly in Your Browser</h3>
-              <p class="browser-banner-desc">
-                Zero downloads, zero macOS Gatekeeper or Windows SmartScreen prompts. The app runs
-                entirely inside your browser's local storage — nothing is ever uploaded to GitHub
-                or any server. Install it to your Dock, Taskbar, or Home Screen to work completely
-                offline on set.
-              </p>
-              <div class="browser-tips">
-                <span class="badge">Mac Safari: File → Add to Dock</span>
-                <span class="badge">Chrome / Edge: Install App (in-place .avps save)</span>
-                <span class="badge">iPad / iOS: Share → Add to Home Screen</span>
-              </div>
-            </div>
-            <div class="browser-banner-actions">
-              <a class="btn btn-primary hero-primary-btn" href="./app/">
-                <span>Launch Web App Now</span>
-                <span aria-hidden="true">→</span>
-              </a>
-              <p class="dl-note" style="text-align: center">
-                Saves .avps files directly on disk in Chrome/Edge, or via standard download in
-                Safari &amp; Firefox.
-              </p>
-            </div>
-          </div>
-
-          <div class="download-meta-bar">
-            <div>
-              <strong>LATEST RELEASE:</strong>
-              <span data-release-tag>v0.2.0</span>
-              <span id="release-date" style="color: var(--fg-muted); margin-left: 10px">
-                Published Dec 17, 2026
-              </span>
-            </div>
-            <div>
-              <a
-                id="sha256-link"
-                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/SHA256SUMS.txt"
-                style="text-decoration: underline; text-underline-offset: 4px"
-              >
-                SHA256SUMS.txt ↗
-              </a>
-              &nbsp;·&nbsp;
-              <a
-                id="all-releases-link"
-                href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-                style="text-decoration: underline; text-underline-offset: 4px"
-              >
-                All GitHub Releases ↗
-              </a>
-            </div>
-          </div>
-
-          <div class="download-grid">
-            <!-- WINDOWS -->
-            <article class="dl-card" id="card-windows">
-              <div>
-                <div class="dl-card-head">
-                  <div>
-                    <h3 class="dl-os">Windows</h3>
-                    <p class="dl-arch">Windows 10 / 11 · x64</p>
-                  </div>
-                  <span class="badge badge-solid" id="badge-windows">OFFICIAL</span>
-                </div>
-
-                <ol class="dl-steps">
-                  <li>Unzip <code>production-suite-*-windows-x64.zip</code>.</li>
-                  <li>Double-click <code>Production Suite.exe</code>.</li>
-                  <li>
-                    Unsigned preview builds trigger SmartScreen — click
-                    <strong>More info → Run anyway</strong>.
-                  </li>
-                  <li>
-                    In Edge or Chrome at <code>localhost:8742</code>, click
-                    <strong>Install app</strong> to pin to Taskbar for offline use.
-                  </li>
-                </ol>
-              </div>
-
-              <div class="dl-actions">
-                <a
-                  class="btn btn-primary"
-                  data-asset="windows-x64"
-                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-windows-x64.zip"
-                >
-                  <span>Download Windows x64</span>
-                  <span class="btn-meta" data-size="windows-x64">6.2 MB</span>
-                </a>
-                <p class="dl-note">
-                  Binds 127.0.0.1:8742 only. Use Chrome or Edge to save .avps files in place.
-                </p>
-              </div>
-            </article>
-
-            <!-- LINUX -->
-            <article class="dl-card" id="card-linux">
-              <div>
-                <div class="dl-card-head">
-                  <div>
-                    <h3 class="dl-os">Linux</h3>
-                    <p class="dl-arch">x64 &amp; arm64 · Static Go Binary</p>
-                  </div>
-                  <span class="badge" id="badge-linux">OFFICIAL</span>
-                </div>
-
-                <ol class="dl-steps">
-                  <li>Unzip the archive for your architecture.</li>
-                  <li>Run <code>chmod +x production-suite &amp;&amp; ./production-suite</code>.</li>
-                  <li>
-                    Opens <code>http://localhost:8742</code> via <code>xdg-open</code>. Install as a
-                    desktop PWA in Chromium / Chrome.
-                  </li>
-                </ol>
-              </div>
-
-              <div class="dl-actions">
-                <a
-                  class="btn btn-primary"
-                  data-asset="linux-x64"
-                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-linux-x64.zip"
-                >
-                  <span>Download Linux x64</span>
-                  <span class="btn-meta" data-size="linux-x64">6.1 MB</span>
-                </a>
-                <a
-                  class="btn btn-secondary"
-                  data-asset="linux-arm64"
-                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-linux-arm64.zip"
-                >
-                  <span>Download Linux arm64</span>
-                  <span class="btn-meta" data-size="linux-arm64">5.9 MB</span>
-                </a>
-                <p class="dl-note">arm64 build is CI-tested; works offline in any modern browser.</p>
-              </div>
-            </article>
-
-            <!-- MACOS -->
-            <article class="dl-card" id="card-macos">
-              <div>
-                <div class="dl-card-head">
-                  <div>
-                    <h3 class="dl-os">macOS</h3>
-                    <p class="dl-arch">Apple Silicon &amp; Intel · Browser PWA</p>
-                  </div>
-                  <span class="badge badge-solid" id="badge-macos">WEB APP</span>
-                </div>
-
-                <ol class="dl-steps">
-                  <li>
-                    Click <strong>Launch Web App for Mac</strong> below — no unsigned binary or
-                    Gatekeeper headaches.
-                  </li>
-                  <li>
-                    <strong>Pin to Dock for offline use:</strong> in <strong>Chrome or Edge</strong>
-                    click <strong>Install app</strong> (supports in-place <code>.avps</code> saves),
-                    or in <strong>Safari</strong> choose <strong>File → Add to Dock</strong>.
-                  </li>
-                  <li>
-                    Your projects stay 100% local on your Mac and export cleanly as
-                    <code>.avps</code> archives.
-                  </li>
-                </ol>
-              </div>
-
-              <div class="dl-actions">
-                <a class="btn btn-primary" href="./app/">
-                  <span>Launch Web App for Mac</span>
-                  <span class="btn-meta">OFFLINE PWA →</span>
-                </a>
-                <p class="dl-alt-links">
-                  Experimental unsigned CLI zips (untested):
-                  <a
-                    data-asset="macos-arm64"
-                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-macos-arm64.zip"
-                  >
-                    arm64 (<span data-size="macos-arm64">6.0 MB</span>)
-                  </a>
-                  ·
-                  <a
-                    data-asset="macos-amd64"
-                    href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/production-suite-v0.2.0-macos-amd64.zip"
-                  >
-                    Intel (<span data-size="macos-amd64">6.1 MB</span>)
-                  </a>
-                </p>
-              </div>
-            </article>
-          </div>
-
-          <div class="verify-row">
-            <div class="verify-box">
-              <h3 class="verify-title">Verify SHA-256 Checksum</h3>
-              <p class="verify-desc">
-                Confirm your download matches <code>SHA256SUMS.txt</code> before unzipping
-                (PowerShell on Windows or <code>sha256sum -c</code> on Linux).
-              </p>
-              <div class="cmd-inline">
-                <code id="verify-cmd">Get-FileHash -Algorithm SHA256 .\production-suite-v0.2.0-windows-x64.zip</code>
-                <button type="button" data-copy-target="verify-cmd">Copy</button>
-              </div>
-            </div>
-
-            <div class="verify-box">
-              <h3 class="verify-title">Run from Source</h3>
-              <p class="verify-desc">
-                Requires Node.js 22.13+ (and Go 1.24+ only for building the desktop launcher). Or
-                grab the
-                <a
-                  data-asset="source"
-                  href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases/download/v0.2.0/source-v0.2.0.zip"
-                  style="text-decoration: underline; text-underline-offset: 4px; font-weight: 700"
-                >
-                  source archive
-                </a>.
-              </p>
-              <div class="cmd-inline">
-                <code id="source-cmd">git clone https://github.com/Epic-Problem-Solver/add-value-production-suite.git &amp;&amp; cd add-value-production-suite &amp;&amp; npm install &amp;&amp; npm run dev</code>
-                <button type="button" data-copy-target="source-cmd">Copy</button>
+                16 BUILT-IN TOOLS: Script Q&amp;A · Breakdown Tagging · Schedule Audits · Shot Lists · DOOD
               </div>
             </div>
           </div>
@@ -1642,22 +1520,19 @@
       <section class="closing-cta">
         <div class="container" style="border: none">
           <p class="eyebrow" style="justify-content: center">
-            <span class="eyebrow-plus">+</span> OPEN BETA · AGPL-3.0 SOURCE STAYS FREE
+            <span class="eyebrow-plus">+</span> OPEN BETA <span data-release-tag>v0.2.0</span> · FREE DURING v0.x
           </p>
-          <h2 class="closing-title">Run your next production<br />without renting your own files.</h2>
+          <h2 class="closing-title">Run your next shoot<br />without renting your own files.</h2>
           <p class="closing-sub">
-            v0.x is an open beta: launch the hosted app or download a preview launcher at no
-            charge. At v1.0.0 the same software is a one-time Polar purchase — Indie Founder
-            Build at $19.99 (then $29) or Studio Backer Pack at $89 — with a 30-day
-            no-questions-asked refund. No accounts and no licence keys. A Free Tools section
-            (phone call sheets, script eighths) is planned as a permanent zero-login lead-in.
+            Try the full studio and production suite free in your browser today — no account, no
+            credit card, and no Wi-Fi required on set.
           </p>
           <div class="closing-actions">
             <a class="btn btn-primary hero-primary-btn" href="./app/">
-              Launch Web App →
+              Launch Free Beta →
             </a>
             <a id="closing-download-btn" class="btn btn-secondary hero-primary-btn" href="#download">
-              Download Desktop Launcher (<span data-release-tag>v0.2.0</span>)
+              Download Desktop App (<span data-release-tag>v0.2.0</span>)
             </a>
           </div>
         </div>
@@ -1692,8 +1567,8 @@
               </g>
             </svg>
             <p style="margin: 0; font-size: 13.5px; color: var(--fg-muted); max-width: 280px">
-              Add Value Production Suite. Open-source, local-first production software for film,
-              commercial, and video teams.
+              Add Value Production Suite. Open-source, offline-first studio &amp; film production
+              software.
             </p>
           </div>
 
@@ -1701,9 +1576,9 @@
             <h3 class="footer-heading">Access</h3>
             <ul class="footer-links">
               <li><a href="./app/">Launch Web App →</a></li>
-              <li><a href="#download">Windows (x64)</a></li>
-              <li><a href="#download">Linux (x64 / arm64)</a></li>
-              <li><a href="#download">macOS (Browser PWA)</a></li>
+              <li><a href="#pricing">Open Beta &amp; Pricing</a></li>
+              <li><a href="#download">Windows &amp; Linux Downloads</a></li>
+              <li><a href="#download">Mac Web App Guide</a></li>
               <li>
                 <a
                   href="https://github.com/Epic-Problem-Solver/add-value-production-suite/releases"
@@ -1734,7 +1609,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Local MCP Server ↗
+                  Local AI / MCP Guide ↗
                 </a>
               </li>
               <li>
@@ -1806,7 +1681,7 @@
 
         <div class="footer-colophon">
           <span>ADD VALUE PRODUCTION SUITE (+VPS) · AGPL-3.0-OR-LATER</span>
-          <span>APP: ZERO TELEMETRY · ZERO COOKIES · SELF-HOSTED FONTS</span>
+          <span>ZERO TRACKING · ZERO ACCOUNTS · WORKS OFFLINE</span>
         </div>
       </div>
     </footer>

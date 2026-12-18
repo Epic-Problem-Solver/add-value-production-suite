@@ -92,13 +92,13 @@
       title: 'WRITE',
       modules: ['Ideas', 'Script'],
       active: 'Script',
-      note: 'Imports .fountain, Final Draft (.fdx), text-layer PDF, and plain text.',
+      note: 'Import Final Draft, Fountain, PDF, or plain text scripts in seconds.',
     },
     visualize: {
       title: 'VISUALIZE',
       modules: ['Mood boards', 'Storyboards', 'Shot lists', 'Floor plans', 'Location scout', 'Pre-vis'],
       active: 'Storyboards',
-      note: 'Sketch frames, build shot lists, lay out 2D floor plans, and export NLE timelines.',
+      note: 'Sketch frames, build shot lists, lay out 2D floor plans, and export editing timelines.',
     },
     breakdown: {
       title: 'BREAKDOWN',
@@ -110,13 +110,13 @@
       title: 'PLAN',
       modules: ['Casting', 'Stripboard', 'Day Out of Days', 'Calendar', 'Budget', 'Contacts', 'Locations'],
       active: 'Stripboard',
-      note: 'Drag or keyboard-sort strips, duplicate schedule versions, and export .ics or DOOD.',
+      note: 'Drag strips to reschedule, compare alternate versions, and export schedules or DOOD.',
     },
     shoot: {
       title: 'SHOOT',
       modules: ['Call sheets', 'Set log & DPR', 'Sides', 'Reports'],
       active: 'Call sheets',
-      note: 'Export per-person PDFs, offline phone call sheets (<300 KB), and struck-through sides.',
+      note: 'Export printable PDFs, offline phone call sheets, and struck-through sides.',
     },
   };
 
@@ -357,33 +357,33 @@ node dist-mcp/avps-mcp.mjs --dir /path/to/Projects --read-only`,
 
   const OS_META = {
     'windows-x64': {
-      label: 'Download Windows (x64)',
+      label: 'Download for Windows',
       cardId: 'card-windows',
       badgeId: 'badge-windows',
-      badgeText: 'DETECTED · OFFICIAL',
+      badgeText: 'DETECTED · DESKTOP',
       verifyCmd: (name) => `Get-FileHash -Algorithm SHA256 .\\${name}`,
     },
     'linux-x64': {
-      label: 'Download Linux (x64)',
+      label: 'Download for Linux',
       cardId: 'card-linux',
       badgeId: 'badge-linux',
-      badgeText: 'DETECTED · OFFICIAL',
+      badgeText: 'DETECTED · DESKTOP',
       verifyCmd: () => 'sha256sum -c SHA256SUMS.txt --ignore-missing',
     },
     'linux-arm64': {
-      label: 'Download Linux (arm64)',
+      label: 'Download for Linux (arm64)',
       cardId: 'card-linux',
       badgeId: 'badge-linux',
-      badgeText: 'DETECTED · OFFICIAL',
+      badgeText: 'DETECTED · DESKTOP',
       verifyCmd: () => 'sha256sum -c SHA256SUMS.txt --ignore-missing',
     },
     'macos-arm64': {
-      label: 'Install on Mac (PWA Guide)',
+      label: 'Mac Guide (Pin to Dock)',
       heroHref: '#card-macos',
       heroMeta: 'SAFARI · CHROME · EDGE',
       cardId: 'card-macos',
       badgeId: 'badge-macos',
-      badgeText: 'DETECTED · USE WEB APP',
+      badgeText: 'DETECTED · WEB APP',
       verifyCmd: (name) => `shasum -a 256 ${name}`,
     },
   };
