@@ -100,6 +100,8 @@ export const copy = {
   demoBanner: 'Demo: sample project, read-only. Nothing is saved.',
   getFullBuild: 'Get the full build',
   demoDisabled: 'Not in the demo. Get the full build.',
+  sandboxExportModal:
+    'This sandbox keeps your edits in memory. Buy the official ready-to-run build, or build it from source.',
   portBusy: 'Port 8742 is in use by another program. Close that program and run this again.',
   supportersPrivacy:
     'Names appear only when a buyer asks to be listed. To remove a name, email {address}.',

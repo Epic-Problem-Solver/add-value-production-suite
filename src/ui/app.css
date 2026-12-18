@@ -13896,7 +13896,6 @@ input.ui-doc-blank:focus {
   cursor: pointer;
   transition:
     transform var(--studio-press-duration) ease-out,
-    background-color 140ms ease,
     border-color 140ms ease;
 }
 
@@ -14979,6 +14978,14 @@ input.ui-doc-blank:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
   .studio-tactile-btn,
   .studio-nav-btn,
   .studio-chip-btn,
