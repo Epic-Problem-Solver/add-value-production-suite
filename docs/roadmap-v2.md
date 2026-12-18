@@ -2,7 +2,7 @@
 
 - **Owner:** Micah Beckley, Add Value Studios
 - **Created:** 10 December 2026
-- **Companion to:** [`docs/spec.md`](./spec.md) (MVP stages 0–11) and [`docs/ideas.md`](./ideas.md) (explicit non-goals)
+- **Companion to:** [`docs/spec.md`](./spec.md) (MVP stages 0–11), [`docs/studio-roadmap.md`](./studio-roadmap.md) (Home Studio Management), and [`docs/ideas.md`](./ideas.md) (explicit non-goals)
 
 ## Purpose
 
@@ -25,14 +25,14 @@ This document maps out the **missing pro-filmmaking workflow pieces** inspired b
 
 As v2 modules land, group the sidebar into collapsible StudioBinder-style phases that work seamlessly with the existing **Hide unused features** setting:
 
-| Phase | Built (Stages 0–9) | Planned Additions (v2) |
+| Phase | Built (Stages 0–9 + v2 Shipped) | Planned Additions |
 |---|---|---|
-| **Write** | Script (Fountain editor, title page, snapshots, PDF/Fountain/FDX export) | Smart typing & autocomplete, Scene Navigator, Beat Board / Index Cards, Focus & Page modes, Inline `[[notes]]` panel, Revision colors & non-destructive draft merge, Ideas & voice capture |
-| **Visualize** | Shot Lists, Storyboards (PDF/CSV, frame→shot transfer) | Mood Boards & Lookbooks, In-App Storyboard Sketchpad, Pre-Vis Animatic Sequencer & Test Footage (`Pre-vis`), 2D Camera/Lighting Floor Plans, Location Scout (photos, GPS, notes) |
-| **Breakdown** | Breakdown tagger, Elements manager, Rules estimator | Tag-all occurrences, Department Prep Checklists (status/vendor/photo), Story-Day Wardrobe/HMU Continuity |
-| **Plan** | Stripboard, Contacts, Locations | Cinapse-style Stripboard (dual boards, conflict engine, availability, turnaround, inline cast pills, dim/highlight filters, multi-unit, hold/travel DOOD), Production Calendar, Prep Tasks, Hold-Day Budget Link |
-| **Shoot** | Call Sheets (PDF, per-person zip, phone HTML), Sides, Reports | Shot List ↔ Call Sheet linking, Set Progress / Daily Production Report (DPR), Lite Script Supervisor Continuity Log, Gear Pack Lists, Printable Release Templates |
-| **Project** | Home, Settings, StudioBinder CSV import, Full Archive Export | Local `.avps` MCP Server (M1), Live MCP Bridge (M2), MVP Stage 10–11 operator & launcher layer |
+| **Write** | Script (Fountain editor, smart typing & autocomplete, Scene Navigator, Beat Cards, Focus & Page modes, inline `[[notes]]`, revision colors & non-destructive draft merge, PDF/Fountain/FDX export), Ideas & inline voice memos | — |
+| **Visualize** | Shot Lists, Storyboards (in-app sketchpad, PDF/CSV, frame→shot transfer), Mood Boards pan-zoom whiteboard, Pre-Vis Animatic Sequencer, 2D Camera/Lighting Floor Plans, Location Scout, Animation Pipeline (shots, assets, discipline stages) | — |
+| **Breakdown** | Breakdown tagger, tag-all occurrences, Elements manager, Rules estimator, Department Prep Checklists, Story-Day Wardrobe/HMU Continuity | — |
+| **Plan** | Cinapse-style Stripboard (dual boards, conflict engine, availability, turnaround, inline cast pills, dim/highlight filters, multi-unit, hold/travel DOOD), Episodic TV (episodes, blocks, cast tiers), Casting, Production Calendar, Prep Tasks, Hold-Day Budget Link, Contacts, Locations | Dedicated Project-level Task Board (syncing with Studio Tasks) |
+| **Shoot** | Call Sheets (PDF, per-person zip, phone HTML, shot list link), Sides, Set Progress & Daily Production Report (DPR), Script Supervisor Continuity Log, Gear Pack Lists, Printable Release Templates, Reports | — |
+| **Project & Studio** | Home Studio Management Stage S1 (Studio sidebar, Presets, Gear Locker & Insurance PDF, Crew & Clients Vault, Live-Paper Legal Docs, Studio Identity), Project Workspace Presets, Settings, StudioBinder CSV import, Full Archive Export, Field-Pack Merge (`SYNC1.1`), Local `.avps` MCP Server (`M1`) | Studio Management Stages S2–S5 (see [`docs/studio-roadmap.md`](./studio-roadmap.md)), Periodic Local Sync (`SYNC1.2`), Live MCP Bridge (`M2`), Optional Hosted Sync (`SYNC2`), MVP Stage 10–11 signed launcher & templates |
 
 ---
 
@@ -213,7 +213,10 @@ As v2 modules land, group the sidebar into collapsible StudioBinder-style phases
 7. **Stage P2 (Production Calendar, Prep Tasks & Hold-Day Budget Link)** — *Completed*.
 8. **Stage S1 (On-Set Execution & Daily Production Report)** — *Completed*.
 9. **Stage UX2 (Device-Adaptive Workspace & Full-Project Search)** — *Completed*.
-10. **Stage SYNC1 (Local-First Multi-Device Sync & Field Send/Merge)** — *SYNC1.1 Completed; SYNC1.2 periodic sync next*.
-11. **Stage M2 (Live Browser-Tab MCP Bridge)** — pair with MVP Stages 10–11 launcher work.
-12. **Stage SYNC2 (Optional Hosted Real-Time Sync)** — *Future roadmap*.
-13. **MVP Stages 10–11** (from `docs/spec.md`) — whenever ready to ship public/paid launcher builds.
+10. **Format & UX Expansion (Mood Board Whiteboard, Idea Capture + Voice Memos, Workspace Presets, Episodic TV Series, Animation Pipeline)** — *Completed (15–16 Dec 2026)*.
+11. **Studio Management Stage S1 (Home Studio Sidebar, Gear Locker, Crew & Clients Vault, Legal Docs, Studio Identity)** — *Completed (17 Dec 2026); see [`docs/studio-roadmap.md`](./studio-roadmap.md)*.
+12. **Studio Management Stage S2 (Magnetic Studio Slate, Collision Radar & `.avps-studio`)** — *Next up*.
+13. **Stage SYNC1 (Local-First Multi-Device Sync & Field Send/Merge)** — *SYNC1.1 Completed; SYNC1.2 periodic sync in progress*.
+14. **Stage M2 (Live Browser-Tab MCP Bridge)** — pair with MVP Stages 10–11 launcher work.
+15. **Stage SYNC2 (Optional Hosted Real-Time Sync)** — *Future roadmap*.
+16. **MVP Stages 10–11** (from `docs/spec.md`) — whenever ready to ship public/paid launcher builds.

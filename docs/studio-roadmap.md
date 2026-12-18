@@ -118,24 +118,24 @@ Add a dedicated Studio cinema phase color matching the WCAG AA/AAA contrast rule
 
 ## Phased Build Roadmap
 
-### Stage S1 — Home Studio Sidebar, Tactile Feel, Onboarding & Core Vaults *(Dogfood First)*
-- **S1.1 Home Studio Shell & Tactile Feedback Primitives:**
+### Stage S1 — Home Studio Sidebar, Tactile Feel, Onboarding & Core Vaults *(Completed — 17 Dec 2026)*
+- **S1.1 Home Studio Shell & Tactile Feedback Primitives *(Completed)*:**
   - Upgrade Home into the Studio page (Projects front-and-center + collapsible Studio sidebar).
   - Add `--phase-studio` tokens, Studio Presets (`Solo`, `Production House`, `Stage & Rental`), `db.ts` v5 + `src/studio/` immutable command & undo engine.
   - Ship shared subtle-feedback primitives (1px press settle, button check-morph, 600ms inline save-glow, quiet undo pill, `prefers-reduced-motion` guard).
-- **S1.2 Zero-Wall Onboarding & Living Sample Studio:**
+- **S1.2 Zero-Wall Onboarding & Living Sample Studio *(Completed)*:**
   - One-choice first-run doorway, pre-populated **Sample Studio**, plain-English empty states with 1-click starters, and forgiving drag-and-drop CSV import for crew & gear lists.
-- **S1.3 Studio Identity & Branding:**
+- **S1.3 Studio Identity & Branding *(Completed)*:**
   - Live paper letterhead editor (logo, studio details, default payment & legal terms) automatically shared across Call Sheets, Quotes, Invoices, and Contracts.
-- **S1.4 Master Crew, Client & Contacts Vault:**
+- **S1.4 Master Crew, Client & Contacts Vault *(Completed)*:**
   - Promote existing `contacts`, `companyDepartments`, and `talent` stores into living inline-editable Dossiers (day rates, gear owned, W-9/COI/NDA chips, private notes, worked-on project badges, Client cards) + 1-click *Import into Project*.
-- **S1.5 Visual Gear Locker:**
+- **S1.5 Visual Gear Locker *(Completed)*:**
   - Photo-first nested Kits, 1-line quick-add bar, live Total Insured Value header, **1-Click Insurance Equipment Schedule PDF**, and 1-click import into Project Gear Packs.
-- **S1.6 Legal & Contractual Documents (Live Paper Canvas):**
+- **S1.6 Legal & Contractual Documents (Live Paper Canvas) *(Completed)*:**
   - Built-in editable templates: Crew Deal Memo, Talent Release, Location Release, Client Services Agreement / SOW, Mutual NDA, Equipment Rental Agreement.
   - Auto-populates Studio branding + chosen Crew/Client/Project/Gear details; edit clauses directly on the paper sheet; track status pills (`Draft | Sent | Signed`); export crisp black-on-white PDFs.
 
-### Stage S2 — Magnetic Studio Slate, Collision Radar & `.avps-studio` *(First Paid Launch Milestone)*
+### Stage S2 — Magnetic Studio Slate, Collision Radar & `.avps-studio` *(Next Up — First Paid Launch Milestone)*
 - **S2.1 Magnetic Studio Slate:**
   - Cross-project visual timeline reading live shoot dates from every `.avps` stripboard alongside `Inquiry`, `1st Hold`, `2nd Hold`, and non-project blocks.
   - Drag bars to pencil/reschedule holds in real time.
@@ -178,3 +178,13 @@ Add a dedicated Studio cinema phase color matching the WCAG AA/AAA contrast rule
   - Use early Polar revenue to fund **Azure code signing** (eliminating SmartScreen warnings) and accelerated development.
 - **S5.2 Opt-In Studio Cloud Sync & Live Client Links (`$15/mo flat` per studio):**
   - Real hosted service on Cloudflare Workers: E2E encrypted multi-device sync + hosted client-facing Quote approval links, live Call Sheets with read receipts, and Lookbooks—unlimited crew, zero local lock-in.
+
+---
+
+## Execution Status
+
+1. **Stage S1 (Home Studio Sidebar, Tactile Feel, Onboarding & Core Vaults)** — *Completed (17 Dec 2026)*.
+2. **Stage S2 (Magnetic Studio Slate, Collision Radar & `.avps-studio`)** — *Next up*.
+3. **Stage S3 (Client Pipeline, Live Quote/Invoice Canvas & 1-Click Greenlight)** — *Planned*.
+4. **Stage S4 (Footage Drive Vault, Offline Pack-Out, Spaces & Studio Tasks Bridge)** — *Planned*.
+5. **Stage S5 (Monetization Launch & Optional Flat-Rate Studio Cloud Sync)** — *Planned (Storefront right after S2; Cloud Sync future)*.
