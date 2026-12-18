@@ -46,7 +46,7 @@ describe('nominatim', () => {
     expect(url.searchParams.get('limit')).toBe('1')
     expect(url.searchParams.get('q')).toBe('County barn')
     const headers = new Headers(first.init.headers)
-    expect(headers.get('User-Agent')).toBe('Add Value Production Suite/0.1.0')
+    expect(headers.get('User-Agent')).toBe('Add Value Production Suite/0.2.0')
     expect(first.init.signal).toBeInstanceOf(AbortSignal)
   })
 

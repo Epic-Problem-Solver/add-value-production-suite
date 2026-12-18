@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.2.0 (2026-12-17)
+
+- **Home Studio Management (S1):** Added studio-level People directory, Gear & Equipment locker, Legal & Insurance vault, and Company Identity settings on the Home screen.
+- **Episodic TV Series & Animation Pipelines:** Added multi-episode TV series support (episodes, cross-boarding blocks, cast tiers) and a dedicated Animation pipeline (shots, assets, discipline-specific stages).
+- **Idea Capture & Mood Board Canvas:** Added borderless Idea Capture with inline voice memos and a document sidebar, plus a pan-zoom Mood Board whiteboard with sticky notes, color swatches, and frames.
+- **Workspace Presets & UI Refresh:** Refreshed the app and landing site with the warm 5-phase cinematic theme, project workspace presets, in-app toolkit switcher, custom context menus, centered topbar search, shared UI controls, and guided empty states.
+- **In-App Feedback & Combined Web Deploy:** Added an in-app feedback dialog backed by the Cloudflare Worker GitHub Issues relay (`feedback.addvaluestudios.com`) and combined GitHub Pages landing + `/app` deployment.
+
 ## v0.1.0 (2026-12-13)
 
 - First downloadable desktop launcher release (`Production Suite.exe` for Windows x64, `production-suite` for Linux x64/arm64 and macOS arm64/amd64) embedding the offline-first PWA on `http://localhost:8742` with 192×192 and 512×512 PNG icons for Desktop/Taskbar PWA installation.

@@ -2,7 +2,7 @@
   'use strict';
 
   const REPO = 'Epic-Problem-Solver/add-value-production-suite';
-  const FALLBACK_TAG = 'v0.1.0';
+  const FALLBACK_TAG = 'v0.2.0';
   const FALLBACK_RELEASE_BASE = `https://github.com/${REPO}/releases/download/${FALLBACK_TAG}`;
 
   const state = {
@@ -495,7 +495,7 @@ node dist-mcp/avps-mcp.mjs --dir /path/to/Projects --read-only`,
 
       renderDownloads();
     } catch {
-      // Offline or GitHub API rate-limited — fallback v0.1.0 remains active
+      // Offline or GitHub API rate-limited — fallback v0.2.0 remains active
     }
   }
 
