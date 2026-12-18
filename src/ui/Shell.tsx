@@ -211,6 +211,35 @@ function writeOpenProjectId(id: string | null) {
   }
 }
 
+const BETA_NOTICE_KEY = 'avps-beta-export-notice'
+
+function hostedOpenBeta(): boolean {
+  if (typeof window === 'undefined') return false
+  const host = window.location.hostname
+  return host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]'
+}
+
+function OpenBetaExportNotice() {
+  const [open, setOpen] = useState(
+    () => hostedOpenBeta() && window.localStorage.getItem(BETA_NOTICE_KEY) !== 'dismissed',
+  )
+  if (!open) return null
+  return (
+    <div className="update-banner" role="status">
+      <p>{copy.openBetaExportNotice}</p>
+      <button
+        type="button"
+        onClick={() => {
+          window.localStorage.setItem(BETA_NOTICE_KEY, 'dismissed')
+          setOpen(false)
+        }}
+      >
+        {copy.dismissBetaNotice}
+      </button>
+    </div>
+  )
+}
+
 export function Shell() {
   const [view, setView] = useState<ViewId>(() => viewFromHash(window.location.hash))
   const [openId, setOpenIdState] = useState<string | null>(() => readOpenProjectId())
@@ -1010,6 +1039,7 @@ export function Shell() {
           </button>
         </div>
       ) : null}
+      <OpenBetaExportNotice />
       <div className={view === 'home' ? 'shell home-shell' : 'shell'}>
         <header className="topbar">
           <div className="topbar-left">

@@ -169,15 +169,31 @@ Add a dedicated Studio cinema phase color matching the WCAG AA/AAA contrast rule
 - **S4.5 Studio MCP Tools (`avps-mcp`):**
   - Expose studio-level read/write tools (`get_studio_slate`, `check_availability`, `find_footage_drive`, `draft_quote`) for local AI agents.
 
-### Stage S5 — Monetization Launch & Optional Flat-Rate Studio Cloud Sync
-- **S5.1 Paid Launch & Storefront (Target: Right After S1 + S2):**
-  - Launch Polar official builds with zero local feature gating (AGPL-3.0):
-    - **Indie Founder Build:** `$19.99 launch → $29 one-time` (ready-to-run official build, free updates, community support, supporter credit).
-    - **Studio Backer Pack:** `$89 one-time` (company-card team goodwill for a production house, priority email support, Featured Studio Backers credit + link, accounting invoice).
-  - 90-second launch video + interactive read-only Studio demo on `site/`.
-  - Use early Polar revenue to fund **Azure code signing** (eliminating SmartScreen warnings) and accelerated development.
-- **S5.2 Opt-In Studio Cloud Sync & Live Client Links (`$15/mo flat` per studio):**
-  - Real hosted service on Cloudflare Workers: E2E encrypted multi-device sync + hosted client-facing Quote approval links, live Call Sheets with read receipts, and Lookbooks—unlimited crew, zero local lock-in.
+### Stage S5 — Open beta, v1.0.0 storefront, then optional cloud sync
+
+**Decision 22 (open beta through v1.0.0).** The AGPL-3.0 source is free to self-build forever. The hosted web app and preview desktop binaries are free only during the v0.x open beta (current: v0.2.0). At v1.0.0, official ready-to-run builds move to Polar and the hosted site becomes an interactive sandbox demo.
+
+- **S5.0 Open beta (now, v0.x):**
+  - Keep `/app/` and preview desktop launcher binaries on GitHub Releases free.
+  - Landing page and comparison copy must not promise free hosted access or free official binaries forever.
+  - Non-blocking notice in the hosted app: beta users can download `.avps` projects cleanly before the hosted app becomes a demo.
+- **S5.0b Pre-1.0.0 gate (before Polar and before cutting v1.0.0):**
+  - Run the core pipeline on one real test shoot and fix on-set issues.
+  - Finish Studio Stage S2 (Magnetic Studio Slate, Collision Radar, `.avps-studio`).
+  - Move the site from `github.io` to `productionsuite.addvaluestudios.com`.
+  - Complete Polar solo US seller approval and set up File Downloads plus the supporter checkout disclosure.
+- **S5.1 v1.0.0 launch (Model A):**
+  - GitHub Releases from v1.0.0 onward publish source archives only. Zero feature gating and no licence keys.
+  - `productionsuite.addvaluestudios.com` hosts the landing page, docs, and the Decision 23 sandbox demo (sample project and sample studio).
+  - Polar sells official ready-to-run builds (Windows x64, Linux x64/arm64; Mac arm64/amd64 with an untested, unsupported disclaimer). Both products include a plain **30-day no-questions-asked refund**:
+    - **Indie Founder Build:** `$19.99 launch → $29 one-time` (official build, free updates, community support, opt-in supporter credit).
+    - **Studio Backer Pack:** `$89 one-time` (same software, priority email support, Featured Studio Backers credit and link, accounting invoice).
+  - The first ~6 sales fund Azure Artifact Signing so Windows builds stop showing SmartScreen warnings.
+  - **Decision 23 — interactive sandbox demo.** Visitors can click through phases, edit scenes, drag stripboard cards, and tag breakdown elements in memory. Saving `.avps` files and exporting deliverables (PDFs, CSVs, call sheets, sides, NLE timelines) opens a modal that points to the Polar build, with a secondary link to build from source on GitHub. No timed trials, no accounts, no licence-key checks.
+  - **Decision 23 — free standalone lead-in tools.** A Free Tools section on the landing site hosts single-purpose, zero-login browser utilities built from existing `+VPS` modules. Start with one or two high-utility picks (Offline Phone Call Sheet Generator, Script Eighths and Page-Count Calculator). Each tool works on its own and links quietly to the full suite.
+- **S5.2 Post-1.0.0 — opt-in Studio Cloud Sync (`$15/mo` flat per studio):**
+  - Build this only after paying users ask for it.
+  - Cloudflare Workers: end-to-end encrypted multi-device sync, hosted quote-approval links, live call sheets with read receipts, and lookbooks. Unlimited crew. The local `.avps` workflow stays ungated.
 
 ---
 
@@ -187,4 +203,4 @@ Add a dedicated Studio cinema phase color matching the WCAG AA/AAA contrast rule
 2. **Stage S2 (Magnetic Studio Slate, Collision Radar & `.avps-studio`)** — *Next up*.
 3. **Stage S3 (Client Pipeline, Live Quote/Invoice Canvas & 1-Click Greenlight)** — *Planned*.
 4. **Stage S4 (Footage Drive Vault, Offline Pack-Out, Spaces & Studio Tasks Bridge)** — *Planned*.
-5. **Stage S5 (Monetization Launch & Optional Flat-Rate Studio Cloud Sync)** — *Planned (Storefront right after S2; Cloud Sync future)*.
+5. **Stage S5 (Open beta now; v1.0.0 Polar storefront after the pre-1.0 gate; Cloud Sync after paying users ask)** — *Planned*.
