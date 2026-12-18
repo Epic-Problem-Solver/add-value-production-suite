@@ -6,8 +6,8 @@ import {
   buildStarterIndieGearKit,
   GEAR_CATEGORY_LABELS,
   GEAR_STATUS_LABELS,
+  inferGearCategory,
   parseGearCsv,
-  parseGearQuickInput,
   studioGearCategories,
   studioGearStatuses,
   type StudioGearCategory,
@@ -16,7 +16,7 @@ import {
   type StudioGearStatus,
 } from '../../studio'
 import { InlineInput, SegmentedControl, StepperInput } from '../controls'
-import { ConfirmActionButton, QuickCaptureBar } from '../studio-primitives'
+import { ConfirmActionButton } from '../studio-primitives'
 import type { StudioStoreHandle } from '../studio-store'
 
 type StatusFilter = 'all' | StudioGearStatus
@@ -72,7 +72,7 @@ export function StudioGear({
   const { workspace, dispatch } = studio
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
-  const [newKitName, setNewKitName] = useState('')
+  const [focusId, setFocusId] = useState<string | null>(null)
   const [targetProjectId, setTargetProjectId] = useState<string>(() => projects[0]?.id ?? '')
   const csvRef = useRef<HTMLInputElement>(null)
 
@@ -107,61 +107,38 @@ export function StudioGear({
     })
   }, [query, statusFilter, workspace.gearItems])
 
-  function handleQuickAdd(raw: string): boolean {
-    const parsed = parseGearQuickInput(raw)
-    if (!parsed) return false
-    let kitId: string | undefined
-    let newKit: StudioGearKit | undefined
-    if (parsed.kitName) {
-      const existing = workspace.gearKits.find(
-        (k) => k.name.toLowerCase() === parsed.kitName!.toLowerCase(),
-      )
-      if (existing) {
-        kitId = existing.id
-      } else {
-        kitId = newId()
-        newKit = {
-          id: kitId,
-          name: parsed.kitName,
-          caseLabel: '',
-          dayRate: 0,
-          notes: '',
-        }
-      }
-    }
+  function addBlankGear(kitId?: string) {
+    const id = newId()
     const item: StudioGearItem = {
-      id: newId(),
-      name: parsed.name,
-      category: parsed.category,
+      id,
+      name: '',
+      category: 'camera',
       ...(kitId ? { kitId } : {}),
-      serialNumber: parsed.serialNumber,
-      replacementValue: parsed.replacementValue,
-      dayRate: parsed.dayRate,
-      quantity: parsed.quantity,
+      serialNumber: '',
+      replacementValue: 0,
+      dayRate: 0,
+      quantity: 1,
       status: 'ready',
       notes: '',
       maintenanceNotes: '',
     }
-    if (newKit) {
-      dispatch({ type: 'add-gear-items', items: [item], kits: [newKit] }, `Added ${item.name} to ${newKit.name}`)
-    } else {
-      dispatch({ type: 'add-gear-item', item }, `Added ${item.name}`)
-    }
-    return true
+    setStatusFilter('all')
+    setSearch('')
+    dispatch({ type: 'add-gear-item', item }, 'Added gear item')
+    setFocusId(id)
   }
 
-  function addKit() {
-    const name = newKitName.trim()
-    if (!name) return
+  function addBlankKit() {
+    const id = newId()
     const kit: StudioGearKit = {
-      id: newId(),
-      name,
+      id,
+      name: '',
       caseLabel: '',
       dayRate: 0,
       notes: '',
     }
-    dispatch({ type: 'add-gear-kit', kit }, `Created kit ${name}`)
-    setNewKitName('')
+    dispatch({ type: 'add-gear-kit', kit }, 'Created new kit')
+    setFocusId(id)
   }
 
   function loadStarterKit() {
@@ -205,7 +182,7 @@ export function StudioGear({
         type: 'add-gear-item',
         item: {
           id: newId(),
-          name: item.name,
+          name: item.name.trim() || 'Untitled Gear',
           department: categoryToDepartment(item.category),
           ownership: 'owned',
           vendor: workspace.profile.name.trim() || 'Studio Owned',
@@ -233,49 +210,37 @@ export function StudioGear({
         <div>
           <h2 className="studio-section-heading">Gear Locker</h2>
           <p className="studio-section-sub">
-            Organize owned kits, track insured replacement value, and export a broker-ready equipment schedule in one click.
+            Click any item to edit inline, organize kits, and export a broker-ready insurance schedule.
           </p>
         </div>
         <div className="studio-bar-actions">
-          <div className="studio-metric-strip">
-            <span className="meta-pill meta-pill-accent">
-              Insured: {formatCurrency(insuredTotal)}
-            </span>
-            <span className="meta-pill">{totalUnits} units</span>
-            {serviceCount > 0 ? (
-              <span className="meta-pill studio-pill-warn">{serviceCount} needs service</span>
-            ) : null}
-          </div>
+          <button type="button" className="primary studio-tactile-btn" onClick={() => addBlankGear()}>
+            + Add Gear
+          </button>
+          <button type="button" className="studio-tactile-btn" onClick={addBlankKit}>
+            + New Kit
+          </button>
           <ConfirmActionButton
             label="Export Insurance PDF"
             confirmedLabel="PDF Saved"
             busyLabel="Building PDF…"
-            className="primary"
             disabled={workspace.gearItems.length === 0}
             onAction={handleExportInsurancePdf}
           />
         </div>
       </div>
 
-      {/* 1-Line Quick Add Bar */}
-      <QuickCaptureBar
-        placeholder="Quick add gear: Sony FX6 #SN042 $6000 $250/d @A-Cam"
-        ariaLabel="Quick add gear item"
-        submitLabel="Add Gear"
-        hint="Use #serial, $value, $rate/d, xQty, @KitName — or tap a starter:"
-        chips={[
-          { label: '+ Camera Body', fillText: 'Sony FX6 #SN042 $6000 $250/d @A-Cam' },
-          { label: '+ Key Light', fillText: 'Aputure 600d Pro #AP600 $1890 $120/d @Lighting' },
-          { label: '+ Shotgun Mic', fillText: 'Sennheiser MKH 416 #MK416 $1000 $55/d @Audio' },
-          ...(workspace.gearItems.length === 0
-            ? [{ label: 'Load Starter Indie Kit', onClick: loadStarterKit }]
-            : []),
-        ]}
-        onSubmit={handleQuickAdd}
-      />
-
-      {/* Filter + Kit Creation + CSV Strip */}
+      {/* Summary & Calm Filter Toolbar */}
       <div className="studio-toolbar-row">
+        <div className="studio-metric-strip">
+          <span className="meta-pill meta-pill-accent">
+            Insured: {formatCurrency(insuredTotal)}
+          </span>
+          <span className="meta-pill">{totalUnits} units</span>
+          {serviceCount > 0 ? (
+            <span className="meta-pill studio-pill-warn">{serviceCount} needs service</span>
+          ) : null}
+        </div>
         <SegmentedControl<StatusFilter>
           value={statusFilter}
           options={STATUS_FILTER_OPTIONS}
@@ -288,33 +253,9 @@ export function StudioGear({
           className="studio-search-input"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search gear or serial #…"
+          placeholder="Filter gear or serial #…"
           aria-label="Search gear"
         />
-        <div className="studio-inline-create">
-          <input
-            type="text"
-            className="studio-mini-input"
-            value={newKitName}
-            onChange={(e) => setNewKitName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addKit()
-              }
-            }}
-            placeholder="New Kit / Case…"
-            aria-label="New kit name"
-          />
-          <button
-            type="button"
-            className="studio-tactile-btn"
-            disabled={newKitName.trim().length === 0}
-            onClick={addKit}
-          >
-            + Kit
-          </button>
-        </div>
         {activeProjects.length > 0 ? (
           <label className="studio-target-select-wrap">
             <span className="studio-target-label">Pack to:</span>
@@ -349,7 +290,7 @@ export function StudioGear({
         <div className="guided-empty-card studio-empty-card">
           <p>Your Gear Locker is ready.</p>
           <p className="help">
-            Type your first camera above, import a spreadsheet CSV, or drop in a ready-made Starter Indie Camera Kit.
+            Click + Add Gear to start inline, import an existing CSV, or load a Starter Indie Camera Kit.
           </p>
           <div className="studio-empty-actions">
             <ConfirmActionButton
@@ -369,19 +310,26 @@ export function StudioGear({
         </div>
       ) : (
         <div className="studio-kit-stack">
-          {/* Nested Kit Groups */}
+          {/* Nested Kit Cards */}
           {workspace.gearKits.map((kit) => {
             const kitItems = filteredItems.filter((item) => item.kitId === kit.id)
             const kitValue = totalInsuredValue(workspace.gearItems.filter((i) => i.kitId === kit.id))
             return (
-              <section key={kit.id} className="studio-kit-card" aria-label={`Kit ${kit.name}`}>
+              <section
+                key={kit.id}
+                className="studio-kit-card"
+                aria-label={`Kit ${kit.name || 'Untitled Kit'}`}
+              >
                 <header className="studio-kit-head">
                   <div className="studio-kit-title-group">
                     <InlineInput
                       value={kit.name}
-                      onCommit={(name) =>
+                      autoFocus={focusId === kit.id}
+                      onCommit={(name) => {
+                        if (focusId === kit.id) setFocusId(null)
                         dispatch({ type: 'update-gear-kit', kitId: kit.id, patch: { name } })
-                      }
+                      }}
+                      placeholder="Kit name (e.g. A-Cam Package)"
                       ariaLabel="Kit name"
                       className="studio-kit-name"
                     />
@@ -390,7 +338,7 @@ export function StudioGear({
                       onCommit={(caseLabel) =>
                         dispatch({ type: 'update-gear-kit', kitId: kit.id, patch: { caseLabel } })
                       }
-                      placeholder="Case label (e.g. Pelican 1510)"
+                      placeholder="Case (e.g. Pelican 1510)"
                       ariaLabel="Kit case label"
                       className="studio-kit-case"
                     />
@@ -402,14 +350,17 @@ export function StudioGear({
                         label="Pack Kit to Project"
                         confirmedLabel="Packed"
                         className="studio-mini-btn"
-                        onAction={() => sendItemsToProject(kitItems, kit.name)}
+                        onAction={() => sendItemsToProject(kitItems, kit.name || 'Kit')}
                       />
                     ) : null}
                     <button
                       type="button"
                       className="studio-mini-btn studio-mini-danger"
                       onClick={() =>
-                        dispatch({ type: 'remove-gear-kit', kitId: kit.id }, `Ungrouped kit ${kit.name}`)
+                        dispatch(
+                          { type: 'remove-gear-kit', kitId: kit.id },
+                          `Ungrouped ${kit.name || 'kit'}`,
+                        )
                       }
                     >
                       Ungroup
@@ -417,29 +368,38 @@ export function StudioGear({
                   </div>
                 </header>
 
-                {kitItems.length === 0 ? (
-                  <p className="studio-kit-empty">
-                    No matching items in this kit. Add one above with <code>@{kit.name}</code>.
-                  </p>
-                ) : (
+                {kitItems.length > 0 ? (
                   <div className="studio-gear-list">
                     {kitItems.map((item) => (
                       <GearRow
                         key={item.id}
                         item={item}
+                        autoFocus={focusId === item.id}
                         kits={workspace.gearKits}
-                        onPatch={(patch) =>
+                        onPatch={(patch) => {
+                          if (focusId === item.id) setFocusId(null)
                           dispatch({ type: 'update-gear-item', itemId: item.id, patch })
-                        }
+                        }}
                         onRemove={() =>
-                          dispatch({ type: 'remove-gear-item', itemId: item.id }, `Removed ${item.name}`)
+                          dispatch(
+                            { type: 'remove-gear-item', itemId: item.id },
+                            `Removed ${item.name || 'item'}`,
+                          )
                         }
                         canPack={activeProjects.length > 0}
-                        onPack={() => sendItemsToProject([item], item.name)}
+                        onPack={() => sendItemsToProject([item], item.name || 'Item')}
                       />
                     ))}
                   </div>
-                )}
+                ) : null}
+
+                <button
+                  type="button"
+                  className="studio-kit-add-row"
+                  onClick={() => addBlankGear(kit.id)}
+                >
+                  + Add item to {kit.name.trim() || 'this kit'}
+                </button>
               </section>
             )
           })}
@@ -460,18 +420,30 @@ export function StudioGear({
                   <GearRow
                     key={item.id}
                     item={item}
+                    autoFocus={focusId === item.id}
                     kits={workspace.gearKits}
-                    onPatch={(patch) =>
+                    onPatch={(patch) => {
+                      if (focusId === item.id) setFocusId(null)
                       dispatch({ type: 'update-gear-item', itemId: item.id, patch })
-                    }
+                    }}
                     onRemove={() =>
-                      dispatch({ type: 'remove-gear-item', itemId: item.id }, `Removed ${item.name}`)
+                      dispatch(
+                        { type: 'remove-gear-item', itemId: item.id },
+                        `Removed ${item.name || 'item'}`,
+                      )
                     }
                     canPack={activeProjects.length > 0}
-                    onPack={() => sendItemsToProject([item], item.name)}
+                    onPack={() => sendItemsToProject([item], item.name || 'Item')}
                   />
                 ))}
               </div>
+              <button
+                type="button"
+                className="studio-kit-add-row"
+                onClick={() => addBlankGear()}
+              >
+                + Add loose gear item
+              </button>
             </section>
           ) : null}
         </div>
@@ -482,6 +454,7 @@ export function StudioGear({
 
 function GearRow({
   item,
+  autoFocus,
   kits,
   onPatch,
   onRemove,
@@ -489,6 +462,7 @@ function GearRow({
   onPack,
 }: {
   item: StudioGearItem
+  autoFocus?: boolean
   kits: readonly StudioGearKit[]
   onPatch: (patch: Partial<Omit<StudioGearItem, 'id'>>) => void
   onRemove: () => void
@@ -509,9 +483,17 @@ function GearRow({
         </button>
         <InlineInput
           value={item.name}
+          autoFocus={autoFocus}
           onCommit={(name) => {
-            if (name.trim()) onPatch({ name: name.trim() })
+            const trimmed = name.trim()
+            if (!trimmed) return
+            const inferred = inferGearCategory(trimmed)
+            onPatch({
+              name: trimmed,
+              ...(item.name === '' && inferred !== 'other' ? { category: inferred } : {}),
+            })
           }}
+          placeholder="Item name (e.g. Sony FX6, 24-70mm GM II)"
           ariaLabel="Gear name"
           className="studio-gear-name"
         />
@@ -537,7 +519,7 @@ function GearRow({
             <option value="">Loose gear</option>
             {kits.map((kit) => (
               <option key={kit.id} value={kit.id}>
-                {kit.name}
+                {kit.name || 'Untitled Kit'}
               </option>
             ))}
           </select>
@@ -580,7 +562,7 @@ function GearRow({
           value={item.quantity}
           min={1}
           max={99}
-          ariaLabel={`Quantity for ${item.name}`}
+          ariaLabel={`Quantity for ${item.name || 'gear item'}`}
           onChange={(quantity) => onPatch({ quantity })}
         />
         {canPack ? (
@@ -594,7 +576,7 @@ function GearRow({
         <button
           type="button"
           className="studio-mini-btn studio-mini-danger"
-          aria-label={`Remove ${item.name}`}
+          aria-label={`Remove ${item.name || 'gear item'}`}
           onClick={onRemove}
         >
           ×

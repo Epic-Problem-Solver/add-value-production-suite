@@ -110,6 +110,7 @@ export function InlineInput({
   inputMode,
   list,
   disabled,
+  autoFocus,
 }: {
   value: string
   onCommit: (next: string) => void
@@ -121,15 +122,21 @@ export function InlineInput({
   inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'url'
   list?: string
   disabled?: boolean
+  autoFocus?: boolean
 }) {
   const [draft, setDraft] = useState(value)
   const [prevValue, setPrevValue] = useState(value)
   const [flashing, setFlashing] = useState(false)
   const flashTimer = useRef<number | null>(null)
+  const committedRef = useRef(value)
   if (value !== prevValue) {
     setPrevValue(value)
     setDraft(value)
   }
+
+  useEffect(() => {
+    committedRef.current = value
+  }, [value])
 
   useEffect(() => {
     return () => {
@@ -138,7 +145,8 @@ export function InlineInput({
   }, [])
 
   function commit(next: string) {
-    if (next !== value) {
+    if (next !== committedRef.current) {
+      committedRef.current = next
       onCommit(next)
       setFlashing(true)
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
@@ -153,6 +161,7 @@ export function InlineInput({
       inputMode={inputMode}
       list={list}
       disabled={disabled}
+      autoFocus={autoFocus}
       className={['ui-inline-input', flashing ? 'is-saved-flash' : '', className ?? '']
         .filter(Boolean)
         .join(' ')}
@@ -197,10 +206,15 @@ export function InlineTextarea({
   const [prevValue, setPrevValue] = useState(value)
   const [flashing, setFlashing] = useState(false)
   const flashTimer = useRef<number | null>(null)
+  const committedRef = useRef(value)
   if (value !== prevValue) {
     setPrevValue(value)
     setDraft(value)
   }
+
+  useEffect(() => {
+    committedRef.current = value
+  }, [value])
 
   useEffect(() => {
     return () => {
@@ -209,7 +223,8 @@ export function InlineTextarea({
   }, [])
 
   function commit(next: string) {
-    if (next !== value) {
+    if (next !== committedRef.current) {
+      committedRef.current = next
       onCommit(next)
       setFlashing(true)
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)

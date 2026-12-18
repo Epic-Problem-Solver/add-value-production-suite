@@ -114,7 +114,7 @@ export const copy = {
   whatsNew: "What's new",
   updateReady: 'Update ready. Reload to update.',
   openBetaExportNotice:
-    'Open beta (v0.x). Download your .avps projects before v1.0.0. At 1.0 the hosted site becomes an interactive demo and official builds move to Polar. The AGPL-3.0 source stays free.',
+    'Open beta (v0.x). Download your .avps projects before v1.0.0. At 1.0 the hosted site becomes an interactive demo and official builds become a one-time purchase. The AGPL-3.0 source stays free.',
   dismissBetaNotice: 'Dismiss',
   reload: 'Reload',
   checking: 'Checking for updates…',

@@ -16,7 +16,7 @@ Write or import a script, break it down, schedule your shoot, and export call sh
 
 ## Try It (Download & Run)
 
-Open beta (v0.x, current v0.2.0): the hosted app and these preview launchers are free. At v1.0.0, GitHub Releases publish source only, official builds move to Polar, and the hosted site becomes an interactive sandbox. The AGPL-3.0 source stays free to build forever.
+Open beta (v0.x, current v0.2.0): the hosted app and these preview launchers are free. At v1.0.0, GitHub Releases publish source only, official builds become a one-time purchase, and the hosted site becomes an interactive sandbox. The AGPL-3.0 source stays free to build forever.
 
 Grab the latest preview build from [GitHub Releases](https://github.com/Epic-Problem-Solver/add-value-production-suite/releases):
 

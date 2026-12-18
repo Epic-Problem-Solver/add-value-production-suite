@@ -24,24 +24,42 @@ test('Home Studio sidebar, Sample Studio onboarding, Gear Locker, Crew/Clients, 
   await expect(page.getByText(/Insured: \$/)).toBeVisible()
   await assertCleanA11y(page, 'studio gear locker dark')
 
-  // 1-line quick-capture bar adds gear & auto-creates kit
-  const gearInput = page.getByLabel('Quick add gear item')
-  await gearInput.fill('Aputure 1200d #AP1200 $3390 $195/d @Heavy G&E')
-  await page.getByRole('button', { name: 'Add Gear' }).click()
-  await expect(page.locator('input[aria-label="Gear name"][value="Aputure 1200d"]')).toBeVisible()
+  // Direct inline kit creation — no separate form bar
+  await page.getByRole('button', { name: '+ New Kit' }).click()
+  const newKitInput = page.locator('input[aria-label="Kit name"][value=""]')
+  await expect(newKitInput).toBeFocused()
+  await newKitInput.fill('Heavy G&E')
+  await page.keyboard.press('Enter')
   await expect(page.locator('input[aria-label="Kit name"][value="Heavy G&E"]')).toBeVisible()
 
-  // Quiet Undo toast appears and reverses cleanly
+  // Direct inline gear creation right inside the new kit
+  await page.getByRole('button', { name: '+ Add item to Heavy G&E' }).click()
+  const newGearInput = page.locator('input[aria-label="Gear name"][value=""]')
+  await expect(newGearInput).toBeFocused()
+  await newGearInput.fill('Aputure 1200d')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('input[aria-label="Gear name"][value="Aputure 1200d"]')).toBeVisible()
+
+  // Remove item -> Quiet Undo toast appears and restores it cleanly
+  await page.getByRole('button', { name: 'Remove Aputure 1200d' }).click()
+  await expect(page.locator('input[aria-label="Gear name"][value="Aputure 1200d"]')).toHaveCount(0)
   const undoToast = page.locator('.studio-undo-toast')
   await expect(undoToast).toBeVisible()
   await undoToast.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.locator('input[aria-label="Gear name"][value="Aputure 1200d"]')).toHaveCount(0)
+  await expect(page.locator('input[aria-label="Gear name"][value="Aputure 1200d"]')).toBeVisible()
 
-  // Crew & Clients directory + Draft Deal Memo handoff
+  // Crew & Clients directory + direct inline + Add Crew + Draft Deal Memo handoff
   await studioNav.getByRole('button', { name: /Crew & Clients/ }).click()
   await expect(page.getByRole('heading', { name: /Crew, Clients & Locations/ })).toBeVisible()
   await expect(page.locator('input[aria-label="Crew name"][value="Maya Lin"]')).toBeVisible()
   await assertCleanA11y(page, 'studio crew directory')
+
+  await page.getByRole('button', { name: '+ Add Crew' }).click()
+  const newCrewName = page.locator('input[aria-label="Crew name"][value="New Crew Member"]')
+  await expect(newCrewName).toBeFocused()
+  await newCrewName.fill('Jordan Lee')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('input[aria-label="Crew name"][value="Jordan Lee"]')).toBeVisible()
 
   await page.getByRole('button', { name: 'Draft Deal Memo' }).first().click()
   await expect(page.getByRole('heading', { name: /Legal & Contractual Documents/ })).toBeVisible()
