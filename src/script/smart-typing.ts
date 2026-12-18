@@ -143,8 +143,10 @@ export function classifyCursorLine(text: string, cursor: number): CursorLineInfo
   const lineText = text.slice(lineStart, lineEnd)
 
   let lineIndex = 0
-  for (let i = 0; i < lineStart; i += 1) {
-    if (text.charCodeAt(i) === 10) lineIndex += 1
+  let nl = text.indexOf('\n')
+  while (nl !== -1 && nl < lineStart) {
+    lineIndex += 1
+    nl = text.indexOf('\n', nl + 1)
   }
 
   // Determine whether the cursor is in the leading title-page header block (scans only the top header).
