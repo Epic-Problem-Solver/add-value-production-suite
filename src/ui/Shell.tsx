@@ -61,6 +61,7 @@ import {
   type ScriptInkMode,
 } from './editor-prefs'
 import { ImportScreen, Breakdown, ScriptSettings } from './ImportScreen'
+import { feedbackAreaForView } from './feedback'
 import { FeedbackDialog } from './FeedbackDialog'
 import { HelpTooltipLayer } from './HelpTooltipLayer'
 import { Home } from './Home'
@@ -266,6 +267,7 @@ export function Shell() {
   const [breakdownTab, setBreakdownTab] = useState<'scenes' | 'elements' | 'categories'>('scenes')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackInitialArea, setFeedbackInitialArea] = useState<string | undefined>(undefined)
   const [toolkitOpen, setToolkitOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ResolvedContextMenu | null>(null)
   const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
@@ -957,6 +959,16 @@ export function Shell() {
     const mergedGroups = mergeContextMenuGroups(groupLists)
     if (mergedGroups.length === 0) return
 
+    const feedbackSectionFromContribution = contributions.find((item) => item.feedbackSection)?.feedbackSection
+    const feedbackSectionFromLink =
+      !primaryContribution && inspection.linkEl
+        ? (() => {
+            const href = inspection.linkEl.getAttribute('href') ?? ''
+            return href.startsWith('#/') ? viewFromHash(href) : undefined
+          })()
+        : undefined
+    const feedbackSection: ViewId = feedbackSectionFromContribution ?? feedbackSectionFromLink ?? view
+
     setContextMenu({
       x: event.clientX,
       y: event.clientY,
@@ -965,6 +977,20 @@ export function Shell() {
       phase: phaseOverride ?? currentViewPhase?.id ?? (view === 'home' ? 'project' : undefined),
       surface: surfaceOverride ?? (isMoodBoardWorkspace ? 'whiteboard' : 'default'),
       groups: mergedGroups,
+      pinnedAction: feedbackOpen
+        ? undefined
+        : {
+            id: 'global-feedback',
+            label: copy.feedbackHeading,
+            icon: 'feedback',
+            badge: viewLabel(feedbackSection),
+            prominent: true,
+            onSelect: () => {
+              feedbackTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+              setFeedbackInitialArea(feedbackAreaForView(feedbackSection))
+              setFeedbackOpen(true)
+            },
+          },
       anchorDialog: inspection.anchorDialog,
     })
   }
@@ -1053,6 +1079,7 @@ export function Shell() {
                   contextLabel: copy.appName,
                   contextDetail: 'Home',
                   phase: 'project',
+                  feedbackSection: 'home',
                   suppressSectionDefaults: true,
                   groups: [
                     {
@@ -1149,6 +1176,7 @@ export function Shell() {
               className="feedback-topbar-btn"
               onClick={(event) => {
                 feedbackTrigger.current = event.currentTarget
+                setFeedbackInitialArea(feedbackAreaForView(view))
                 setFeedbackOpen(true)
               }}
             >
@@ -1360,6 +1388,7 @@ export function Shell() {
                           contextLabel: navItemLabel(id),
                           contextDetail: activePhase.label,
                           phase: activePhase.id,
+                          feedbackSection: id,
                           suppressSectionDefaults: true,
                           groups: [
                             {
@@ -1928,11 +1957,13 @@ export function Shell() {
       {feedbackOpen ? (
         <FeedbackDialog
           view={view}
+          initialArea={feedbackInitialArea}
           posture={posture}
           density={density}
           theme={document.documentElement.dataset.theme ?? themeChoice}
           onClose={() => {
             setFeedbackOpen(false)
+            setFeedbackInitialArea(undefined)
             const trigger = feedbackTrigger.current
             feedbackTrigger.current = null
             requestAnimationFrame(() => trigger?.focus())

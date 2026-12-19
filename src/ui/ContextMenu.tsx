@@ -58,7 +58,7 @@ function ContextMenuPortal({
   const [openSubmenuIndex, setOpenSubmenuIndex] = useState<number | null>(null)
   const [activeSubIndex, setActiveSubIndex] = useState<number>(-1)
 
-  const { indexedGroups, flatEntries } = useMemo(() => {
+  const { indexedGroups, flatEntries, pinnedEntry } = useMemo(() => {
     const flat: FlatMenuEntry[] = []
     const groups: IndexedGroup[] = menu.groups.map((group, groupIndex) => {
       const entries: FlatMenuEntry[] = group.items.map((item) => {
@@ -68,7 +68,12 @@ function ContextMenuPortal({
       })
       return { id: group.id, label: group.label, entries }
     })
-    return { indexedGroups: groups, flatEntries: flat }
+    let pinned: FlatMenuEntry | null = null
+    if (menu.pinnedAction) {
+      pinned = { item: menu.pinnedAction, groupIndex: groups.length, flatIndex: flat.length }
+      flat.push(pinned)
+    }
+    return { indexedGroups: groups, flatEntries: flat, pinnedEntry: pinned }
   }, [menu])
 
   const activeSubmenuItems = useMemo(() => {
@@ -394,11 +399,13 @@ function ContextMenuPortal({
                     aria-haspopup={hasSubmenu ? 'menu' : undefined}
                     aria-expanded={hasSubmenu ? isSubOpen : undefined}
                     className={
-                      item.danger
-                        ? 'ctx-menu-item ctx-menu-item-danger'
-                        : isSubOpen
-                          ? 'ctx-menu-item ctx-menu-item-subopen'
-                          : 'ctx-menu-item'
+                      item.prominent
+                        ? 'ctx-menu-item ctx-menu-item-prominent'
+                        : item.danger
+                          ? 'ctx-menu-item ctx-menu-item-danger'
+                          : isSubOpen
+                            ? 'ctx-menu-item ctx-menu-item-subopen'
+                            : 'ctx-menu-item'
                     }
                     onMouseEnter={() => {
                       setActiveIndex(idx)
@@ -426,6 +433,7 @@ function ContextMenuPortal({
                       ) : null}
                     </span>
                     <span className="ctx-menu-item-label">{item.label}</span>
+                    {item.badge ? <span className="ctx-menu-badge">{item.badge}</span> : null}
                     {item.shortcut ? <kbd className="menu-kbd ctx-menu-kbd">{item.shortcut}</kbd> : null}
                     {hasSubmenu ? (
                       <span className="ctx-menu-chevron" aria-hidden="true">
@@ -438,6 +446,35 @@ function ContextMenuPortal({
             </div>
           ))}
         </div>
+
+        {pinnedEntry ? (
+          <div className="ctx-menu-pinned" role="group" aria-label={pinnedEntry.item.label}>
+            <button
+              ref={(el) => {
+                itemRefs.current[pinnedEntry.flatIndex] = el
+              }}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              disabled={pinnedEntry.item.disabled}
+              aria-disabled={pinnedEntry.item.disabled || undefined}
+              data-testid="ctx-menu-feedback-btn"
+              className="ctx-menu-item ctx-menu-item-prominent"
+              onMouseEnter={() => {
+                setActiveIndex(pinnedEntry.flatIndex)
+                scheduleCloseSubmenu()
+              }}
+              onFocus={() => setActiveIndex(pinnedEntry.flatIndex)}
+              onClick={() => invokeItem(pinnedEntry.item)}
+            >
+              <span className="ctx-menu-item-lead" aria-hidden="true">
+                {pinnedEntry.item.icon ? <MenuIcon name={pinnedEntry.item.icon} /> : null}
+              </span>
+              <span className="ctx-menu-item-label">{pinnedEntry.item.label}</span>
+              {pinnedEntry.item.badge ? <span className="ctx-menu-badge">{pinnedEntry.item.badge}</span> : null}
+            </button>
+          </div>
+        ) : null}
 
         <div className="ctx-menu-footer" aria-hidden="true">
           <span>Shift + Right-click</span>
@@ -593,6 +630,13 @@ function MenuIcon({ name }: { name: ContextMenuIconName }) {
         <svg {...common}>
           <path d="M2.5 2.5L13.5 13.5" />
           <path d="M6.4 4.2C6.9 4.1 7.4 4 8 4C11.1 4 13.5 6.8 14 8C13.7 8.7 13 9.7 12 10.5M9.8 11.7C9.2 11.9 8.6 12 8 12C4.9 12 2.5 9.2 2 8C2.4 7 3.5 5.6 5 4.8" />
+        </svg>
+      )
+    case 'feedback':
+      return (
+        <svg {...common}>
+          <path d="M2.5 3.4C2.5 2.9 2.9 2.5 3.4 2.5H12.6C13.1 2.5 13.5 2.9 13.5 3.4V10.1C13.5 10.6 13.1 11 12.6 11H6.6L3.4 13.4V11H3.4C2.9 11 2.5 10.6 2.5 10.1V3.4Z" />
+          <path d="M5.4 5.8H10.6M5.4 8.2H8.8" />
         </svg>
       )
     case 'film':

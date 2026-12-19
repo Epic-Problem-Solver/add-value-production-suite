@@ -10308,6 +10308,8 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   --ctx-border: var(--color-hairline-strong);
   --ctx-hairline: var(--color-hairline);
   --ctx-accent: var(--color-accent);
+  --ctx-accent-hover: var(--color-accent-hover);
+  --ctx-on-accent: var(--color-on-accent);
   --ctx-accent-text: var(--color-accent-text);
   --ctx-danger: var(--color-danger);
   --ctx-shadow: var(--shadow-dialog);
@@ -10326,6 +10328,8 @@ html[data-nav='bottom'] .tagger-secondary-actions {
   --ctx-border: var(--wb-hairline-strong);
   --ctx-hairline: var(--wb-hairline);
   --ctx-accent: var(--wb-accent);
+  --ctx-accent-hover: var(--wb-accent-hover);
+  --ctx-on-accent: var(--wb-on-accent);
   --ctx-accent-text: var(--wb-accent);
   --ctx-danger: var(--wb-danger);
   --ctx-shadow: var(--wb-shadow-panel);
@@ -10574,6 +10578,61 @@ html[data-nav='bottom'] .tagger-secondary-actions {
 .ctx-menu-tint[data-color='blue'] { background: var(--wb-tint-blue-border); }
 .ctx-menu-tint[data-color='sage'] { background: var(--wb-tint-sage-border); }
 .ctx-menu-tint[data-color='rose'] { background: var(--wb-tint-rose-border); }
+
+.ctx-menu-pinned {
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border-top: var(--border-width) solid var(--ctx-hairline);
+  background: color-mix(in srgb, var(--ctx-accent) 7%, var(--ctx-bg));
+}
+
+.ctx-menu-item-prominent:not(:disabled) {
+  min-height: 2.2rem;
+  padding: 0.42rem var(--space-2);
+  background: var(--ctx-accent);
+  color: var(--ctx-on-accent);
+  border-color: color-mix(in srgb, var(--ctx-on-accent) 16%, var(--ctx-accent));
+  font-weight: 700;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ctx-accent) 28%, transparent);
+}
+
+.ctx-menu-item-prominent:not(:disabled) .ctx-menu-item-lead {
+  color: var(--ctx-on-accent);
+}
+
+.ctx-menu-item-prominent:hover:not(:disabled),
+.ctx-menu-item-prominent:focus-visible:not(:disabled) {
+  background: var(--ctx-accent-hover);
+  color: var(--ctx-on-accent);
+  border-color: color-mix(in srgb, var(--ctx-on-accent) 28%, var(--ctx-accent-hover));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--ctx-accent) 36%, transparent);
+}
+
+.ctx-menu-item-prominent:hover:not(:disabled) .ctx-menu-item-lead,
+.ctx-menu-item-prominent:focus-visible:not(:disabled) .ctx-menu-item-lead {
+  color: var(--ctx-on-accent);
+}
+
+.ctx-menu-badge {
+  flex: 0 1 auto;
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.1rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ctx-hover) 85%, transparent);
+  border: var(--border-width) solid var(--ctx-hairline);
+  color: var(--ctx-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ctx-menu-item-prominent .ctx-menu-badge {
+  background: color-mix(in srgb, var(--ctx-on-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ctx-on-accent) 22%, transparent);
+  color: var(--ctx-on-accent);
+}
 
 .ctx-menu-footer {
   display: flex;

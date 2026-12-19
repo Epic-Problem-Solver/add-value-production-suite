@@ -19,6 +19,7 @@ import type { NavItemId } from './modules'
 
 interface FeedbackDialogProps {
   view: 'home' | NavItemId
+  initialArea?: string
   posture: DevicePosture
   density: DensityMode
   theme: string
@@ -32,7 +33,7 @@ const typeChoices: { id: FeedbackType; label: string }[] = [
   { id: 'general', label: copy.feedbackTypeGeneral },
 ]
 
-export function FeedbackDialog({ view, posture, density, theme, onClose }: FeedbackDialogProps) {
+export function FeedbackDialog({ view, initialArea, posture, density, theme, onClose }: FeedbackDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const summaryRef = useRef<HTMLInputElement>(null)
 
@@ -41,7 +42,7 @@ export function FeedbackDialog({ view, posture, density, theme, onClose }: Feedb
   const areaOptions = useMemo(() => feedbackAreaOptions(), [])
 
   const [type, setType] = useState<FeedbackType>('bug')
-  const [area, setArea] = useState<string>(() => feedbackAreaForView(view))
+  const [area, setArea] = useState<string>(() => initialArea ?? feedbackAreaForView(view))
   const [summary, setSummary] = useState('')
   const [details, setDetails] = useState('')
   const [steps, setSteps] = useState('')

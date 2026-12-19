@@ -186,4 +186,55 @@ test.describe('Adaptive custom right-click context menu', () => {
       await expect(menu).toBeHidden()
     }
   })
+
+  test('shows a prominent feedback button that prefills the active or right-clicked section', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await importTestScript(page)
+
+    // 1. Right-click inside Stripboard -> prominent feedback button prefills Stripboard
+    await openSection(page, 'Stripboard')
+    await page.locator('li.strip').first().click({ button: 'right' })
+    const stripMenu = page.getByTestId('custom-context-menu')
+    await expect(stripMenu).toBeVisible()
+    const stripFeedbackBtn = stripMenu.getByTestId('ctx-menu-feedback-btn')
+    await expect(stripFeedbackBtn).toBeVisible()
+    await expect(stripFeedbackBtn).toContainText(copy.feedbackHeading)
+    await expect(stripFeedbackBtn).toContainText('Stripboard')
+    await stripFeedbackBtn.click()
+
+    const dialog = page.getByRole('dialog', { name: copy.feedbackHeading })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByLabel(copy.feedbackAreaLabel)).toHaveValue('Stripboard (#/stripboard)')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    // 2. Right-click a different sidebar section link (Calendar) while still on Stripboard -> prefills Calendar
+    await page.locator('.nav-phase-items a', { hasText: 'Calendar' }).click({ button: 'right' })
+    const navMenu = page.getByTestId('custom-context-menu')
+    await expect(navMenu).toBeVisible()
+    const navFeedbackBtn = navMenu.getByTestId('ctx-menu-feedback-btn')
+    await expect(navFeedbackBtn).toContainText('Calendar')
+    await navFeedbackBtn.click()
+
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByLabel(copy.feedbackAreaLabel)).toHaveValue('Calendar (#/calendar)')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    // 3. Right-click inside Mood Boards (whiteboard surface) -> prefills Mood boards
+    await openSection(page, 'Mood boards')
+    const stage = page.locator('.moodboard-stage')
+    await expect(stage).toBeVisible()
+    await stage.click({ button: 'right', position: { x: 640, y: 340 } })
+    const wbMenu = page.getByTestId('custom-context-menu')
+    await expect(wbMenu).toBeVisible()
+    const wbFeedbackBtn = wbMenu.getByTestId('ctx-menu-feedback-btn')
+    await expect(wbFeedbackBtn).toContainText('Mood boards')
+    await wbFeedbackBtn.click()
+
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByLabel(copy.feedbackAreaLabel)).toHaveValue('Mood boards (#/mood-boards)')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
 })

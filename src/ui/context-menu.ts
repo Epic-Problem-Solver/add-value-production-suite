@@ -1,5 +1,5 @@
 import type { SyntheticEvent } from 'react'
-import type { NavPhase } from './modules'
+import type { NavItemId, NavPhase } from './modules'
 
 export type ContextMenuIconName =
   | 'add'
@@ -14,6 +14,7 @@ export type ContextMenuIconName =
   | 'edit'
   | 'export'
   | 'eye-off'
+  | 'feedback'
   | 'film'
   | 'filter'
   | 'fit'
@@ -60,11 +61,13 @@ export interface ContextMenuItem {
   label: string
   icon?: ContextMenuIconName
   shortcut?: string
+  badge?: string
   categoryColor?: string
   tintColor?: string
   checked?: boolean
   disabled?: boolean
   danger?: boolean
+  prominent?: boolean
   onSelect?: () => void
   submenu?: readonly ContextMenuItem[]
 }
@@ -80,6 +83,7 @@ export interface ContextMenuContribution {
   contextDetail?: string
   phase?: NavPhase['id']
   surface?: 'default' | 'whiteboard'
+  feedbackSection?: 'home' | NavItemId
   groups: readonly ContextMenuGroup[]
   suppressSectionDefaults?: boolean
 }
@@ -92,6 +96,7 @@ export interface ResolvedContextMenu {
   phase?: NavPhase['id']
   surface: 'default' | 'whiteboard'
   groups: readonly ContextMenuGroup[]
+  pinnedAction?: ContextMenuItem
   anchorDialog: HTMLDialogElement | null
 }
 
