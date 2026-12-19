@@ -14,15 +14,15 @@ Write or import a script, break it down, schedule your shoot, and export call sh
 
 ---
 
-## Try It (Download & Run)
+## Try It (Web & Download)
 
 Open beta (v0.x, current v0.2.0): the hosted app and these preview launchers are free. At v1.0.0, GitHub Releases publish source only, official builds become a one-time purchase, and the hosted site becomes an interactive sandbox. The AGPL-3.0 source stays free to build forever.
 
-Grab the latest preview build from [GitHub Releases](https://github.com/Epic-Problem-Solver/add-value-production-suite/releases):
-
-- **Windows (x64):** Download `production-suite-*-windows-x64.zip`, unzip it, and double-click **`Production Suite.exe`**. *(Unsigned preview builds trigger SmartScreen — click **More info → Run anyway**.)*
-- **Linux (x64 / arm64):** Unzip and run `chmod +x production-suite && ./production-suite`.
-- **macOS (arm64 / amd64 — untested/unsupported):** See `README.txt` inside the zip for Gatekeeper steps.
+- **Try in your browser:** [productionsuite.addvaluestudios.com](https://productionsuite.addvaluestudios.com/) ([launch `/app/`](https://productionsuite.addvaluestudios.com/app/))
+- **Desktop builds:** Grab the latest preview build from [GitHub Releases](https://github.com/Epic-Problem-Solver/add-value-production-suite/releases):
+  - **Windows (x64):** Download `production-suite-*-windows-x64.zip`, unzip it, and double-click **`Production Suite.exe`**. *(Unsigned preview builds trigger SmartScreen — click **More info → Run anyway**.)*
+  - **Linux (x64 / arm64):** Unzip and run `chmod +x production-suite && ./production-suite`.
+  - **macOS (arm64 / amd64 — untested/unsupported):** See `README.txt` inside the zip for Gatekeeper steps.
 
 The launcher starts locally at `http://localhost:8742` and opens your browser. In **Edge** or **Chrome**, click the **Install app** icon in the address bar to pin it to your Desktop or Taskbar for offline use.
 
