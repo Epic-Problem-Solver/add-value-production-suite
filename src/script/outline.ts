@@ -86,7 +86,7 @@ export function extractSceneOutline(
   })
 }
 
-/** Move a scene block cleanly from `fromIndex` to `toIndex`, preserving title page & preamble verbatim. */
+/** Move a scene block cleanly from `fromIndex` to `toIndex`, preserving title page, preamble, and # section headers verbatim. */
 export function reorderScenesInFountain(
   fountain: string,
   fromIndex: number,
@@ -107,20 +107,53 @@ export function reorderScenesInFountain(
 
   const lines = splitLines(fountain)
   const trailingNewline = /\r\n|\r|\n$/.test(fountain)
-  const firstStart = Math.max(0, (parsed.scenes[0]?.lineStart ?? 1) - 1)
-  const preamble = lines.slice(0, firstStart)
-
-  const blocks = parsed.scenes.map((scene, index) => {
-    const start = Math.max(0, scene.lineStart - 1)
-    const nextStart = parsed.scenes[index + 1] ? parsed.scenes[index + 1]!.lineStart - 1 : lines.length
-    const slice = lines.slice(start, nextStart)
-    while (slice.length > 0 && (slice[slice.length - 1] ?? '').trim().length === 0) slice.pop()
-    return slice
+  const firstSceneStart = Math.max(0, (parsed.scenes[0]?.lineStart ?? 1) - 1)
+  const sceneLineMap = new Map<number, number>()
+  parsed.scenes.forEach((scene, index) => {
+    sceneLineMap.set(Math.max(0, scene.lineStart - 1), index)
   })
 
-  const [moved] = blocks.splice(fromIndex, 1)
+  // Detect any Fountain # section headers after the title page so they stay anchored and aren't swallowed by a preceding scene.
+  const { bodyLineStart } = readTitlePage(fountain)
+  const minIdx = Math.max(0, bodyLineStart - 1)
+  const markers: Array<{ kind: 'section' | 'scene'; lineIndex: number }> = []
+  let commentDepth = 0
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i] ?? ''
+    if (raw.includes('/*')) commentDepth += 1
+    if (commentDepth === 0 && i >= minIdx) {
+      if (sceneLineMap.has(i)) {
+        markers.push({ kind: 'scene', lineIndex: i })
+      } else if (fountainRegex.section.test(raw.trim())) {
+        markers.push({ kind: 'section', lineIndex: i })
+      }
+    }
+    if (commentDepth > 0 && raw.includes('*/')) commentDepth = Math.max(0, commentDepth - 1)
+  }
+
+  const firstMarkerLine = markers[0]?.lineIndex ?? firstSceneStart
+  const preamble = lines.slice(0, firstMarkerLine)
+  const segmentBlocks = markers.map((marker, index) => {
+    const nextStart = markers[index + 1] ? markers[index + 1]!.lineIndex : lines.length
+    const slice = lines.slice(marker.lineIndex, nextStart)
+    while (slice.length > 0 && (slice[slice.length - 1] ?? '').trim().length === 0) slice.pop()
+    return { kind: marker.kind, lines: slice }
+  })
+
+  const sceneSlotIndices: number[] = []
+  segmentBlocks.forEach((seg, idx) => {
+    if (seg.kind === 'scene') sceneSlotIndices.push(idx)
+  })
+  if (sceneSlotIndices.length !== count) return fountain
+
+  const sceneBlocks = sceneSlotIndices.map((slot) => segmentBlocks[slot]!.lines)
+  const [moved] = sceneBlocks.splice(fromIndex, 1)
   if (!moved) return fountain
-  blocks.splice(toIndex, 0, moved)
+  sceneBlocks.splice(toIndex, 0, moved)
+
+  sceneSlotIndices.forEach((slot, idx) => {
+    segmentBlocks[slot] = { kind: 'scene', lines: sceneBlocks[idx]! }
+  })
 
   const trimmedPreamble = [...preamble]
   while (trimmedPreamble.length > 0 && (trimmedPreamble[trimmedPreamble.length - 1] ?? '').trim().length === 0) {
@@ -131,9 +164,9 @@ export function reorderScenesInFountain(
   if (trimmedPreamble.length > 0) {
     outLines.push(...trimmedPreamble, '')
   }
-  blocks.forEach((block, index) => {
+  segmentBlocks.forEach((seg, index) => {
     if (index > 0) outLines.push('')
-    outLines.push(...block)
+    outLines.push(...seg.lines)
   })
 
   return outLines.join('\n') + (trailingNewline ? '\n' : '')
@@ -152,7 +185,14 @@ export function updateSceneSynopsisInFountain(
   const lines = splitLines(fountain)
   const trailingNewline = /\r\n|\r|\n$/.test(fountain)
   const start = Math.max(0, scene.lineStart - 1)
-  const nextStart = parsed.scenes[sceneIndex + 1] ? parsed.scenes[sceneIndex + 1]!.lineStart - 1 : lines.length
+  let nextStart = parsed.scenes[sceneIndex + 1] ? parsed.scenes[sceneIndex + 1]!.lineStart - 1 : lines.length
+  // Stop before any Fountain # section header so section-level synopses stay untouched.
+  for (let i = start + 1; i < nextStart; i += 1) {
+    if (fountainRegex.section.test((lines[i] ?? '').trim())) {
+      nextStart = i
+      break
+    }
+  }
 
   // Remove existing `= ...` synopsis lines inside this scene.
   const kept: string[] = []

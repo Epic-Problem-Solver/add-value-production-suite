@@ -57,7 +57,6 @@ import {
   formatEighths,
   insertInlineNote,
   reorderScenesInFountain,
-  updateSceneSynopsisInFountain,
   type SceneOutlineItem,
 } from '../script/outline'
 import { buildPreviewBlocks, parseEmphasis, type DialogueBlock, type PreviewBlock } from '../script/preview'
@@ -81,6 +80,7 @@ import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import type { ScriptInkMode } from './editor-prefs'
 import { FormattedScriptEditor } from './FormattedScriptEditor'
 import { navItemLabel } from './modules'
+import { SceneBoard } from './SceneBoard'
 
 type EditorTab = 'write' | 'cards' | 'title-page' | 'snapshots'
 type LayoutMode = 'formatted' | 'split' | 'page' | 'preview' | 'focus'
@@ -403,7 +403,7 @@ export function ScriptEditor({
         />
       ) : null}
       {tab === 'cards' ? (
-        <BeatCardsPane
+        <SceneBoard
           project={project}
           fountain={script.fountain}
           locked={script.locked}
@@ -2330,109 +2330,6 @@ function ChevronDownIcon() {
   )
 }
 
-function BeatCardsPane({
-  project,
-  fountain,
-  locked,
-  onOpenScene,
-  onCommand,
-}: {
-  project: Project
-  fountain: string
-  locked: boolean
-  onOpenScene: (charStart: number) => void
-  onCommand: (command: Command) => void
-}) {
-  const [dragIdx, setDragIdx] = useState<number | null>(null)
-  const outline = useMemo(
-    () => extractSceneOutline(fountain, project.settings.paper),
-    [fountain, project.settings.paper],
-  )
-
-  function applyFountainChange(nextFountain: string) {
-    if (locked || !project.script || nextFountain === project.script.fountain) return
-    const revised = reviseScript(project, nextFountain)
-    onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
-  }
-
-  return (
-    <div id="panel-cards" role="tabpanel" aria-labelledby="tab-cards" className="beat-cards-pane">
-      {outline.length === 0 ? (
-        <p>{copy.cardsEmpty}</p>
-      ) : (
-        <ol className="beat-cards-grid">
-          {outline.map((scene) => (
-            <li
-              key={`${scene.index}-${scene.heading}`}
-              className="beat-card"
-              draggable={!locked}
-              onDragStart={() => setDragIdx(scene.index)}
-              onDragOver={(event) => {
-                if (!locked) event.preventDefault()
-              }}
-              onDrop={(event) => {
-                event.preventDefault()
-                if (dragIdx !== null && dragIdx !== scene.index) {
-                  applyFountainChange(reorderScenesInFountain(fountain, dragIdx, scene.index))
-                }
-                setDragIdx(null)
-              }}
-              onDragEnd={() => setDragIdx(null)}
-            >
-              <div className="beat-card-header" data-paper={paperTone(scene.intExt, scene.timeOfDay)}>
-                <span className="beat-card-num">{`Scene ${scene.number}`}</span>
-                <span className="beat-card-len">{`p.${scene.pageStart} · ${formatEighths(scene.eighths)} pg`}</span>
-              </div>
-              <p className="beat-card-heading">{scene.heading}</p>
-              <label className="beat-card-synopsis">
-                <span className="sr-only">{copy.beatSynopsisLabel}</span>
-                <textarea
-                  key={`${scene.index}-${scene.synopsis}`}
-                  className="ui-inline-textarea"
-                  rows={3}
-                  readOnly={locked}
-                  defaultValue={scene.synopsis}
-                  placeholder="Write beat summary (saved as = synopsis in Fountain)..."
-                  onBlur={(event) => {
-                    const next = event.target.value
-                    if (next.trim() === scene.synopsis.trim()) return
-                    applyFountainChange(updateSceneSynopsisInFountain(fountain, scene.index, next))
-                  }}
-                />
-              </label>
-              <div className="beat-card-actions">
-                <button type="button" onClick={() => onOpenScene(scene.charStart)}>
-                  {copy.openSceneInEditor}
-                </button>
-                {!locked && outline.length > 1 ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={scene.index === 0}
-                      aria-label={`${copy.moveSceneEarlier}: ${scene.heading}`}
-                      onClick={() => applyFountainChange(reorderScenesInFountain(fountain, scene.index, scene.index - 1))}
-                    >
-                      {copy.moveSceneEarlier}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={scene.index === outline.length - 1}
-                      aria-label={`${copy.moveSceneLater}: ${scene.heading}`}
-                      onClick={() => applyFountainChange(reorderScenesInFountain(fountain, scene.index, scene.index + 1))}
-                    >
-                      {copy.moveSceneLater}
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  )
-}
-
 function TitlePagePane({
   project,
   fountain,
@@ -3400,12 +3297,6 @@ function formatMatchSnippet(text: string, start: number, end: number): string {
   const to = Math.min(text.length, end + 14)
   const raw = text.slice(from, to).replace(/\s+/g, ' ').trim()
   return `${from > 0 ? '…' : ''}${raw}${to < text.length ? '…' : ''}`
-}
-
-function paperTone(intExt: 'INT' | 'EXT' | 'INT/EXT', timeOfDay: string): string {
-  const night = /NIGHT|EVENING|DUSK|MIDNIGHT/i.test(timeOfDay)
-  if (intExt === 'EXT') return night ? 'ext-night' : 'ext-day'
-  return night ? 'int-night' : 'int-day'
 }
 
 function formatSnapshotTime(iso: string, timeZone: string): string {
