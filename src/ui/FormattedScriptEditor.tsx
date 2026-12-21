@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,10 +9,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
+import { storyTagColors, type StoryTag, type StoryTagColor } from '../model'
+import type { PaginationOptions } from '../paginate/liner'
 import {
   buildFormattedLines,
   type FocusRequest,
   type FormattedLine,
+  type PageBreakDecoration,
 } from '../script/formatted-lines'
 import type { AutocompleteItem, AutocompleteState, ConvertibleElementKind } from '../script/smart-typing'
 import { copy } from './copy'
@@ -192,6 +196,34 @@ function lineAriaLabel(kind: FormattedLine['kind']): string {
   }
 }
 
+function lineElementGlyph(kind: FormattedLine['kind']): string {
+  switch (kind) {
+    case 'scene-heading':
+      return 'S'
+    case 'character':
+      return 'C'
+    case 'parenthetical':
+      return 'P'
+    case 'dialogue':
+      return 'D'
+    case 'transition':
+      return 'T'
+    case 'note':
+      return 'N'
+    default:
+      return 'A'
+  }
+}
+
+const ELEMENT_MENU_ITEMS: ReadonlyArray<{ kind: ConvertibleElementKind; label: string }> = [
+  { kind: 'scene-heading', label: copy.elementHeading },
+  { kind: 'action', label: copy.elementAction },
+  { kind: 'character', label: copy.elementCharacter },
+  { kind: 'dialogue', label: copy.elementDialogue },
+  { kind: 'parenthetical', label: copy.elementParenthetical },
+  { kind: 'transition', label: copy.elementTransition },
+]
+
 export function FormattedScriptEditor({
   draft,
   paper,
@@ -201,6 +233,9 @@ export function FormattedScriptEditor({
   focusRequest,
   forcedActiveKind,
   changedLines,
+  pagination,
+  storyTags,
+  sceneStoryTags,
   autocomplete,
   activeAcIndex,
   onAcceptAutocomplete,
@@ -208,6 +243,11 @@ export function FormattedScriptEditor({
   onDraftChange,
   onKeyCommand,
   onBlurCommit,
+  onConvertLineElement,
+  onToggleDualDialogue,
+  onInsertNoteAt,
+  onToggleSceneStoryTag,
+  onCreateStoryTag,
 }: {
   draft: string
   paper: 'letter' | 'a4'
@@ -217,6 +257,9 @@ export function FormattedScriptEditor({
   focusRequest: FocusRequest | null
   forcedActiveKind?: ConvertibleElementKind | null
   changedLines?: ReadonlySet<number>
+  pagination?: PaginationOptions
+  storyTags?: readonly StoryTag[]
+  sceneStoryTags?: ReadonlyMap<number, readonly StoryTag[]>
   autocomplete: AutocompleteState | null
   activeAcIndex: number
   onAcceptAutocomplete: (item: AutocompleteItem) => void
@@ -233,9 +276,45 @@ export function FormattedScriptEditor({
     globalEnd: number,
   ) => boolean
   onBlurCommit: () => void
+  onConvertLineElement?: (charStart: number, kind: ConvertibleElementKind) => void
+  onToggleDualDialogue?: (charStart: number) => void
+  onInsertNoteAt?: (charStart: number) => void
+  onToggleSceneStoryTag?: (sceneIndex: number, tagId: string) => void
+  onCreateStoryTag?: (name: string, color: StoryTagColor, attachToSceneIndex?: number) => void
 }) {
-  const lines = useMemo(() => buildFormattedLines(draft, paper), [draft, paper])
+  const mores = Boolean(pagination?.moresAndContinueds)
+  const sceneCont = Boolean(pagination?.sceneContinueds)
+  const lines = useMemo(
+    () => buildFormattedLines(draft, paper, { moresAndContinueds: mores, sceneContinueds: sceneCont }),
+    [draft, paper, mores, sceneCont],
+  )
   const activeLineIndex = useMemo(() => findLineIndexForOffset(lines, cursorPos), [cursorPos, lines])
+  const [openMenuLineId, setOpenMenuLineId] = useState<number | null>(null)
+  const [newTagName, setNewTagName] = useState('')
+  const [newTagColor, setNewTagColor] = useState<StoryTagColor>('amber')
+
+  useEffect(() => {
+    if (openMenuLineId === null) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('.fe-element-menu') || target?.closest('.fe-gutter-btn') || target?.closest('.fe-scene-tag-dot')) {
+        return
+      }
+      setOpenMenuLineId(null)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpenMenuLineId(null)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [openMenuLineId])
 
   const [idState, setIdState] = useState<LineIdState>(() => makeInitialIds(lines.length))
   let effectiveIdState = idState
@@ -530,18 +609,27 @@ export function FormattedScriptEditor({
             ? 'INT. LOCATION - DAY — start writing your screenplay...'
             : undefined
         const showAc = isActive && autocomplete !== null && autocomplete.items.length > 0
+        const sceneTags = line.sceneIndex !== undefined ? sceneStoryTags?.get(line.sceneIndex) : undefined
+        const menuOpen = openMenuLineId === lineId
 
         return (
           <FormattedLineRow
             key={lineId}
             lineId={lineId}
+            charStart={line.charStart}
             text={line.text}
             displayKind={displayKind}
             changed={changed}
             locked={locked}
             isActive={isActive}
             pageMarkerBefore={line.pageMarkerBefore}
+            pageBreakBefore={line.pageBreakBefore}
             sceneIndex={line.sceneIndex}
+            sceneTags={sceneTags}
+            allStoryTags={storyTags}
+            menuOpen={menuOpen}
+            newTagName={menuOpen ? newTagName : ''}
+            newTagColor={newTagColor}
             placeholder={placeholder}
             autocomplete={showAc ? autocomplete : null}
             activeAcIndex={showAc ? activeAcIndex : 0}
@@ -551,6 +639,18 @@ export function FormattedScriptEditor({
             onRowChange={handleRowChange}
             onRowKeyDown={handleRowKeyDown}
             onRowMouseDown={handleRowMouseDown}
+            onToggleMenu={(id) => setOpenMenuLineId((curr) => (curr === id ? null : id))}
+            onCloseMenu={() => setOpenMenuLineId(null)}
+            onConvertElement={onConvertLineElement}
+            onToggleDualDialogue={onToggleDualDialogue}
+            onInsertNote={onInsertNoteAt}
+            onToggleSceneTag={onToggleSceneStoryTag}
+            onNewTagNameChange={setNewTagName}
+            onNewTagColorChange={setNewTagColor}
+            onCreateTag={(name, color, attachSceneIndex) => {
+              onCreateStoryTag?.(name, color, attachSceneIndex)
+              setNewTagName('')
+            }}
           />
         )
       })}
@@ -560,13 +660,20 @@ export function FormattedScriptEditor({
 
 const FormattedLineRow = memo(function FormattedLineRow({
   lineId,
+  charStart,
   text,
   displayKind,
   changed,
   locked,
   isActive,
   pageMarkerBefore,
+  pageBreakBefore,
   sceneIndex,
+  sceneTags,
+  allStoryTags,
+  menuOpen,
+  newTagName,
+  newTagColor,
   placeholder,
   autocomplete,
   activeAcIndex,
@@ -576,15 +683,31 @@ const FormattedLineRow = memo(function FormattedLineRow({
   onRowChange,
   onRowKeyDown,
   onRowMouseDown,
+  onToggleMenu,
+  onCloseMenu,
+  onConvertElement,
+  onToggleDualDialogue,
+  onInsertNote,
+  onToggleSceneTag,
+  onNewTagNameChange,
+  onNewTagColorChange,
+  onCreateTag,
 }: {
   lineId: number
+  charStart: number
   text: string
   displayKind: FormattedLine['kind']
   changed: boolean
   locked: boolean
   isActive: boolean
   pageMarkerBefore: number | undefined
+  pageBreakBefore: PageBreakDecoration | undefined
   sceneIndex: number | undefined
+  sceneTags: readonly StoryTag[] | undefined
+  allStoryTags: readonly StoryTag[] | undefined
+  menuOpen: boolean
+  newTagName: string
+  newTagColor: StoryTagColor
   placeholder: string | undefined
   autocomplete: AutocompleteState | null
   activeAcIndex: number
@@ -594,6 +717,15 @@ const FormattedLineRow = memo(function FormattedLineRow({
   onRowChange: (lineId: number, value: string, cursor: number) => void
   onRowKeyDown: (lineId: number, event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
   onRowMouseDown: (lineId: number, event: ReactMouseEvent<HTMLDivElement>) => void
+  onToggleMenu: (lineId: number) => void
+  onCloseMenu: () => void
+  onConvertElement?: (charStart: number, kind: ConvertibleElementKind) => void
+  onToggleDualDialogue?: (charStart: number) => void
+  onInsertNote?: (charStart: number) => void
+  onToggleSceneTag?: (sceneIndex: number, tagId: string) => void
+  onNewTagNameChange: (value: string) => void
+  onNewTagColorChange: (color: StoryTagColor) => void
+  onCreateTag: (name: string, color: StoryTagColor, attachSceneIndex?: number) => void
 }) {
   const localRef = useRef<HTMLTextAreaElement | null>(null)
   const wasMultilineRef = useRef(false)
@@ -614,12 +746,33 @@ const FormattedLineRow = memo(function FormattedLineRow({
     displayKind === 'character' || displayKind === 'dialogue' || displayKind === 'parenthetical'
       ? 'center'
       : 'left'
+  const showGutter = !locked && Boolean(onConvertElement)
 
   return (
     <div className="fe-block" data-active={isActive ? 'true' : undefined}>
+      {pageBreakBefore?.moreBefore ? (
+        <div className="fe-pagination-cue" data-align="center" aria-hidden="true">
+          (MORE)
+        </div>
+      ) : null}
+      {pageBreakBefore?.sceneContinuedBefore ? (
+        <div className="fe-pagination-cue" data-align="right" aria-hidden="true">
+          (CONTINUED)
+        </div>
+      ) : null}
       {pageMarkerBefore !== undefined ? (
         <div className="sp-page-marker" role="separator">
           <span>{`Page ${pageMarkerBefore}`}</span>
+        </div>
+      ) : null}
+      {pageBreakBefore?.sceneContinuedAfter ? (
+        <div className="fe-pagination-cue" data-align="left" aria-hidden="true">
+          CONTINUED:
+        </div>
+      ) : null}
+      {pageBreakBefore?.characterContinuedAfter ? (
+        <div className="fe-pagination-cue" data-align="center" aria-hidden="true">
+          {pageBreakBefore.characterContinuedAfter}
         </div>
       ) : null}
       <div
@@ -629,6 +782,27 @@ const FormattedLineRow = memo(function FormattedLineRow({
         data-changed={changed ? 'true' : undefined}
         onMouseDown={(event) => onRowMouseDown(lineId, event)}
       >
+        {showGutter ? (
+          <button
+            type="button"
+            className="fe-gutter-btn"
+            data-testid={isActive ? 'line-element-menu-btn' : undefined}
+            aria-label={`Line element menu (${lineAriaLabel(displayKind)})`}
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            tabIndex={isActive ? 0 : -1}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleMenu(lineId)
+            }}
+          >
+            {lineElementGlyph(displayKind)}
+          </button>
+        ) : null}
         <textarea
           ref={(el) => {
             localRef.current = el
@@ -651,10 +825,150 @@ const FormattedLineRow = memo(function FormattedLineRow({
           onChange={(event) => onRowChange(lineId, event.target.value, event.target.selectionStart)}
           onKeyDown={(event) => onRowKeyDown(lineId, event)}
         />
+        {displayKind === 'scene-heading' && sceneTags && sceneTags.length > 0 ? (
+          <span className="fe-scene-tags" aria-label="Scene tags">
+            {sceneTags.map((tag) => (
+              <button
+                key={tag.id}
+                type="button"
+                className="fe-scene-tag-dot"
+                data-tag-color={tag.color}
+                title={tag.name}
+                aria-label={`Scene tag: ${tag.name}`}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onToggleMenu(lineId)
+                }}
+              />
+            ))}
+          </span>
+        ) : null}
         {changed ? (
           <span className="sp-change-bar" aria-label="Revised">
             *
           </span>
+        ) : null}
+        {menuOpen ? (
+          <div
+            className="fe-element-menu"
+            role="dialog"
+            aria-label="Line element menu"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="fe-element-menu-section">
+              <span className="fe-element-menu-heading">Element</span>
+              <div className="fe-element-menu-grid">
+                {ELEMENT_MENU_ITEMS.map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    className={displayKind === item.kind ? 'fe-menu-item active' : 'fe-menu-item'}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      onConvertElement?.(charStart, item.kind)
+                      onCloseMenu()
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="fe-element-menu-section">
+              <span className="fe-element-menu-heading">Actions</span>
+              <div className="fe-element-menu-actions">
+                {displayKind === 'character' && onToggleDualDialogue ? (
+                  <button
+                    type="button"
+                    className="fe-menu-item"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      onToggleDualDialogue(charStart)
+                      onCloseMenu()
+                    }}
+                  >
+                    {/\^\s*$/.test(text) ? 'Remove dual dialogue' : 'Make dual dialogue (^)'}
+                  </button>
+                ) : null}
+                {onInsertNote ? (
+                  <button
+                    type="button"
+                    className="fe-menu-item"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      onInsertNote(charStart)
+                      onCloseMenu()
+                    }}
+                  >
+                    Insert inline note
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            {sceneIndex !== undefined && onToggleSceneTag ? (
+              <div className="fe-element-menu-section">
+                <span className="fe-element-menu-heading">Scene tags</span>
+                {allStoryTags && allStoryTags.length > 0 ? (
+                  <div className="fe-tag-toggle-list">
+                    {allStoryTags.map((tag) => {
+                      const active = Boolean(sceneTags?.some((t) => t.id === tag.id))
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          className={active ? 'fe-tag-chip active' : 'fe-tag-chip'}
+                          aria-pressed={active}
+                          onClick={() => onToggleSceneTag(sceneIndex, tag.id)}
+                        >
+                          <span className="fe-tag-swatch" data-tag-color={tag.color} aria-hidden="true" />
+                          <span>{tag.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+                <form
+                  className="fe-tag-create-form"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const trimmed = newTagName.trim()
+                    if (!trimmed) return
+                    onCreateTag(trimmed, newTagColor, sceneIndex)
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="ui-inline-input"
+                    aria-label="New scene tag name"
+                    placeholder="New tag (e.g. A-Plot)"
+                    value={newTagName}
+                    onChange={(event) => onNewTagNameChange(event.target.value)}
+                  />
+                  <div className="fe-tag-color-row" role="radiogroup" aria-label="Tag color">
+                    {storyTagColors.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        role="radio"
+                        aria-checked={newTagColor === color}
+                        aria-label={color}
+                        className={newTagColor === color ? 'fe-tag-color-pick active' : 'fe-tag-color-pick'}
+                        data-tag-color={color}
+                        onClick={() => onNewTagColorChange(color)}
+                      />
+                    ))}
+                  </div>
+                  <button type="submit" className="fe-menu-item">
+                    Add tag
+                  </button>
+                </form>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
       {autocomplete && autocomplete.items.length > 0 ? (

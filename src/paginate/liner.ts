@@ -19,6 +19,175 @@ export interface LayoutLine {
   kind: LayoutKind
   text: string
   sourceLine: number
+  /** True when synthesized by smart pagination (e.g. (MORE), (CONT'D), CONTINUED:). */
+  synthetic?: boolean
+}
+
+export interface PaginationOptions {
+  moresAndContinueds?: boolean
+  sceneContinueds?: boolean
+}
+
+export function formatCharacterContinued(characterText: string): string {
+  const cleaned = characterText.trim().replace(/\s*\^\s*$/, '').trim()
+  if (!cleaned) return "(CONT'D)"
+  if (/\(CONT'D\)\s*$/i.test(cleaned)) return cleaned
+  return `${cleaned} (CONT'D)`
+}
+
+/**
+ * Group layout lines into pages.
+ * When both options are off, uses exact fixed-chunk slicing (preserving legacy eighths & golden PDFs).
+ * When enabled, prevents orphaned scene headings / character cues and inserts
+ * `(MORE)` / `CHARACTER (CONT'D)` and/or `(CONTINUED)` / `CONTINUED:` across page breaks.
+ */
+export function paginateLayoutLines(
+  lines: readonly LayoutLine[],
+  linesPerPage: number,
+  options?: PaginationOptions,
+): LayoutLine[][] {
+  const mores = Boolean(options?.moresAndContinueds)
+  const sceneCont = Boolean(options?.sceneContinueds)
+  if (!mores && !sceneCont) {
+    const pages: LayoutLine[][] = []
+    for (let start = 0; start < lines.length; start += linesPerPage) {
+      pages.push(lines.slice(start, start + linesPerPage))
+    }
+    return pages
+  }
+
+  const pages: LayoutLine[][] = []
+  let idx = 0
+  let activeCharacter = ''
+  let pendingCharacterCont: string | null = null
+  let pendingSceneCont = false
+
+  while (idx < lines.length) {
+    const page: LayoutLine[] = []
+    const currentSceneAtStart = lines[idx]!.sceneIndex
+
+    if (pendingSceneCont) {
+      page.push({
+        sceneIndex: currentSceneAtStart,
+        kind: 'scene_heading',
+        text: 'CONTINUED:',
+        sourceLine: -1,
+        synthetic: true,
+      })
+      pendingSceneCont = false
+    }
+    if (pendingCharacterCont) {
+      page.push({
+        sceneIndex: currentSceneAtStart,
+        kind: 'character',
+        text: formatCharacterContinued(pendingCharacterCont),
+        sourceLine: -1,
+        synthetic: true,
+      })
+      pendingCharacterCont = null
+    }
+
+    // Reserve bottom slot(s) if we might need (MORE) or (CONTINUED)
+    const maxFooterLines = (mores ? 1 : 0) + (sceneCont ? 1 : 0)
+    const softLimit = Math.max(2, linesPerPage - maxFooterLines)
+
+    while (idx < lines.length && page.length < linesPerPage) {
+      const line = lines[idx]!
+      const remaining = linesPerPage - page.length
+
+      // Orphan protection: never leave a scene heading alone on the last line(s) of a page.
+      if (line.kind === 'scene_heading' && page.length > 0 && remaining <= 1 + maxFooterLines) {
+        break
+      }
+
+      // Orphan protection: never leave a character cue (or character + parenthetical) without dialogue.
+      if (line.kind === 'character' && page.length > 0) {
+        const nextLine = lines[idx + 1]
+        const needed = nextLine?.kind === 'parenthetical' ? 3 : 2
+        if (remaining < needed + maxFooterLines) {
+          break
+        }
+      }
+
+      // Stop before softLimit if a split dialogue or scene continuation will need footer lines.
+      if (page.length >= softLimit && idx + 1 < lines.length) {
+        const nextLine = lines[idx + 1]!
+        const splitsDialogue =
+          mores &&
+          (line.kind === 'dialogue' || line.kind === 'parenthetical') &&
+          (nextLine.kind === 'dialogue' || nextLine.kind === 'parenthetical')
+        const splitsScene = sceneCont && line.sceneIndex === nextLine.sceneIndex
+        const footerNeeded = (splitsDialogue ? 1 : 0) + (splitsScene ? 1 : 0)
+        if (footerNeeded > 0 && page.length + 1 + footerNeeded > linesPerPage) {
+          break
+        }
+      }
+
+      if (line.kind === 'character') activeCharacter = line.text
+      else if (line.kind === 'blank' || line.kind === 'scene_heading' || line.kind === 'action' || line.kind === 'transition') {
+        activeCharacter = ''
+      }
+
+      page.push(line)
+      idx += 1
+    }
+
+    // Safety guard: if nothing was consumed (e.g. tiny linesPerPage), consume at least one line.
+    if (page.every((item) => item.synthetic) && idx < lines.length) {
+      const line = lines[idx]!
+      if (line.kind === 'character') activeCharacter = line.text
+      page.push(line)
+      idx += 1
+    }
+
+    // Trim trailing blank lines on page break
+    while (page.length > 1 && page[page.length - 1]?.kind === 'blank') {
+      page.pop()
+    }
+
+    // Check if there is a next page and whether dialogue or scene continues across the break
+    if (idx < lines.length) {
+      const lastReal = [...page].reverse().find((item) => !item.synthetic)
+      const nextLine = lines[idx]!
+      const dialogueSplit =
+        mores &&
+        Boolean(activeCharacter) &&
+        lastReal !== undefined &&
+        (lastReal.kind === 'dialogue' || lastReal.kind === 'parenthetical') &&
+        (nextLine.kind === 'dialogue' || nextLine.kind === 'parenthetical')
+      const sceneSplit =
+        sceneCont &&
+        lastReal !== undefined &&
+        lastReal.sceneIndex >= 0 &&
+        lastReal.sceneIndex === nextLine.sceneIndex &&
+        nextLine.kind !== 'scene_heading'
+
+      if (dialogueSplit) {
+        page.push({
+          sceneIndex: lastReal.sceneIndex,
+          kind: 'character',
+          text: '(MORE)',
+          sourceLine: -1,
+          synthetic: true,
+        })
+        pendingCharacterCont = activeCharacter
+      }
+      if (sceneSplit) {
+        page.push({
+          sceneIndex: lastReal.sceneIndex,
+          kind: 'transition',
+          text: '(CONTINUED)',
+          sourceLine: -1,
+          synthetic: true,
+        })
+        pendingSceneCont = true
+      }
+    }
+
+    pages.push(page)
+  }
+
+  return pages
 }
 
 /** Wrap `text` to `max` characters, breaking on the last space that fits. */

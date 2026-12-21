@@ -44,6 +44,7 @@ import {
   productionFormats,
   projectPresetIds,
   revisionColors,
+  storyTagColors,
   scriptSources,
   shareModes,
   shotComplexities,
@@ -209,8 +210,15 @@ const sceneSchema = z.strictObject({
   storyDay: z.string().optional(),
   estPrepMin: z.number().int().nonnegative().optional(),
   estShootMin: z.number().int().nonnegative().optional(),
+  storyTagIds: z.array(id).optional(),
   elementIds: z.array(id),
   highlights: z.array(highlightSchema),
+})
+
+const storyTagSchema = z.strictObject({
+  id,
+  name: text,
+  color: z.enum(storyTagColors),
 })
 
 const categorySchema = z.strictObject({
@@ -481,6 +489,8 @@ const settingsSchema = z.strictObject({
   linesPerPage: z.number().int().positive(),
   dayLengthHours: z.number().positive(),
   eighthsPerDay: z.number().int().positive(),
+  moresAndContinueds: z.boolean().optional(),
+  sceneContinueds: z.boolean().optional(),
 })
 
 const shotSchema = z.strictObject({
@@ -627,6 +637,7 @@ const snapshotSchema = z.strictObject({
   sceneIds: z.array(id),
   label: text.optional(),
   createdAt: z.string().optional(),
+  auto: z.boolean().optional(),
   revisionColor: z.enum(revisionColors).optional(),
   revisionRound: z.number().int().min(1).optional(),
   revisionDate: z.string().optional(),
@@ -1090,6 +1101,7 @@ export const projectSchema = z
     castingCandidates: z.array(castingCandidateSchema).optional(),
     castingConsiderations: z.array(castingConsiderationSchema).optional(),
     pipeline: animationPipelineSchema.optional(),
+    storyTags: z.array(storyTagSchema).optional(),
     snapshots: z.array(snapshotSchema),
     media: z.record(z.string().min(1), mediaRefSchema),
   })
@@ -1447,6 +1459,7 @@ const scenePatchSchema = z
     storyDay: z.string().nullable().optional(),
     estPrepMin: z.number().int().nonnegative().nullable().optional(),
     estShootMin: z.number().int().nonnegative().nullable().optional(),
+    storyTagIds: z.array(id).optional(),
     elementIds: z.array(id).optional(),
     highlights: z.array(highlightSchema).optional(),
   })
@@ -1683,6 +1696,8 @@ const settingsPatchSchema = z
     linesPerPage: z.number().int().positive().optional(),
     dayLengthHours: z.number().positive().optional(),
     eighthsPerDay: z.number().int().positive().optional(),
+    moresAndContinueds: z.boolean().optional(),
+    sceneContinueds: z.boolean().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 
@@ -1890,6 +1905,8 @@ const atomicCommandOptions = [
   z.strictObject({ type: z.literal('add-pipeline-shot'), shot: pipelineShotSchema }),
   z.strictObject({ type: z.literal('update-pipeline-shot'), shotId: id, patch: pipelineShotPatchSchema }),
   z.strictObject({ type: z.literal('remove-pipeline-shot'), shotId: id }),
+  z.strictObject({ type: z.literal('upsert-story-tag'), tag: storyTagSchema }),
+  z.strictObject({ type: z.literal('remove-story-tag'), tagId: id }),
 ] as const
 
 const atomicCommandSchema = z.discriminatedUnion('type', atomicCommandOptions)

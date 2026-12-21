@@ -338,11 +338,19 @@ export function ScriptSettings({
   locked,
   onLock,
   onOpenImport,
+  moresAndContinueds = false,
+  sceneContinueds = false,
+  onToggleMores,
+  onToggleSceneContinueds,
   children,
 }: {
   locked: boolean
   onLock: (locked: boolean) => void
   onOpenImport?: () => void
+  moresAndContinueds?: boolean
+  sceneContinueds?: boolean
+  onToggleMores?: (enabled: boolean) => void
+  onToggleSceneContinueds?: (enabled: boolean) => void
   children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -400,6 +408,33 @@ export function ScriptSettings({
               >
                 {copy.importReplaceScript}
               </button>
+            ) : null}
+            {onToggleMores || onToggleSceneContinueds ? (
+              <>
+                <hr className="project-menu-divider" />
+                <div className="script-settings-checks">
+                  {onToggleMores ? (
+                    <label className="script-settings-check">
+                      <input
+                        type="checkbox"
+                        checked={moresAndContinueds}
+                        onChange={(event) => onToggleMores(event.target.checked)}
+                      />
+                      <span>Mores &amp; Continueds (dialogue)</span>
+                    </label>
+                  ) : null}
+                  {onToggleSceneContinueds ? (
+                    <label className="script-settings-check">
+                      <input
+                        type="checkbox"
+                        checked={sceneContinueds}
+                        onChange={(event) => onToggleSceneContinueds(event.target.checked)}
+                      />
+                      <span>Scene CONTINUEDs</span>
+                    </label>
+                  ) : null}
+                </div>
+              </>
             ) : null}
             {children ? <hr className="project-menu-divider" /> : null}
             {children}

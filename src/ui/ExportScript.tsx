@@ -50,6 +50,8 @@ export function ExportScript({ project }: { project: Project }) {
         fontBytes: await loadScriptFont(),
         ...(changedLines ? { changedLines } : {}),
         ...(revisionHeader ? { revisionHeader } : {}),
+        ...(project.settings.moresAndContinueds ? { moresAndContinueds: true } : {}),
+        ...(project.settings.sceneContinueds ? { sceneContinueds: true } : {}),
       })
       await saveScriptFile(bytes, project.title)
     })
@@ -74,6 +76,8 @@ export function ExportScript({ project }: { project: Project }) {
         changedLines,
         revisedPagesOnly: true,
         ...(revisionHeader ? { revisionHeader } : {}),
+        ...(project.settings.moresAndContinueds ? { moresAndContinueds: true } : {}),
+        ...(project.settings.sceneContinueds ? { sceneContinueds: true } : {}),
       })
       await saveScriptFile(bytes, project.title, suffix)
     })

@@ -1,4 +1,4 @@
-import { layoutLines, type LayoutKind, type LayoutLine } from '../paginate/liner'
+import { layoutLines, paginateLayoutLines, type LayoutKind, type LayoutLine } from '../paginate/liner'
 import { profileForPaper, type PrintProfile } from '../paginate/profiles'
 import type { PdfBackend, PdfPageSpec, PdfRun, PdfSpec } from './engine'
 import { renderPdf } from './engine'
@@ -38,23 +38,29 @@ export interface ScriptPdfInput {
   changedLines?: ReadonlySet<number>
   revisedPagesOnly?: boolean
   revisionHeader?: string
+  moresAndContinueds?: boolean
+  sceneContinueds?: boolean
 }
 
 /** One PDF page per pagination page. Line count and page breaks come from the same map as eighths. */
 export function scriptSpec(input: ScriptPdfInput): PdfSpec {
   const profile = profileForPaper(input.paper)
   const lines = layoutLines(input.fountain, profile)
+  const pagedLines = paginateLayoutLines(lines, profile.linesPerPage, {
+    moresAndContinueds: input.moresAndContinueds,
+    sceneContinueds: input.sceneContinueds,
+  })
   const size = pageSize[profile.id]
   const pages: PdfPageSpec[] = []
   const changedLines = input.changedLines
   const revisionHeader = input.revisionHeader?.trim()
-  for (let start = 0; start < lines.length; start += profile.linesPerPage) {
-    const slice = lines.slice(start, start + profile.linesPerPage)
-    const pageNumber = Math.floor(start / profile.linesPerPage) + 1
+  const seenHeadings = new Set<number>()
+  pagedLines.forEach((slice, pageIdx) => {
+    const pageNumber = pageIdx + 1
     const pageHasChange = changedLines
-      ? slice.some((line) => changedLines.has(line.sourceLine))
+      ? slice.some((line) => !line.synthetic && changedLines.has(line.sourceLine))
       : false
-    if (input.revisedPagesOnly && !pageHasChange) continue
+    if (input.revisedPagesOnly && !pageHasChange) return
     const runs: PdfRun[] = []
     if (revisionHeader) {
       runs.push(revisionHeaderRun(revisionHeader, size.height))
@@ -64,17 +70,18 @@ export function scriptSpec(input: ScriptPdfInput): PdfSpec {
       const y = baseline(index, size.height)
       if (line.text) {
         runs.push({ text: line.text, x: xFor(line, size.width), y, size: printTokens.bodyPt })
-        if (changedLines?.has(line.sourceLine)) {
+        if (!line.synthetic && changedLines?.has(line.sourceLine)) {
           runs.push({ text: '*', x: changeBarX(size.width), y, size: printTokens.bodyPt })
         }
       }
       const number = input.sceneNumbers?.[line.sceneIndex]
-      if (number && isHeadingStart(lines, start + index)) {
+      if (number && !line.synthetic && line.kind === 'scene_heading' && !seenHeadings.has(line.sceneIndex)) {
+        seenHeadings.add(line.sceneIndex)
         runs.push({ text: number, x: sceneNumberX, y, size: printTokens.bodyPt })
       }
     })
     pages.push({ width: size.width, height: size.height, runs })
-  }
+  })
   const spec: PdfSpec = {
     title: input.title,
     fontName: printTokens.fontScript,
@@ -119,13 +126,6 @@ function baseline(lineIndex: number, pageHeight: number): number {
 function xFor(line: LayoutLine, pageWidth: number): number {
   if (line.kind === 'transition') return pageWidth - rightMargin - line.text.length * charWidth
   return feed[line.kind]
-}
-
-function isHeadingStart(lines: LayoutLine[], index: number): boolean {
-  const line = lines[index]
-  if (!line || line.kind !== 'scene_heading') return false
-  const previous = lines[index - 1]
-  return !previous || previous.sceneIndex !== line.sceneIndex
 }
 
 function pageNumberRun(pageNumber: number, pageWidth: number, pageHeight: number): PdfRun {

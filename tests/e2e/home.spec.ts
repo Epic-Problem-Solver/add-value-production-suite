@@ -414,3 +414,33 @@ test('new project keeps open state across reload and exposes Script, Ideas, Mood
   await expect(page.getByRole('combobox', { name: copy.selectStoryboard })).toContainText('Storyboard 1')
   await axe(page, 'new project storyboards after reload')
 })
+
+test('clicking anywhere on a project card opens it while keeping the 3-dot menu independent', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await createNewProject(page, 'Clickable Card Film')
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+
+  // Clicking the stats area in the middle of the card opens the project
+  await page.getByRole('link', { name: copy.appName }).click()
+  const card = page.locator('.project-row', { hasText: 'Clickable Card Film' })
+  await expect(card).toBeVisible()
+  const statsBox = await card.locator('.project-card-stats').boundingBox()
+  expect(statsBox).not.toBeNull()
+  await page.mouse.click(statsBox!.x + statsBox!.width / 2, statsBox!.y + statsBox!.height / 2)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await expect(page.locator('.project-title')).toHaveText('Clickable Card Film')
+
+  // Clicking the bottom-right open cue opens the project
+  await page.getByRole('link', { name: copy.appName }).click()
+  const cueBox = await card.locator('.project-open-cue').boundingBox()
+  expect(cueBox).not.toBeNull()
+  await page.mouse.click(cueBox!.x + cueBox!.width / 2, cueBox!.y + cueBox!.height / 2)
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+
+  // Clicking the 3-dot menu button opens the menu without opening the project
+  await page.getByRole('link', { name: copy.appName }).click()
+  await openMenu(page, 'Clickable Card Film')
+  await expect(page.getByRole('button', { name: copy.renameProject })).toBeVisible()
+  await expect(page.getByRole('heading', { name: copy.homeProjectsHeading })).toBeVisible()
+})

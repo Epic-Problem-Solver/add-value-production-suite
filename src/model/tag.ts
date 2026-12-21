@@ -199,6 +199,9 @@ function keepScene(previous: Scene, fresh: Scene, locked: boolean, text: string)
   if (previous.storyDay) next.storyDay = previous.storyDay
   if (previous.estPrepMin !== undefined) next.estPrepMin = previous.estPrepMin
   if (previous.estShootMin !== undefined) next.estShootMin = previous.estShootMin
+  if (previous.storyTagIds && previous.storyTagIds.length > 0) {
+    next.storyTagIds = [...previous.storyTagIds]
+  }
   return next
 }
 

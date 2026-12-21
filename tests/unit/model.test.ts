@@ -2742,6 +2742,30 @@ describe('commands', () => {
       },
     },
     {
+      type: 'upsert-story-tag',
+      run: () => {
+        expectCommand(
+          base(),
+          { type: 'upsert-story-tag', tag: { id: 'st1', name: 'A-Plot', color: 'cobalt' } },
+          (next) => {
+            expect(next.storyTags).toEqual([{ id: 'st1', name: 'A-Plot', color: 'cobalt' }])
+          },
+        )
+      },
+    },
+    {
+      type: 'remove-story-tag',
+      run: () => {
+        const start = apply(base(), {
+          type: 'upsert-story-tag',
+          tag: { id: 'st1', name: 'A-Plot', color: 'cobalt' },
+        })
+        expectCommand(start, { type: 'remove-story-tag', tagId: 'st1' }, (next) => {
+          expect(next.storyTags).toEqual([])
+        })
+      },
+    },
+    {
       type: 'batch',
       run: () => {
         expectCommand(

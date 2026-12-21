@@ -118,6 +118,17 @@
   --geo-bubble-sky: #b9d3ff;
   --geo-bubble-rose: #f6c1c1;
   --geo-bubble-lavender: #d9c7f5;
+
+  /* Non-printing story / subplot scene tag swatches */
+  --story-tag-amber: #d97706;
+  --story-tag-crimson: #dc2626;
+  --story-tag-cobalt: #2563eb;
+  --story-tag-emerald: #16a34a;
+  --story-tag-violet: #7c3aed;
+  --story-tag-coral: #ea580c;
+  --story-tag-teal: #0d9488;
+  --story-tag-slate: #64748b;
+  --story-tag-ink: #ffffff;
   --geo-bubble-paper: #ffffff;
   --geo-border-default: #8f8f88;
   --geo-border-amber: #e0a800;

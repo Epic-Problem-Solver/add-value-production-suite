@@ -1529,6 +1529,20 @@ export function Shell() {
                         void changeOpenProject(openProject.id, { type: 'set-script-locked', locked })
                       }}
                       onOpenImport={() => expandImportRef.current()}
+                      moresAndContinueds={Boolean(openProject.settings.moresAndContinueds)}
+                      sceneContinueds={Boolean(openProject.settings.sceneContinueds)}
+                      onToggleMores={(enabled) => {
+                        void changeOpenProject(openProject.id, {
+                          type: 'set-settings',
+                          settings: { moresAndContinueds: enabled },
+                        })
+                      }}
+                      onToggleSceneContinueds={(enabled) => {
+                        void changeOpenProject(openProject.id, {
+                          type: 'set-settings',
+                          settings: { sceneContinueds: enabled },
+                        })
+                      }}
                     >
                       <Suspense fallback={null}>
                         <ExportScript project={openProject} />

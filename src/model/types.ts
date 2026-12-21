@@ -123,6 +123,24 @@ export const revisionColors = [
 ] as const
 export type RevisionColor = (typeof revisionColors)[number]
 
+export const storyTagColors = [
+  'amber',
+  'crimson',
+  'cobalt',
+  'emerald',
+  'violet',
+  'coral',
+  'teal',
+  'slate',
+] as const
+export type StoryTagColor = (typeof storyTagColors)[number]
+
+export interface StoryTag {
+  id: Id
+  name: string
+  color: StoryTagColor
+}
+
 export const intExts = ['INT', 'EXT', 'INT/EXT'] as const
 export type IntExt = (typeof intExts)[number]
 
@@ -539,6 +557,8 @@ export const commandTypes = [
   'add-pipeline-shot',
   'update-pipeline-shot',
   'remove-pipeline-shot',
+  'upsert-story-tag',
+  'remove-story-tag',
   'batch',
 ] as const
 
@@ -548,6 +568,10 @@ export interface ProjectSettings {
   linesPerPage: number
   dayLengthHours: number
   eighthsPerDay: number
+  /** Industry dialogue split pagination: (MORE) / CHARACTER (CONT'D). Format stays 1. */
+  moresAndContinueds?: boolean
+  /** Scene page-break continuation markers: (CONTINUED) / CONTINUED:. Format stays 1. */
+  sceneContinueds?: boolean
 }
 
 export interface ImportIssue {
@@ -601,6 +625,8 @@ export interface Scene {
   storyDay?: string
   estPrepMin?: number
   estShootMin?: number
+  /** Non-printing story/subplot tag ids shown in editor margin, Scene Navigator, and Scene Board. */
+  storyTagIds?: Id[]
   elementIds: Id[]
   highlights: Highlight[]
 }
@@ -978,6 +1004,7 @@ export interface Snapshot {
   sceneIds: Id[]
   label?: string
   createdAt?: string
+  auto?: boolean
   revisionColor?: RevisionColor
   revisionRound?: number
   revisionDate?: string
@@ -1412,6 +1439,8 @@ export interface Project {
   castingConsiderations?: CastingConsideration[]
   /** Animation asset & shot production pipeline tracker. Format stays 1. */
   pipeline?: AnimationPipeline
+  /** Non-printing scene/subplot story tags. Format stays 1. */
+  storyTags?: StoryTag[]
   snapshots: Snapshot[]
   media: Record<string, MediaRef>
 }
@@ -1434,6 +1463,7 @@ export interface ScenePatch {
   storyDay?: string | null
   estPrepMin?: number | null
   estShootMin?: number | null
+  storyTagIds?: Id[]
   elementIds?: Id[]
   highlights?: Highlight[]
 }
@@ -1620,6 +1650,8 @@ export type AtomicCommand =
   | { type: 'add-pipeline-shot'; shot: PipelineShot }
   | { type: 'update-pipeline-shot'; shotId: Id; patch: PipelineShotPatch }
   | { type: 'remove-pipeline-shot'; shotId: Id }
+  | { type: 'upsert-story-tag'; tag: StoryTag }
+  | { type: 'remove-story-tag'; tagId: Id }
 
 export type Command = AtomicCommand | { type: 'batch'; commands: AtomicCommand[] }
 

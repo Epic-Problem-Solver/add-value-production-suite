@@ -25,9 +25,16 @@ import {
   type Project,
   type RevisionColor,
   type Snapshot,
+  type StoryTag,
+  type StoryTagColor,
 } from '../model'
 import { reviseScript } from '../model/tag'
-import { diffScriptLines } from '../script/diff'
+import {
+  charOffsetForLine,
+  diffScriptByScene,
+  diffScriptLines,
+  mergeScenesFromDrafts,
+} from '../script/diff'
 import {
   hasChangedLineInRange,
   nextRevisionStep,
@@ -356,7 +363,7 @@ export function ScriptEditor({
             aria-controls="panel-snapshots"
             onClick={() => setTab('snapshots')}
           >
-            {`${copy.snapshotsTab} (${project.snapshots.length})`}
+            {`${copy.snapshotsTab} (${project.snapshots.filter((item) => !item.auto).length})`}
           </button>
         </div>
         <div className="editor-tabs-actions">
@@ -421,6 +428,10 @@ export function ScriptEditor({
           fountain={script.fountain}
           locked={script.locked}
           scriptInk={scriptInk}
+          onJumpToLine={(lineNumber) => {
+            setPendingJumpOffset(charOffsetForLine(script.fountain, lineNumber))
+            setTab('write')
+          }}
           onCommand={onCommand}
         />
       ) : null}
@@ -524,6 +535,7 @@ function WritePane({
   const [acDismissedAt, setAcDismissedAt] = useState<number | null>(null)
   const [acIndex, setAcIndex] = useState(0)
   const [dragSceneIdx, setDragSceneIdx] = useState<number | null>(null)
+  const [navTagFilter, setNavTagFilter] = useState<string>('')
   const [stickyLineKind, setStickyLineKind] = useState<{
     lineIndex: number
     kind: ConvertibleElementKind
@@ -551,6 +563,35 @@ function WritePane({
       if (nextText === current.script.fountain) return
       setCommittedRing((ring) => (ring.includes(nextText) ? ring : [...ring.slice(-9), nextText]))
       const revised = reviseScript(current, nextText)
+      const previousFountain = current.script.fountain
+      const todayKey = new Date().toISOString().slice(0, 10)
+      const epId = activeEpisode(current)?.id
+      const hasDailyAuto = current.snapshots.some(
+        (snap) => snap.auto && snap.createdAt?.startsWith(todayKey) && (snap.episodeId ?? '') === (epId ?? ''),
+      )
+      if (!hasDailyAuto && previousFountain.trim().length > 0 && current.scenes.length > 0) {
+        const autoSnap: Snapshot = {
+          id: newId(),
+          fountain: previousFountain,
+          sceneIds: activeEpisodeScenes(current).map((scene) => scene.id),
+          ...(epId ? { episodeId: epId } : {}),
+          label: `Auto · ${todayKey}`,
+          createdAt: new Date().toISOString(),
+          auto: true,
+        }
+        const existingAuto = current.snapshots.filter((snap) => snap.auto)
+        const pruneIds =
+          existingAuto.length >= 14 ? existingAuto.slice(0, existingAuto.length - 13).map((snap) => snap.id) : []
+        onCommand({
+          type: 'batch',
+          commands: [
+            ...pruneIds.map((snapshotId) => ({ type: 'remove-snapshot' as const, snapshotId })),
+            { type: 'add-snapshot', snapshot: autoSnap },
+            { type: 'set-script', script: revised.script, scenes: revised.scenes },
+          ],
+        })
+        return
+      }
       onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
     },
     [onCommand],
@@ -759,6 +800,90 @@ function WritePane({
     }
     applyEditResult(result, false)
   }
+
+  function convertLineAt(charStart: number, kind: ConvertibleElementKind) {
+    if (locked) return
+    const current = latestDraftRef.current
+    if (kind === 'character' || kind === 'scene-heading' || kind === 'transition') {
+      rememberLineCase(current, charStart)
+    }
+    const recalled = kind === 'action' ? recalledLineCase(current, charStart) : undefined
+    const result = convertLineElement(current, charStart, kind, recalled)
+    const nextInfo = classifyCursorLine(result.text, result.cursor)
+    if (kind === 'character') {
+      setStickyLineKind({ lineIndex: nextInfo.lineIndex, kind: 'character' })
+    } else {
+      setStickyLineKind(null)
+    }
+    applyEditResult(result, false)
+  }
+
+  function toggleDualDialogueAt(charStart: number) {
+    if (locked) return
+    const current = latestDraftRef.current
+    const lineStart = current.lastIndexOf('\n', Math.max(0, charStart - 1)) + 1
+    const rawEnd = current.indexOf('\n', charStart)
+    const lineEnd = rawEnd < 0 ? current.length : rawEnd
+    const lineText = current.slice(lineStart, lineEnd)
+    const nextLine = /\s*\^\s*$/.test(lineText)
+      ? lineText.replace(/\s*\^\s*$/, '')
+      : `${lineText.trimEnd()} ^`
+    const nextText = `${current.slice(0, lineStart)}${nextLine}${current.slice(lineEnd)}`
+    applyEditResult({ text: nextText, cursor: lineStart + nextLine.length }, false)
+  }
+
+  function insertNoteAtOffset(charStart: number) {
+    if (locked) return
+    const current = latestDraftRef.current
+    const rawEnd = current.indexOf('\n', charStart)
+    const lineEnd = rawEnd < 0 ? current.length : rawEnd
+    applyEditResult(insertInlineNote(current, lineEnd, lineEnd, ''), true)
+  }
+
+  function toggleSceneStoryTag(sceneIndex: number, tagId: string) {
+    const scenes = activeEpisodeScenes(project)
+    const scene = scenes[sceneIndex]
+    if (!scene) return
+    const existing = scene.storyTagIds ?? []
+    const next = existing.includes(tagId) ? existing.filter((id) => id !== tagId) : [...existing, tagId]
+    onCommand({ type: 'update-scene', sceneId: scene.id, patch: { storyTagIds: next } })
+  }
+
+  function createStoryTag(name: string, color: StoryTagColor, attachSceneIndex?: number) {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    const tag: StoryTag = { id: newId(), name: trimmed, color }
+    const scenes = activeEpisodeScenes(project)
+    const scene = attachSceneIndex !== undefined ? scenes[attachSceneIndex] : undefined
+    if (scene) {
+      const nextIds = [...(scene.storyTagIds ?? []), tag.id]
+      onCommand({
+        type: 'batch',
+        commands: [
+          { type: 'upsert-story-tag', tag },
+          { type: 'update-scene', sceneId: scene.id, patch: { storyTagIds: nextIds } },
+        ],
+      })
+    } else {
+      onCommand({ type: 'upsert-story-tag', tag })
+    }
+  }
+
+  const storyTags = useMemo(() => project.storyTags ?? [], [project.storyTags])
+  const sceneStoryTags = useMemo(() => {
+    const map = new Map<number, StoryTag[]>()
+    if (storyTags.length === 0) return map
+    const byId = new Map(storyTags.map((tag) => [tag.id, tag]))
+    const scenes = activeEpisodeScenes(project)
+    scenes.forEach((scene, index) => {
+      if (!scene.storyTagIds || scene.storyTagIds.length === 0) return
+      const resolved = scene.storyTagIds
+        .map((id) => byId.get(id))
+        .filter((item): item is StoryTag => item !== undefined)
+      if (resolved.length > 0) map.set(index, resolved)
+    })
+    return map
+  }, [project, storyTags])
 
   function applyEmphasis(kind: 'bold' | 'italic' | 'underline') {
     if (locked) return
@@ -1204,11 +1329,43 @@ function WritePane({
         {showSidebar ? (
           <aside className="scene-navigator" aria-label={copy.sceneNavigatorHeading}>
             <h3>{`${copy.sceneNavigatorHeading} (${outline.length})`}</h3>
+            {storyTags.length > 0 ? (
+              <div className="scene-nav-tag-filters" role="group" aria-label="Filter scenes by tag">
+                <button
+                  type="button"
+                  className={navTagFilter === '' ? 'fe-tag-chip active' : 'fe-tag-chip'}
+                  aria-pressed={navTagFilter === ''}
+                  onClick={() => setNavTagFilter('')}
+                >
+                  All
+                </button>
+                {storyTags.map((tag) => (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    className={navTagFilter === tag.id ? 'fe-tag-chip active' : 'fe-tag-chip'}
+                    aria-pressed={navTagFilter === tag.id}
+                    onClick={() => setNavTagFilter((curr) => (curr === tag.id ? '' : tag.id))}
+                  >
+                    <span className="fe-tag-swatch" data-tag-color={tag.color} aria-hidden="true" />
+                    <span>{tag.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {outline.length === 0 ? (
               <p className="help">{copy.cardsEmpty}</p>
             ) : (
               <ol className="scene-nav-list">
-                {outline.map((scene) => (
+                {outline
+                  .filter((scene) => {
+                    if (!navTagFilter) return true
+                    const tags = sceneStoryTags.get(scene.index)
+                    return Boolean(tags?.some((t) => t.id === navTagFilter))
+                  })
+                  .map((scene) => {
+                    const navTags = sceneStoryTags.get(scene.index)
+                    return (
                   <li
                     key={`${scene.index}-${scene.heading}`}
                     className="scene-nav-item"
@@ -1282,6 +1439,16 @@ function WritePane({
                         {`p.${scene.pageStart} · ${formatEighths(scene.eighths)} pg`}
                         {scene.noteCount > 0 ? ` · ${scene.noteCount} note${scene.noteCount === 1 ? '' : 's'}` : ''}
                       </span>
+                      {navTags && navTags.length > 0 ? (
+                        <span className="scene-nav-tags">
+                          {navTags.map((tag) => (
+                            <span key={tag.id} className="scene-nav-tag-pill">
+                              <span className="fe-tag-swatch" data-tag-color={tag.color} aria-hidden="true" />
+                              <span>{tag.name}</span>
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
                     </button>
                     {outline.length > 1 && !locked ? (
                       <div className="scene-nav-move">
@@ -1304,7 +1471,8 @@ function WritePane({
                       </div>
                     ) : null}
                   </li>
-                ))}
+                    )
+                  })}
               </ol>
             )}
           </aside>
@@ -1445,10 +1613,21 @@ function WritePane({
                 focusRequest={focusRequest}
                 forcedActiveKind={activeStickyKind}
                 changedLines={changedLines}
+                pagination={{
+                  moresAndContinueds: project.settings.moresAndContinueds,
+                  sceneContinueds: project.settings.sceneContinueds,
+                }}
+                storyTags={storyTags}
+                sceneStoryTags={sceneStoryTags}
                 autocomplete={autocomplete}
                 activeAcIndex={activeAcIndex}
                 onAcceptAutocomplete={acceptAutocomplete}
                 onCursorChange={setCursorRange}
+                onConvertLineElement={convertLineAt}
+                onToggleDualDialogue={toggleDualDialogueAt}
+                onInsertNoteAt={insertNoteAtOffset}
+                onToggleSceneStoryTag={toggleSceneStoryTag}
+                onCreateStoryTag={createStoryTag}
                 onDraftChange={(nextDraft, nextCursor, isTyping, editedKind) => {
                   const now = Date.now()
                   const prevText = latestDraftRef.current
@@ -2407,12 +2586,14 @@ function SnapshotsPane({
   fountain,
   locked,
   scriptInk,
+  onJumpToLine,
   onCommand,
 }: {
   project: Project
   fountain: string
   locked: boolean
   scriptInk: ScriptInkMode
+  onJumpToLine: (lineNumber: number) => void
   onCommand: (command: Command) => void
 }) {
   const revColorId = useId()
@@ -2425,11 +2606,15 @@ function SnapshotsPane({
   const [label, setLabel] = useState('')
   const [snapshotColor, setSnapshotColor] = useState<RevisionColor | ''>(project.script?.revisionColor ?? '')
   const [snapshotRound, setSnapshotRound] = useState<number>(project.script?.revisionRound ?? 1)
-  const [mode, setMode] = useState<'preview' | 'compare' | null>(null)
+  const [mode, setMode] = useState<'preview' | 'compare' | 'merge' | null>(null)
+  const [compareLayout, setCompareLayout] = useState<'unified' | 'side-by-side'>('unified')
+  const [mergeChoices, setMergeChoices] = useState<Record<number, 'current' | 'snapshot'>>({})
   const [activeId, setActiveId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
 
   const snapshots = useMemo(() => [...project.snapshots].reverse(), [project.snapshots])
+  const manualSnapshots = useMemo(() => snapshots.filter((item) => !item.auto), [snapshots])
+  const autoSnapshots = useMemo(() => snapshots.filter((item) => item.auto), [snapshots])
   const active = snapshots.find((item) => item.id === activeId) ?? null
   const activeRevision = useMemo(() => resolveProjectRevision(project, fountain), [project, fountain])
   const previewBlocks = useMemo(
@@ -2440,6 +2625,19 @@ function SnapshotsPane({
     () => (active && mode === 'compare' ? diffScriptLines(active.fountain, fountain) : null),
     [active, fountain, mode],
   )
+  const sceneComparison = useMemo(
+    () => (active && mode === 'merge' ? diffScriptByScene(active.fountain, fountain) : null),
+    [active, fountain, mode],
+  )
+
+  function applyCherryPickMerge() {
+    if (locked || !project.script || !active || !sceneComparison) return
+    const merged = mergeScenesFromDrafts(sceneComparison, mergeChoices)
+    const revised = reviseScript(project, merged)
+    onCommand({ type: 'set-script', script: revised.script, scenes: revised.scenes })
+    setMode(null)
+    setNotice(`Merged selected scenes from "${active.label ?? active.id}".`)
+  }
 
   function saveSnapshot() {
     const trimmed =
@@ -2664,12 +2862,12 @@ function SnapshotsPane({
         </p>
       ) : null}
 
-      {snapshots.length === 0 ? (
+      {manualSnapshots.length === 0 ? (
         <p>{copy.snapshotsEmpty}</p>
       ) : (
         <ul className="snapshot-list">
-          {snapshots.map((snapshot, index) => {
-            const title = snapshot.label ?? `Draft ${snapshots.length - index}`
+          {manualSnapshots.map((snapshot, index) => {
+            const title = snapshot.label ?? `Draft ${manualSnapshots.length - index}`
             const isBaseline = currentBaselineId === snapshot.id
             return (
               <li key={snapshot.id} className="snapshot-row">
@@ -2714,6 +2912,17 @@ function SnapshotsPane({
                 >
                   {copy.compareSnapshot}
                 </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMergeChoices({})
+                    setMode('merge')
+                  }}
+                >
+                  Merge scenes
+                </button>
                 <button type="button" disabled={locked} onClick={() => restoreSnapshot(snapshot)}>
                   {copy.restoreSnapshot}
                 </button>
@@ -2732,6 +2941,65 @@ function SnapshotsPane({
         </ul>
       )}
 
+      {autoSnapshots.length > 0 ? (
+        <details className="time-machine-panel">
+          <summary>{`Time Machine — daily auto-checkpoints (${autoSnapshots.length})`}</summary>
+          <ul className="snapshot-list">
+            {autoSnapshots.map((snapshot) => (
+              <li key={snapshot.id} className="snapshot-row">
+                <span className="snapshot-title">{snapshot.label ?? 'Auto checkpoint'}</span>
+                {snapshot.createdAt ? (
+                  <time dateTime={snapshot.createdAt}>
+                    {formatSnapshotTime(snapshot.createdAt, project.settings.timeZone)}
+                  </time>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMode('preview')
+                  }}
+                >
+                  {copy.previewSnapshot}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMode('compare')
+                  }}
+                >
+                  {copy.compareSnapshot}
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    setActiveId(snapshot.id)
+                    setMergeChoices({})
+                    setMode('merge')
+                  }}
+                >
+                  Merge scenes
+                </button>
+                <button type="button" disabled={locked} onClick={() => restoreSnapshot(snapshot)}>
+                  {copy.restoreSnapshot}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeId === snapshot.id) setActiveId(null)
+                    onCommand({ type: 'remove-snapshot', snapshotId: snapshot.id })
+                  }}
+                >
+                  {copy.deleteSnapshot}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
       {active && mode === 'preview' ? (
         <section className="editor-preview-panel" aria-label={copy.previewSnapshot}>
           <h3>{active.label ?? copy.previewSnapshot}</h3>
@@ -2741,20 +3009,152 @@ function SnapshotsPane({
 
       {active && mode === 'compare' && diff ? (
         <section className="snapshot-diff" aria-label={copy.compareSnapshot}>
-          <h3>{`${active.label ?? copy.snapshotsTab}: ${fill(copy.diffSummary, { added: String(diff.added), removed: String(diff.removed) })}`}</h3>
+          <div className="snapshot-diff-head">
+            <h3>{`${active.label ?? copy.snapshotsTab}: ${fill(copy.diffSummary, { added: String(diff.added), removed: String(diff.removed) })}`}</h3>
+            <div className="snapshot-diff-controls" role="group" aria-label="Compare layout">
+              <button
+                type="button"
+                aria-pressed={compareLayout === 'side-by-side'}
+                onClick={() => setCompareLayout('side-by-side')}
+              >
+                Side-by-side
+              </button>
+              <button
+                type="button"
+                aria-pressed={compareLayout === 'unified'}
+                onClick={() => setCompareLayout('unified')}
+              >
+                Unified
+              </button>
+            </div>
+          </div>
           {diff.added === 0 && diff.removed === 0 ? (
             <p>{copy.diffNoChanges}</p>
+          ) : compareLayout === 'side-by-side' ? (
+            <div className="diff-side-by-side">
+              <div className="diff-side-col">
+                <div className="diff-side-col-head">{active.label ?? 'Snapshot'}</div>
+                <div className="diff-view">
+                  {diff.lines.map((line, index) => (
+                    <div
+                      key={`old-${index}`}
+                      className={`diff-line ${line.kind === 'remove' ? 'diff-remove' : line.kind === 'add' ? 'diff-blank' : 'diff-same'}`}
+                    >
+                      {line.kind === 'add' ? '\u00A0' : line.text || '\u00A0'}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="diff-side-col">
+                <div className="diff-side-col-head">Current draft (click line to jump)</div>
+                <div className="diff-view">
+                  {diff.lines.map((line, index) =>
+                    line.kind === 'remove' ? (
+                      <div key={`new-${index}`} className="diff-line diff-blank">
+                        {'\u00A0'}
+                      </div>
+                    ) : line.newLine && line.text.trim().length > 0 ? (
+                      <button
+                        key={`new-${index}`}
+                        type="button"
+                        className={`diff-line diff-jump-line diff-${line.kind}`}
+                        aria-label={`Jump to line ${line.newLine}: ${line.text.trim()}`}
+                        onClick={() => onJumpToLine(line.newLine!)}
+                      >
+                        {line.text}
+                      </button>
+                    ) : (
+                      <div key={`new-${index}`} className={`diff-line diff-${line.kind}`}>
+                        {'\u00A0'}
+                      </div>
+                    ),
+                  )}
+                </div>
+              </div>
+            </div>
           ) : (
-            <pre className="diff-view">
+            <div className="diff-view">
               {diff.lines.map((line, index) => {
                 const prefix = line.kind === 'add' ? '+ ' : line.kind === 'remove' ? '- ' : '  '
+                if (line.newLine && line.text.trim().length > 0) {
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      className={`diff-line diff-jump-line diff-${line.kind}`}
+                      aria-label={`Jump to line ${line.newLine}: ${line.text.trim()}`}
+                      onClick={() => onJumpToLine(line.newLine!)}
+                    >
+                      {`${prefix}${line.text}`}
+                    </button>
+                  )
+                }
                 return (
-                  <span key={index} className={`diff-line diff-${line.kind}`}>
-                    {`${prefix}${line.text}\n`}
-                  </span>
+                  <div key={index} className={`diff-line diff-${line.kind}`}>
+                    {`${prefix}${line.text}` || '\u00A0'}
+                  </div>
                 )
               })}
-            </pre>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {active && mode === 'merge' && sceneComparison ? (
+        <section className="snapshot-merge" aria-label="Merge scenes">
+          <div className="snapshot-diff-head">
+            <h3>{`Cherry-pick merge with "${active.label ?? copy.snapshotsTab}"`}</h3>
+            <div className="snapshot-diff-controls">
+              <button type="button" className="primary" disabled={locked} onClick={applyCherryPickMerge}>
+                Apply merged draft
+              </button>
+              <button type="button" onClick={() => setMode(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+          {sceneComparison.items.length === 0 ? (
+            <p>{copy.cardsEmpty}</p>
+          ) : (
+            <ul className="merge-scene-list">
+              {sceneComparison.items.map((item) => {
+                const choice = mergeChoices[item.index] ?? 'current'
+                return (
+                  <li key={`${item.index}-${item.heading}`} className="merge-scene-row" data-status={item.status}>
+                    <div className="merge-scene-info">
+                      <strong>{item.heading}</strong>
+                      <span className="merge-status-badge" data-status={item.status}>
+                        {item.status === 'same'
+                          ? 'Unchanged'
+                          : item.status === 'modified'
+                            ? 'Modified'
+                            : item.status === 'current-only'
+                              ? 'Current only'
+                              : 'Snapshot only'}
+                      </span>
+                    </div>
+                    {item.status !== 'same' ? (
+                      <div className="merge-scene-picks" role="group" aria-label={`Version for ${item.heading}`}>
+                        <button
+                          type="button"
+                          aria-pressed={choice === 'current'}
+                          onClick={() => setMergeChoices((prev) => ({ ...prev, [item.index]: 'current' }))}
+                        >
+                          {item.status === 'snapshot-only' ? 'Omit scene' : 'Keep current'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={choice === 'snapshot'}
+                          onClick={() => setMergeChoices((prev) => ({ ...prev, [item.index]: 'snapshot' }))}
+                        >
+                          {item.status === 'current-only' ? 'Drop scene' : 'Use snapshot'}
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </section>
       ) : null}

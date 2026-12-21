@@ -140,6 +140,7 @@ class Draft {
         ...existing,
         elementIds: existing.elementIds.slice(),
         highlights: existing.highlights.map((highlight) => ({ ...highlight })),
+        ...(existing.storyTagIds ? { storyTagIds: existing.storyTagIds.slice() } : {}),
       }
       this.project.scenes[index] = cloned
       this.editedScenes.add(index)
@@ -973,6 +974,11 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       writeOptional(scene, 'storyDay', command.patch.storyDay)
       writeOptional(scene, 'estPrepMin', command.patch.estPrepMin)
       writeOptional(scene, 'estShootMin', command.patch.estShootMin)
+      if (command.patch.storyTagIds !== undefined) {
+        const cleaned = uniqueInOrder(command.patch.storyTagIds)
+        if (cleaned.length > 0) scene.storyTagIds = cleaned
+        else delete scene.storyTagIds
+      }
       assertScene(scene)
       return
     }
@@ -2228,6 +2234,29 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       requireById(base.shots, command.shotId, 'pipeline shot')
       base.shots = base.shots.filter((shot) => shot.id !== command.shotId)
       project.pipeline = base
+      return
+    }
+    case 'upsert-story-tag': {
+      const existing = project.storyTags ?? []
+      const idx = existing.findIndex((item) => item.id === command.tag.id)
+      const next = existing.slice()
+      if (idx >= 0) next[idx] = { ...command.tag }
+      else next.push({ ...command.tag })
+      project.storyTags = next
+      return
+    }
+    case 'remove-story-tag': {
+      const existing = project.storyTags ?? []
+      requireById(existing, command.tagId, 'story tag')
+      project.storyTags = existing.filter((item) => item.id !== command.tagId)
+      for (let index = 0; index < project.scenes.length; index += 1) {
+        const current = project.scenes[index]!
+        if (!current.storyTagIds?.includes(command.tagId)) continue
+        const editable = draft.editSceneAt(index)
+        const remaining = (editable.storyTagIds ?? []).filter((id) => id !== command.tagId)
+        if (remaining.length > 0) editable.storyTagIds = remaining
+        else delete editable.storyTagIds
+      }
       return
     }
     default: {
