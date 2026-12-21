@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
+import { fountainRegex } from '../import/fountain'
 import { storyTagColors, type StoryTag, type StoryTagColor } from '../model'
 import type { PaginationOptions } from '../paginate/liner'
 import {
@@ -596,14 +597,24 @@ export function FormattedScriptEditor({
         const changed = Boolean(changedLines?.has(line.sourceLine))
         const isActive = i === activeLineIndex
         const prevKind = i > 0 ? lines[i - 1]?.kind : undefined
-        const displayKind: FormattedLine['kind'] =
-          isActive &&
-          forcedActiveKind === 'character' &&
-          (line.kind === 'blank' || line.kind === 'action' || line.kind === 'character')
+        const prevTrimmed = i > 0 ? (lines[i - 1]?.text.trim() ?? '') : ''
+        const nextIsForcedDialogue =
+          i + 1 === activeLineIndex &&
+          forcedActiveKind === 'dialogue' &&
+          line.kind === 'action' &&
+          !prevTrimmed &&
+          fountainRegex.character.test(line.text.trim())
+        const displayKind: FormattedLine['kind'] = nextIsForcedDialogue
+          ? 'character'
+          : isActive &&
+              forcedActiveKind === 'character' &&
+              (line.kind === 'blank' || line.kind === 'action' || line.kind === 'character')
             ? 'character'
-            : line.kind === 'blank' && isActive && (prevKind === 'character' || prevKind === 'parenthetical')
+            : isActive && forcedActiveKind === 'dialogue' && line.kind === 'blank'
               ? 'dialogue'
-              : line.kind
+              : line.kind === 'blank' && isActive && (prevKind === 'character' || prevKind === 'parenthetical')
+                ? 'dialogue'
+                : line.kind
         const placeholder =
           lines.length === 1 && line.text.length === 0
             ? 'INT. LOCATION - DAY — start writing your screenplay...'

@@ -271,8 +271,16 @@ export function convertLineElement(
     }
   }
 
-  const nextText = `${text.slice(0, info.lineStart)}${nextLine}${text.slice(info.lineEnd)}`
-  return { text: nextText, cursor: info.lineStart + cursorOffset }
+  let prefix = ''
+  if (target === 'character') {
+    const prev = readPrevLineBounds(text, info.lineStart)
+    if (prev && prev.trimmed.length > 0) {
+      prefix = '\n'
+    }
+  }
+
+  const nextText = `${text.slice(0, info.lineStart)}${prefix}${nextLine}${text.slice(info.lineEnd)}`
+  return { text: nextText, cursor: info.lineStart + prefix.length + cursorOffset }
 }
 
 /** Final Draft / WriterDuet style Tab cycling for screenplay elements. */
@@ -330,7 +338,7 @@ export function handleSmartEnter(text: string, start: number, end: number): Edit
   const trimmed = info.lineText.trim()
   if (!trimmed) return null
 
-  const atLineEnd = start === info.lineEnd
+  const atLineEnd = start >= info.lineStart + info.lineText.trimEnd().length
 
   if (info.kind === 'parenthetical') {
     if (trimmed === '()') {

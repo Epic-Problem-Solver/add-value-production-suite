@@ -111,3 +111,54 @@ test('Stage W3: left-margin element menu, colored scene tags, pagination toggles
   expect(mergedValue).toContain('Revised opening action line.')
   expect(mergedValue).not.toContain('Brand new rooftop scene.')
 })
+
+test('Pressing Enter on a Character cue never turns it into Action (after action, empty char, 1-letter name)', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+
+  await createNewProject(page, 'Character Enter Test')
+  await page.getByRole('button', { name: copy.startWriting }).click()
+
+  const sheet = page.locator('.formatted-page-sheet')
+  await expect(sheet).toBeVisible()
+
+  // Type an action line, press Enter ONCE (no blank line), then switch to Character via Alt+3, type MAYA, press Enter.
+  const actionInput = sheet.locator('.fe-row').last().locator('.fe-input')
+  await actionInput.click()
+  await page.keyboard.type('Maya opens the heavy oak door.')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Alt+3')
+  await page.keyboard.type('maya')
+  await page.keyboard.press('Enter')
+
+  // MAYA must remain a Character row (not Action), and the active row below must be Dialogue.
+  const mayaRow = sheet.locator('.fe-row[data-kind="character"]').filter({ has: page.locator('textarea') })
+  await expect(mayaRow).toHaveCount(1)
+  await expect(mayaRow.locator('.fe-input')).toHaveValue('MAYA')
+  await expect(sheet.locator('.fe-block[data-active="true"] .fe-row')).toHaveAttribute('data-kind', 'dialogue')
+
+  // Type dialogue and press Enter twice to start a new block.
+  await page.keyboard.type('Anyone home?')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+
+  // Switch an empty line to Character, press Enter without typing yet -> stays Character.
+  await page.keyboard.press('Alt+3')
+  await expect(sheet.locator('.fe-block[data-active="true"] .fe-row')).toHaveAttribute('data-kind', 'character')
+  await page.keyboard.press('Enter')
+  await expect(sheet.locator('.fe-block[data-active="true"] .fe-row')).toHaveAttribute('data-kind', 'character')
+
+  // Type a 1-letter character name ("Q") and press Enter -> Q stays Character and new line is Dialogue.
+  await page.keyboard.type('q')
+  await page.keyboard.press('Enter')
+  const qRow = sheet.locator('.fe-row[data-kind="character"]').nth(1)
+  await expect(qRow.locator('.fe-input')).toHaveValue('Q')
+  await expect(sheet.locator('.fe-block[data-active="true"] .fe-row')).toHaveAttribute('data-kind', 'dialogue')
+  await page.keyboard.type('Right behind you.')
+  await expect(sheet.locator('.fe-row[data-kind="dialogue"]').nth(1).locator('.fe-input')).toHaveValue(
+    'Right behind you.',
+  )
+})

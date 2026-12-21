@@ -1093,15 +1093,45 @@ function WritePane({
     }
 
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-      setStickyLineKind(null)
-      const next =
-        handleSmartEnter(draft, start, end) ??
-        (activeStickyKind === 'character' &&
+      const currentDraft = latestDraftRef.current
+      const currentInfo = classifyCursorLine(currentDraft, start)
+      const isStickyChar =
+        stickyLineKind !== null &&
+        stickyLineKind.lineIndex === currentInfo.lineIndex &&
+        stickyLineKind.kind === 'character'
+
+      if (isStickyChar && currentInfo.lineText.trim().length === 0 && start === end) {
+        event.preventDefault()
+        const nextText = `${currentDraft.slice(0, start)}\n${currentDraft.slice(end)}`
+        setStickyLineKind({ lineIndex: currentInfo.lineIndex + 1, kind: 'character' })
+        applyEditResult({ text: nextText, cursor: start + 1 }, false)
+        return true
+      }
+
+      if (
+        (currentInfo.kind === 'character' || isStickyChar) &&
         start === end &&
-        cursorInfo.lineText.trim().length > 0 &&
-        start === cursorInfo.lineEnd
-          ? { text: `${draft.slice(0, start)}\n${draft.slice(end)}`, cursor: start + 1 }
-          : null)
+        currentInfo.lineText.trim().length > 0 &&
+        start >= currentInfo.lineStart + currentInfo.lineText.trimEnd().length
+      ) {
+        event.preventDefault()
+        const trimmedLine = currentInfo.lineText.trim()
+        const prevLineEnd = currentInfo.lineStart - 1
+        const prevLineStart = prevLineEnd <= 0 ? 0 : currentDraft.lastIndexOf('\n', prevLineEnd - 1) + 1
+        const prevTrimmed = prevLineEnd >= 0 ? currentDraft.slice(prevLineStart, prevLineEnd).trim() : ''
+        const needsBlankBefore = prevTrimmed.length > 0
+        const normalizedCue = trimmedLine.startsWith('@') ? trimmedLine : trimmedLine.toUpperCase()
+        const prefix = needsBlankBefore ? '\n' : ''
+        const nextText = `${currentDraft.slice(0, currentInfo.lineStart)}${prefix}${normalizedCue}\n${currentDraft.slice(currentInfo.lineEnd)}`
+        const nextCursor = currentInfo.lineStart + prefix.length + normalizedCue.length + 1
+        const nextLineIdx = currentInfo.lineIndex + (needsBlankBefore ? 2 : 1)
+        setStickyLineKind({ lineIndex: nextLineIdx, kind: 'dialogue' })
+        applyEditResult({ text: nextText, cursor: nextCursor }, false)
+        return true
+      }
+
+      setStickyLineKind(null)
+      const next = handleSmartEnter(currentDraft, start, end)
       if (next) {
         event.preventDefault()
         applyEditResult(next, false)

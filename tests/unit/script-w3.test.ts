@@ -6,6 +6,7 @@ import { profileForPaper } from '../../src/paginate/profiles'
 import { scriptSpec } from '../../src/pdf/script'
 import { charOffsetForLine, diffScriptByScene, mergeScenesFromDrafts } from '../../src/script/diff'
 import { buildFormattedLines } from '../../src/script/formatted-lines'
+import { classifyCursorLine, convertLineElement, handleSmartEnter } from '../../src/script/smart-typing'
 
 describe('Stage W3 — Smart Pagination, Story Tags & Scene Merge', () => {
   it('inserts (MORE) / CHARACTER (CONT\'D) and CONTINUED: across page breaks when enabled', () => {
@@ -164,5 +165,19 @@ describe('Stage W3 — Smart Pagination, Story Tags & Scene Merge', () => {
     expect(merged).not.toContain('Draft rooftop ending.')
     expect(charOffsetForLine(merged, 1)).toBe(0)
     expect(charOffsetForLine(merged, 3)).toBe(merged.indexOf('INT. OFFICE - DAY'))
+  })
+
+  it('keeps Character cues valid when converting after non-blank lines or pressing Enter with trailing spaces', () => {
+    // Converting a line immediately below Action to Character inserts the blank line Fountain requires.
+    const afterAction = 'INT. CAFE - DAY\n\nMaya enters.\n'
+    const convertedBlank = convertLineElement(afterAction, afterAction.length, 'character')
+    expect(convertedBlank.text).toBe('INT. CAFE - DAY\n\nMaya enters.\n\n')
+    expect(convertedBlank.cursor).toBe(convertedBlank.text.length)
+
+    const withName = `${convertedBlank.text}MAYA `
+    const afterEnter = handleSmartEnter(withName, withName.length, withName.length)
+    expect(afterEnter).not.toBeNull()
+    expect(classifyCursorLine(afterEnter!.text, afterEnter!.text.indexOf('MAYA')).kind).toBe('character')
+    expect(classifyCursorLine(afterEnter!.text, afterEnter!.cursor).inDialogue).toBe(true)
   })
 })
