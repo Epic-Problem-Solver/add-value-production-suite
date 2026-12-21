@@ -150,6 +150,19 @@
   --color-rev-ivory: #f8f5e6;
   --color-rev-gray: #d8dadc;
   --color-rev-lavender: #dfd0f7;
+  --color-story-tag-ink: #111111;
+  --color-story-tag-amber: #f7e7a1;
+  --color-story-tag-crimson: #f6c1c1;
+  --color-story-tag-cobalt: #c5d8f8;
+  --color-story-tag-emerald: #c9efd6;
+  --color-story-tag-violet: #d9c7f5;
+  --color-story-tag-coral: #f8c9a0;
+  --color-story-tag-teal: #c5e6f2;
+  --color-story-tag-slate: #e6e2da;
+  --scene-board-col-w: 300px;
+  --scene-board-drawer-w: 420px;
+  --scene-board-swatch: 20px;
+  --scene-board-outline-w: 2px;
 }
 
 /* Compact: wide window and a fine pointer with hover (mouse or trackpad). */
