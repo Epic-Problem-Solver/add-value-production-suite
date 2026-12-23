@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Home can export every project as one zip of `.avps` files, and import that backup (or any zip of `.avps` files) back onto this device.
+
 ## v0.2.0 (2026-12-17)
 
 - **Home Studio Management (S1):** Added studio-level People directory, Gear & Equipment locker, Legal & Insurance vault, and Company Identity settings on the Home screen.

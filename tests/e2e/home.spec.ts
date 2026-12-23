@@ -284,6 +284,56 @@ test('six saves keep only five backups', async ({ page }) => {
   expect(count).toBe(5)
 })
 
+test('export all and import all restore every project on Home', async ({ page }) => {
+  await page.addInitScript(() => {
+    const target = window as Window & {
+      showSaveFilePicker?: () => Promise<FileSystemFileHandle>
+    }
+    target.showSaveFilePicker = async () => {
+      const root = await navigator.storage.getDirectory()
+      return root.getFileHandle('all-projects.zip', { create: true })
+    }
+  })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: copy.exportAllProjects })).toBeDisabled()
+  await expect(page.getByRole('button', { name: copy.importAllProjects })).toBeEnabled()
+  await createNewProject(page, 'Alpha Film')
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
+  await createNewProject(page, 'Beta Film')
+  await expect(page.getByRole('heading', { name: 'Script' })).toBeVisible()
+  await page.getByRole('link', { name: copy.appName }).click()
+  await expect(page.getByRole('link', { name: 'Alpha Film' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Beta Film' })).toBeVisible()
+
+  await page.getByRole('button', { name: copy.exportAllProjects }).click()
+  await expect(page.getByRole('status')).toHaveText(copy.allProjectsSaved)
+  const backup = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const handle = await root.getFileHandle('all-projects.zip')
+    const file = await handle.getFile()
+    return Array.from(new Uint8Array(await file.arrayBuffer()))
+  })
+
+  await openMenu(page, 'Alpha Film')
+  await page.getByRole('button', { name: copy.deleteProject }).click()
+  await page.getByRole('dialog').getByRole('button', { name: copy.deleteProject }).click()
+  await openMenu(page, 'Beta Film')
+  await page.getByRole('button', { name: copy.deleteProject }).click()
+  await page.getByRole('dialog').getByRole('button', { name: copy.deleteProject }).click()
+  await expect(page.getByText(copy.homeEmpty)).toBeVisible()
+
+  await page.locator('input[accept=".zip,application/zip"]').setInputFiles({
+    name: 'all-projects.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(backup),
+  })
+  await expect(page.getByRole('status')).toHaveText(fill(copy.projectsImported, { n: '2' }))
+  await expect(page.getByRole('link', { name: 'Alpha Film' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Beta Film' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: copy.homeHeading })).toBeVisible()
+})
+
 test('chosen files show their names and do not become projects', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText(copy.homeEmpty)).toBeVisible()

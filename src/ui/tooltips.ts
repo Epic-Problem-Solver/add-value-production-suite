@@ -51,6 +51,8 @@ const labelTips: Record<string, string> = {
   [copy.importScript]: 'Import a Fountain, Final Draft (.fdx), plain text, or text-layer PDF screenplay into a new project.',
   [copy.openSample]: 'Open the built-in Harvest Moon sample project to explore the suite.',
   [copy.openProjectFile]: 'Open a .avps project archive file from disk.',
+  [copy.exportAllProjects]: 'Save every project on this device, including archived ones, as one zip of .avps files.',
+  [copy.importAllProjects]: 'Import every project from an Export all projects backup, or from a zip of .avps files.',
   [copy.saveProjectFile]: 'Save the active project to a portable .avps file on disk (Ctrl+S).',
   [copy.downloadProjectFile]: 'Download the active project as a portable .avps file (Ctrl+S).',
   [copy.feedbackLabel]: 'Report a bug, suggest a feature, or send feedback directly to the team.',

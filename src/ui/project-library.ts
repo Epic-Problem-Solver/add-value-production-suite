@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { openArchiveBytes } from '../files/open'
+import { unpackLibraryArchive } from '../files/library'
+import { openArchiveBytes, type OpenedArchive } from '../files/open'
+import { writeAllProjects } from '../files/session'
 import { readOpenProjectFromHandle } from '../files/session'
 import { mergeScriptRevision, type ScriptMergeOptions, type ScriptMergeResult } from '../import/merge-script'
 import type { ImportedScript } from '../import/script'
@@ -29,9 +31,13 @@ import {
 } from '../store/db'
 import { bindProjectWriter, flushScheduledProject } from '../store/schedule'
 import { registerAutosaveFlush } from './update'
-import { copy } from './copy'
+import { copy, fill } from './copy'
 
 type OpenArchiveOutcome = { kind: 'opened'; id: string } | { kind: 'newer' } | { kind: 'rejected' }
+type ImportLibraryOutcome =
+  | { kind: 'imported'; count: number; migrated: boolean }
+  | { kind: 'newer' }
+  | { kind: 'rejected' }
 type ReloadFromDiskOutcome =
   | { kind: 'reloaded'; id: string }
   | { kind: 'no-handle' }
@@ -398,6 +404,37 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     return recordsRef.current?.find((row) => row.project.id === id)?.project
   }, [])
 
+  const persistOpened = useCallback(
+    async (
+      opened: Extract<OpenedArchive, { kind: 'opened' }>,
+      handle?: FileSystemFileHandle,
+    ): Promise<StoredProject> => {
+      if (opened.migrated && opened.legacy !== undefined) {
+        await backupLegacyProject(opened.project.id, opened.legacy, opened.project)
+      }
+      for (const item of opened.media) {
+        await saveMedia(item.hash, {
+          mime: item.mime,
+          name: item.name,
+          data: bytesToArrayBuffer(item.bytes),
+        })
+      }
+      for (const item of opened.originals) {
+        await saveOriginal(opened.project.id, item.name, bytesToArrayBuffer(item.bytes))
+      }
+      const saved = await putStoredProject(opened.project)
+      if (handle) {
+        try {
+          await saveProjectHandle(opened.project.id, handle)
+        } catch {
+          // The project is on this device. The next save can ask for a file again.
+        }
+      }
+      return saved
+    },
+    [],
+  )
+
   const openArchive = useCallback(
     (bytes: Uint8Array, handle?: FileSystemFileHandle): Promise<OpenArchiveOutcome> => {
       return run(async () => {
@@ -415,31 +452,11 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
         if (opened.kind === 'rejected') return { kind: 'rejected' as const }
         const rev = revision.current
         try {
-          if (opened.migrated && opened.legacy !== undefined) {
-            await backupLegacyProject(opened.project.id, opened.legacy, opened.project)
-          }
-          for (const item of opened.media) {
-            await saveMedia(item.hash, {
-              mime: item.mime,
-              name: item.name,
-              data: bytesToArrayBuffer(item.bytes),
-            })
-          }
-          for (const item of opened.originals) {
-            await saveOriginal(opened.project.id, item.name, bytesToArrayBuffer(item.bytes))
-          }
           const base = recordsRef.current ?? loaded
           setStatus(copy.saving)
-          const saved = await putStoredProject(opened.project)
+          const saved = await persistOpened(opened, handle)
           past.current = [...past.current, base].slice(-HISTORY_LIMIT)
           future.current = []
-          if (handle) {
-            try {
-              await saveProjectHandle(opened.project.id, handle)
-            } catch {
-              // The project is on this device. The next save can ask for a file again.
-            }
-          }
           if (revision.current === rev) {
             const nextRows = upsertRow(base, saved)
             recordsRef.current = nextRows
@@ -456,7 +473,94 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
         }
       })
     },
-    [refuse, run, setStatus, whenLoaded],
+    [persistOpened, refuse, run, setStatus, whenLoaded],
+  )
+
+  const exportAll = useCallback((): Promise<'saved' | 'aborted' | 'empty'> => {
+    return run(async () => {
+      await whenLoaded()
+      const current = recordsRef.current
+      if (!readable.current || !current) {
+        if (!readable.current) refuse()
+        return 'aborted' as const
+      }
+      if (current.length === 0) return 'empty' as const
+      try {
+        const result = await writeAllProjects(current.map((row) => row.project))
+        if (result === 'saved') setStatus(copy.allProjectsSaved)
+        return result
+      } catch {
+        return 'aborted' as const
+      }
+    })
+  }, [refuse, run, setStatus, whenLoaded])
+
+  const importLibrary = useCallback(
+    (bytes: Uint8Array): Promise<ImportLibraryOutcome> => {
+      return run(async () => {
+        await whenLoaded()
+        const loaded = recordsRef.current
+        if (!readable.current || !loaded) {
+          if (!readable.current) refuse()
+          return { kind: 'rejected' as const }
+        }
+        const unpacked = unpackLibraryArchive(bytes)
+        if (unpacked.kind === 'newer') {
+          setStatus(copy.newerLibrary)
+          return { kind: 'newer' as const }
+        }
+        if (unpacked.kind === 'rejected') {
+          setStatus(copy.libraryUnreadable)
+          return { kind: 'rejected' as const }
+        }
+        const openedProjects: Extract<OpenedArchive, { kind: 'opened' }>[] = []
+        for (const archive of unpacked.archives) {
+          const opened = openArchiveBytes(archive)
+          if (opened.kind === 'newer') {
+            setStatus(copy.newerFile)
+            return { kind: 'newer' as const }
+          }
+          if (opened.kind === 'opened') openedProjects.push(opened)
+        }
+        if (openedProjects.length === 0) {
+          setStatus(copy.libraryUnreadable)
+          return { kind: 'rejected' as const }
+        }
+        const rev = revision.current
+        try {
+          const base = recordsRef.current ?? loaded
+          setStatus(copy.saving)
+          let nextRows = base
+          let migrated = false
+          for (const opened of openedProjects) {
+            const saved = await persistOpened(opened)
+            nextRows = upsertRow(nextRows, saved)
+            if (opened.migrated) migrated = true
+          }
+          past.current = [...past.current, base].slice(-HISTORY_LIMIT)
+          future.current = []
+          if (revision.current === rev) {
+            recordsRef.current = nextRows
+            setRecords(nextRows)
+            setError(false)
+            setStatus(
+              migrated
+                ? copy.upgradedFile
+                : openedProjects.length === 1
+                  ? copy.oneProjectImported
+                  : fill(copy.projectsImported, { n: String(openedProjects.length) }),
+            )
+          }
+          const granted = await persistDeviceStorage()
+          if (revision.current === rev) setPersistenceDenied(granted === false)
+          return { kind: 'imported' as const, count: openedProjects.length, migrated }
+        } catch {
+          if (revision.current === rev) refuse()
+          return { kind: 'rejected' as const }
+        }
+      })
+    },
+    [persistOpened, refuse, run, setStatus, whenLoaded],
   )
 
   const acceptImport = useCallback(
@@ -670,6 +774,8 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     canUndo,
     canRedo,
     openArchive,
+    exportAll,
+    importLibrary,
     reloadFromDisk,
     acceptImport,
     mergeScript,

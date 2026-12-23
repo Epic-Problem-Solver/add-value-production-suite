@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { pickProjectFile } from '../files/save'
+import { pickLibraryFile, pickProjectFile } from '../files/save'
 import {
   DEFAULT_PRESET_ID,
   SELECTABLE_PRESETS,
@@ -65,8 +65,10 @@ export function Home({
   ])
   const [creatingProject, setCreatingProject] = useState(false)
   const [openName, setOpenName] = useState('')
+  const [libraryBusy, setLibraryBusy] = useState(false)
   const groupListId = useId()
   const openRef = useRef<HTMLInputElement>(null)
+  const importAllRef = useRef<HTMLInputElement>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
@@ -258,6 +260,50 @@ export function Home({
       .catch(() => undefined)
   }
 
+  async function exportAllProjects() {
+    const rows = library.records
+    if (!rows || rows.length === 0 || libraryBusy) return
+    setLibraryBusy(true)
+    try {
+      const result = await library.exportAll()
+      if (result === 'saved') setOpenName('')
+    } catch {
+      // A cancelled picker or a file the browser cannot write leaves the library unchanged.
+    } finally {
+      setLibraryBusy(false)
+    }
+  }
+
+  async function importLibraryBytes(bytes: Uint8Array, name: string) {
+    setOpenName(name)
+    setLibraryBusy(true)
+    try {
+      await library.importLibrary(bytes)
+    } finally {
+      setLibraryBusy(false)
+    }
+  }
+
+  async function chooseLibraryFile() {
+    try {
+      const file = await pickLibraryFile()
+      if (!file) return
+      await importLibraryBytes(new Uint8Array(await file.arrayBuffer()), file.name)
+    } catch {
+      // A cancelled picker or a file the browser cannot read leaves the library unchanged.
+    }
+  }
+
+  function onLibraryFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    void file
+      .arrayBuffer()
+      .then((buffer) => importLibraryBytes(new Uint8Array(buffer), file.name))
+      .catch(() => undefined)
+  }
+
   return (
     <div
       className="home"
@@ -299,6 +345,20 @@ export function Home({
                   label: copy.openProjectFile,
                   icon: 'open',
                   onSelect: () => void chooseProjectFile(),
+                },
+                {
+                  id: 'home-export-all',
+                  label: copy.exportAllProjects,
+                  icon: 'export',
+                  disabled: libraryBusy || !records || records.length === 0,
+                  onSelect: () => void exportAllProjects(),
+                },
+                {
+                  id: 'home-import-all',
+                  label: copy.importAllProjects,
+                  icon: 'open',
+                  disabled: libraryBusy,
+                  onSelect: () => void chooseLibraryFile(),
                 },
                 ...(archived.length > 0
                   ? [
@@ -393,6 +453,22 @@ export function Home({
                   <button type="button" className="studio-tactile-btn" onClick={() => void chooseProjectFile()}>
                     {copy.openProjectFile}
                   </button>
+                  <button
+                    type="button"
+                    className="studio-tactile-btn"
+                    disabled={libraryBusy || records === null || records.length === 0}
+                    onClick={() => void exportAllProjects()}
+                  >
+                    {copy.exportAllProjects}
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-tactile-btn"
+                    disabled={libraryBusy}
+                    onClick={() => void chooseLibraryFile()}
+                  >
+                    {copy.importAllProjects}
+                  </button>
                 </div>
               </div>
               <input
@@ -403,6 +479,15 @@ export function Home({
                 aria-hidden="true"
                 accept=".avps,application/zip"
                 onChange={onProjectFile}
+              />
+              <input
+                ref={importAllRef}
+                className="file-input"
+                type="file"
+                tabIndex={-1}
+                aria-hidden="true"
+                accept=".zip,application/zip"
+                onChange={onLibraryFile}
               />
               {openName ? <p className="file-name">{openName}</p> : null}
               {library.error ? <p className="error">{copy.projectsUnreadable}</p> : null}

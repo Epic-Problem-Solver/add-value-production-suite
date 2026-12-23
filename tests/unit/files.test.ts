@@ -5,6 +5,13 @@ import { strFromU8, strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { mediaExtension, packArchive, unpackArchive } from '../../src/files/archive'
 import { stableStringify } from '../../src/files/json'
+import {
+  LIBRARY_KIND,
+  LIBRARY_VERSION,
+  libraryFileName,
+  packLibraryArchive,
+  unpackLibraryArchive,
+} from '../../src/files/library'
 import { projectFileName, reportFileName, scriptFileName } from '../../src/files/name'
 import { openArchiveBytes } from '../../src/files/open'
 import { apply, createProject, validate, type Project } from '../../src/model'
@@ -144,5 +151,63 @@ describe('project files', () => {
     expect(openArchiveBytes(zipSync({ 'readme.txt': strToU8('hi') })).kind).toBe('rejected')
     expect(unpackArchive(strToU8('not a project'))).toBeNull()
     expect(strFromU8(strToU8('ok'))).toBe('ok')
+  })
+})
+
+describe('project library backups', () => {
+  it('round-trips every project, including duplicate titles', () => {
+    const first = createProject({ title: 'Harvest Moon', id: 'harvest-a', timeZone: 'UTC' })
+    const second = createProject({ title: 'Harvest Moon', id: 'harvest-b', timeZone: 'UTC' })
+    const packed = packLibraryArchive(
+      [
+        { project: first, originals: [{ name: 'source.pdf', bytes: strToU8('%PDF') }] },
+        { project: second },
+      ],
+      '2026-12-22T00:00:00.000Z',
+    )
+    const unpacked = unpackLibraryArchive(packed)
+    expect(unpacked.kind).toBe('library')
+    if (unpacked.kind !== 'library') return
+    expect(unpacked.archives).toHaveLength(2)
+    const opened = unpacked.archives.map((bytes) => openArchiveBytes(bytes))
+    expect(opened.map((item) => (item.kind === 'opened' ? item.project.id : item.kind))).toEqual([
+      'harvest-a',
+      'harvest-b',
+    ])
+    expect(opened[0]?.kind === 'opened' ? opened[0].originals : []).toEqual([
+      { name: 'source.pdf', bytes: strToU8('%PDF') },
+    ])
+    expect(libraryFileName()).toBe('Production Suite projects.zip')
+  })
+
+  it('opens a zip of .avps files and a single project archive', () => {
+    const project = createProject({ title: 'Night Shoot', id: 'night', timeZone: 'UTC' })
+    const archive = packArchive({ project })
+    const nested = unpackLibraryArchive(zipSync({ 'Night Shoot.avps': archive, 'notes.txt': strToU8('skip') }))
+    expect(nested.kind).toBe('library')
+    if (nested.kind !== 'library') return
+    expect(nested.archives).toHaveLength(1)
+    expect(openArchiveBytes(nested.archives[0]!).kind).toBe('opened')
+
+    const single = unpackLibraryArchive(archive)
+    expect(single.kind).toBe('library')
+    if (single.kind !== 'library') return
+    expect(openArchiveBytes(single.archives[0]!).kind).toBe('opened')
+  })
+
+  it('refuses a newer library backup and rejects junk', () => {
+    const newer = zipSync({
+      'library.json': strToU8(
+        stableStringify({
+          kind: LIBRARY_KIND,
+          version: LIBRARY_VERSION + 1,
+          exportedAt: '2026-12-22T00:00:00.000Z',
+          projects: [],
+        }),
+      ),
+    })
+    expect(unpackLibraryArchive(newer)).toEqual({ kind: 'newer' })
+    expect(unpackLibraryArchive(strToU8('not a backup'))).toEqual({ kind: 'rejected' })
+    expect(unpackLibraryArchive(zipSync({ 'readme.txt': strToU8('hi') }))).toEqual({ kind: 'rejected' })
   })
 })

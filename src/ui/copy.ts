@@ -129,6 +129,15 @@ export const copy = {
   cancel: 'Cancel',
   openSample: 'Open sample project',
   openProjectFile: 'Open project file',
+  exportAllProjects: 'Export all projects',
+  importAllProjects: 'Import all projects',
+  allProjectsSaved: 'All projects saved',
+  projectsImported: 'Imported {n} projects',
+  oneProjectImported: 'Imported 1 project',
+  libraryUnreadable:
+    "Couldn't read that projects backup. Choose a zip of .avps files, or a backup made with Export all projects.",
+  newerLibrary:
+    'This projects backup was saved by a newer version of Production Suite. Check for updates, then import it again.',
   showArchived: 'Show archived ({n})',
   projectsUnreadable:
     "Couldn't read saved projects on this device. Open your project file instead.",

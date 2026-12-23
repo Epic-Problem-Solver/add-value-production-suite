@@ -11,8 +11,9 @@ import {
   type StoredProject,
 } from '../store/db'
 import { packArchive } from './archive'
+import { packLibraryArchive, type LibraryProjectFiles } from './library'
 import { openArchiveBytes } from './open'
-import { saveProjectFile } from './save'
+import { saveLibraryFile, saveProjectFile } from './save'
 
 interface PermissionableHandle extends FileSystemFileHandle {
   queryPermission?: (descriptor: { mode?: 'read' | 'readwrite' }) => Promise<PermissionState>
@@ -30,7 +31,7 @@ export async function hasProjectHandle(projectId: string): Promise<boolean> {
   return handle !== null
 }
 
-export async function writeOpenProject(project: Project): Promise<'saved' | 'aborted'> {
+export async function collectProjectFiles(project: Project): Promise<LibraryProjectFiles> {
   const media = []
   for (const [hash, ref] of Object.entries(project.media)) {
     const stored = await getMedia(hash)
@@ -41,7 +42,12 @@ export async function writeOpenProject(project: Project): Promise<'saved' | 'abo
     name: item.name,
     bytes: new Uint8Array(item.data),
   }))
-  const bytes = packArchive({ project, media, originals })
+  return { project, media, originals }
+}
+
+export async function writeOpenProject(project: Project): Promise<'saved' | 'aborted'> {
+  const packed = await collectProjectFiles(project)
+  const bytes = packArchive(packed)
   const handle = await getProjectHandle(project.id)
   const next = await saveProjectFile(bytes, project.title, handle)
   if (next === undefined) return 'aborted'
@@ -53,6 +59,12 @@ export async function writeOpenProject(project: Project): Promise<'saved' | 'abo
     }
   }
   return 'saved'
+}
+
+export async function writeAllProjects(projects: readonly Project[]): Promise<'saved' | 'aborted'> {
+  const items: LibraryProjectFiles[] = []
+  for (const project of projects) items.push(await collectProjectFiles(project))
+  return saveLibraryFile(packLibraryArchive(items))
 }
 
 export async function readOpenProjectFromHandle(projectId: string): Promise<ReloadProjectOutcome> {
