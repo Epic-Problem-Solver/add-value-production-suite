@@ -14819,6 +14819,50 @@ input.ui-doc-blank:focus {
   color: var(--phase-ink);
 }
 
+.studio-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.studio-nav-sublist {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.studio-nav-sub-btn {
+  min-height: var(--density-target);
+  font-size: var(--font-size-sm);
+}
+
+.studio-inventory-master {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.studio-inventory-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.studio-toggle-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.studio-toggle-subrow {
+  padding-left: var(--space-4);
+}
+
 .studio-sidebar-foot {
   padding-top: var(--space-2);
   border-top: var(--border-width) solid var(--color-hairline);
@@ -15885,6 +15929,13 @@ input.ui-inline-input.studio-money-input {
     flex-direction: row;
     flex-wrap: wrap;
     gap: var(--space-1);
+  }
+
+  .studio-nav-group,
+  .studio-nav-sublist {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding-left: 0;
   }
 
   .studio-nav-btn {

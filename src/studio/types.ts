@@ -1,15 +1,24 @@
 import type { Id } from '../model'
 
+export const studioInventoryKindIds = ['gear', 'props', 'costumes', 'stop-motion'] as const
+export type StudioInventoryKindId = (typeof studioInventoryKindIds)[number]
+
 export const studioSectionIds = [
   'projects',
+  'inventory',
   'gear',
   'props',
   'costumes',
+  'stop-motion',
   'people',
   'legal',
   'identity',
 ] as const
 export type StudioSectionId = (typeof studioSectionIds)[number]
+
+export function isStudioInventoryKind(id: string): id is StudioInventoryKindId {
+  return (studioInventoryKindIds as readonly string[]).includes(id)
+}
 
 export const studioPresetIds = ['solo', 'production-house', 'stage-rental'] as const
 export type StudioPresetId = (typeof studioPresetIds)[number]
@@ -47,6 +56,17 @@ export const studioCostumeCategories = [
   'other',
 ] as const
 export type StudioCostumeCategory = (typeof studioCostumeCategories)[number]
+
+export const studioStopMotionCategories = [
+  'character',
+  'mouth-preset',
+  'face',
+  'hands',
+  'set-piece',
+  'rig',
+  'other',
+] as const
+export type StudioStopMotionCategory = (typeof studioStopMotionCategories)[number]
 
 export const studioLegalKinds = [
   'deal-memo',
@@ -137,6 +157,23 @@ export interface StudioCostumeItem {
   notes: string
 }
 
+export interface StudioStopMotionItem {
+  id: Id
+  name: string
+  category: StudioStopMotionCategory
+  groupId?: Id
+  character: string
+  scale: string
+  replacementSet: string
+  storage: string
+  replacementValue: number
+  dayRate: number
+  quantity: number
+  status: StudioGearStatus
+  photoMediaId?: Id
+  notes: string
+}
+
 export interface StudioCrewMeta {
   contactId: Id
   primaryRole: string
@@ -215,6 +252,8 @@ export interface StudioWorkspace {
   propItems: StudioPropItem[]
   costumeGroups: StudioInventoryGroup[]
   costumeItems: StudioCostumeItem[]
+  stopMotionGroups: StudioInventoryGroup[]
+  stopMotionItems: StudioStopMotionItem[]
   crewMeta: Record<Id, StudioCrewMeta>
   clients: StudioClient[]
   locations: StudioLocation[]
@@ -246,6 +285,13 @@ export type StudioCommand =
   | { type: 'add-costume-items'; items: StudioCostumeItem[]; groups?: StudioInventoryGroup[] }
   | { type: 'update-costume-item'; itemId: Id; patch: Partial<Omit<StudioCostumeItem, 'id'>> }
   | { type: 'remove-costume-item'; itemId: Id }
+  | { type: 'add-stop-motion-group'; group: StudioInventoryGroup }
+  | { type: 'update-stop-motion-group'; groupId: Id; patch: Partial<Omit<StudioInventoryGroup, 'id'>> }
+  | { type: 'remove-stop-motion-group'; groupId: Id }
+  | { type: 'add-stop-motion-item'; item: StudioStopMotionItem }
+  | { type: 'add-stop-motion-items'; items: StudioStopMotionItem[]; groups?: StudioInventoryGroup[] }
+  | { type: 'update-stop-motion-item'; itemId: Id; patch: Partial<Omit<StudioStopMotionItem, 'id'>> }
+  | { type: 'remove-stop-motion-item'; itemId: Id }
   | { type: 'upsert-crew-meta'; contactId: Id; patch: Partial<Omit<StudioCrewMeta, 'contactId'>> }
   | { type: 'remove-crew-meta'; contactId: Id }
   | { type: 'add-client'; client: StudioClient }

@@ -16,7 +16,10 @@ import type {
   StudioProfile,
   StudioPropCategory,
   StudioPropItem,
+  StudioInventoryKindId,
   StudioSectionId,
+  StudioStopMotionCategory,
+  StudioStopMotionItem,
   StudioWorkspace,
 } from './types'
 
@@ -32,7 +35,7 @@ export const STUDIO_PRESET_INFO: Record<
   solo: {
     id: 'solo',
     label: 'Solo Filmmaker',
-    summary: 'Calm defaults: Projects, Gear Locker, Props, Costumes, Crew & Clients, Legal Docs, and Studio Identity.',
+    summary: 'Calm defaults: Projects, Inventory, Crew & Clients, Legal Docs, and Studio Identity.',
     hiddenSections: [],
   },
   'production-house': {
@@ -82,6 +85,23 @@ export const COSTUME_CATEGORY_LABELS: Record<StudioCostumeCategory, string> = {
   stunt: 'Stunt',
   accessory: 'Accessory',
   other: 'Other',
+}
+
+export const STOP_MOTION_CATEGORY_LABELS: Record<StudioStopMotionCategory, string> = {
+  character: 'Character',
+  'mouth-preset': 'Mouth Preset',
+  face: 'Face / Eyes',
+  hands: 'Hands',
+  'set-piece': 'Set Piece',
+  rig: 'Rig / Tie-Down',
+  other: 'Other',
+}
+
+export const STUDIO_INVENTORY_KIND_LABELS: Record<StudioInventoryKindId, string> = {
+  gear: 'Gear',
+  props: 'Props',
+  costumes: 'Costumes',
+  'stop-motion': 'Stop Motion',
 }
 
 export const INVENTORY_STATUS_LABELS: Record<StudioGearStatus, string> = {
@@ -138,6 +158,8 @@ export function createStudioWorkspace(now: string = new Date().toISOString()): S
     propItems: [],
     costumeGroups: [],
     costumeItems: [],
+    stopMotionGroups: [],
+    stopMotionItems: [],
     crewMeta: {},
     clients: [],
     locations: [],
@@ -155,6 +177,8 @@ export function normalizeStudioWorkspace(raw: StudioWorkspace): StudioWorkspace 
     propItems: raw.propItems ?? [],
     costumeGroups: raw.costumeGroups ?? [],
     costumeItems: raw.costumeItems ?? [],
+    stopMotionGroups: raw.stopMotionGroups ?? [],
+    stopMotionItems: raw.stopMotionItems ?? [],
     crewMeta: raw.crewMeta ?? {},
     clients: raw.clients ?? [],
     locations: raw.locations ?? [],
@@ -350,6 +374,82 @@ export function buildStarterCostumeRack(ids: () => string = newId): {
       quantity: 1,
       status: 'ready',
       notes: 'Breakaway lining; keep separate from hero coat.',
+    },
+  ]
+  return { group, items }
+}
+
+export function buildStarterStopMotionKit(ids: () => string = newId): {
+  group: StudioInventoryGroup
+  items: StudioStopMotionItem[]
+} {
+  const groupId = ids()
+  const group: StudioInventoryGroup = {
+    id: groupId,
+    name: 'Lead Puppet Case',
+    locationLabel: 'Animation Stage Shelf 1',
+    notes: 'Hero puppet with replacement mouths, faces, and hands kept together.',
+  }
+  const items: StudioStopMotionItem[] = [
+    {
+      id: ids(),
+      name: 'Moss the Fox Puppet',
+      category: 'character',
+      groupId,
+      character: 'Moss',
+      scale: '12 in',
+      replacementSet: '',
+      storage: 'Padded puppet case',
+      replacementValue: 1800,
+      dayRate: 150,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Ball-and-socket armature; keep spare tie-downs in the case lid.',
+    },
+    {
+      id: ids(),
+      name: 'Moss Mouth Kit — Dialogue',
+      category: 'mouth-preset',
+      groupId,
+      character: 'Moss',
+      scale: '12 in',
+      replacementSet: 'A / E / O / MBP / FV / L / WQ',
+      storage: 'Mouth tray A',
+      replacementValue: 420,
+      dayRate: 40,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Magnet-backed replacements; photograph the chart before each shoot day.',
+    },
+    {
+      id: ids(),
+      name: 'Moss Eye & Brow Set',
+      category: 'face',
+      groupId,
+      character: 'Moss',
+      scale: '12 in',
+      replacementSet: 'Neutral / Blink / Worry / Delight',
+      storage: 'Face tray',
+      replacementValue: 260,
+      dayRate: 25,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Includes spare glass eyes.',
+    },
+    {
+      id: ids(),
+      name: 'Burrow Interior Miniature',
+      category: 'set-piece',
+      groupId,
+      character: '',
+      scale: '1:6',
+      replacementSet: '',
+      storage: 'Stage left flat',
+      replacementValue: 950,
+      dayRate: 80,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Breakaway root wall for the escape beat.',
     },
   ]
   return { group, items }

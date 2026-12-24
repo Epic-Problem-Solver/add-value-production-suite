@@ -26,7 +26,14 @@ import {
   type Project,
   type ProjectPresetId,
 } from '../model'
-import { buildLegalTemplate, type StudioSectionId } from '../studio'
+import {
+  buildLegalTemplate,
+  isStudioInventoryKind,
+  STUDIO_INVENTORY_KIND_LABELS,
+  studioInventoryKindIds,
+  type StudioInventoryKindId,
+  type StudioSectionId,
+} from '../studio'
 import type { StoredProject } from '../store/db'
 import { copy, deleteProjectConfirm, fill } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
@@ -34,7 +41,8 @@ import { moduleLabels, navPhases } from './modules'
 import type { useProjectLibrary } from './project-library'
 import { ConfirmActionButton, QuietUndoToast } from './studio-primitives'
 import { useStudioWorkspace } from './studio-store'
-import { StudioCostumes, StudioProps } from './studio/StudioInventory'
+import { SegmentedControl } from './controls'
+import { StudioCostumes, StudioProps, StudioStopMotion } from './studio/StudioInventory'
 import { StudioGear } from './studio/StudioGear'
 import { StudioIdentity } from './studio/StudioIdentity'
 import { StudioLegal } from './studio/StudioLegal'
@@ -174,11 +182,23 @@ export function Home({
   const allProjects = useMemo(() => (records ?? []).map((row) => row.project), [records])
 
   const hiddenStudio = studio.workspace.profile.hiddenSections
+  const visibleInventoryKinds = studioInventoryKindIds.filter(
+    (kind) => !hiddenStudio.includes('inventory') && !hiddenStudio.includes(kind),
+  )
+  const inventoryCount =
+    studio.workspace.gearItems.length +
+    studio.workspace.propItems.length +
+    studio.workspace.costumeItems.length +
+    studio.workspace.stopMotionItems.length
+  const inventoryKindCounts: Record<StudioInventoryKindId, number> = {
+    gear: studio.workspace.gearItems.length,
+    props: studio.workspace.propItems.length,
+    costumes: studio.workspace.costumeItems.length,
+    'stop-motion': studio.workspace.stopMotionItems.length,
+  }
   const allStudioNav: readonly { id: StudioSectionId; label: string; count?: number }[] = [
     { id: 'projects', label: 'Projects', count: records !== null ? active.length : undefined },
-    { id: 'gear', label: 'Gear Locker', count: studio.workspace.gearItems.length },
-    { id: 'props', label: 'Props', count: studio.workspace.propItems.length },
-    { id: 'costumes', label: 'Costumes', count: studio.workspace.costumeItems.length },
+    { id: 'inventory', label: 'Inventory', count: inventoryCount },
     {
       id: 'people',
       label: 'Crew & Clients',
@@ -187,13 +207,28 @@ export function Home({
     { id: 'legal', label: 'Legal & Contracts', count: studio.workspace.legalDocs.length },
     { id: 'identity', label: 'Studio Identity' },
   ]
-  const visibleStudioNav = allStudioNav.filter(
-    (item) => item.id === 'projects' || !hiddenStudio.includes(item.id),
-  )
+  const visibleStudioNav = allStudioNav.filter((item) => {
+    if (item.id === 'projects') return true
+    if (item.id === 'inventory') return visibleInventoryKinds.length > 0
+    return !hiddenStudio.includes(item.id)
+  })
 
-  const effectiveSection: StudioSectionId = visibleStudioNav.some((item) => item.id === studioSection)
-    ? studioSection
+  const requestedSection: StudioSectionId = (() => {
+    if (studioSection === 'inventory' || isStudioInventoryKind(studioSection)) {
+      if (visibleInventoryKinds.length === 0) return 'projects'
+      if (isStudioInventoryKind(studioSection) && visibleInventoryKinds.includes(studioSection)) {
+        return studioSection
+      }
+      return visibleInventoryKinds[0]!
+    }
+    return studioSection
+  })()
+  const effectiveSection: StudioSectionId = visibleStudioNav.some(
+    (item) => item.id === requestedSection || (item.id === 'inventory' && isStudioInventoryKind(requestedSection)),
+  )
+    ? requestedSection
     : 'projects'
+  const inventorySectionActive = isStudioInventoryKind(effectiveSection)
 
   useEffect(() => {
     if (effectiveSection === 'projects') return
@@ -241,6 +276,7 @@ export function Home({
     studio.workspace.gearItems.length === 0 &&
     studio.workspace.propItems.length === 0 &&
     studio.workspace.costumeItems.length === 0 &&
+    studio.workspace.stopMotionItems.length === 0 &&
     studio.workspace.clients.length === 0 &&
     studio.workspace.legalDocs.length === 0
 
@@ -404,20 +440,47 @@ export function Home({
           </div>
           <ul className="studio-sidebar-list">
             {visibleStudioNav.map((item) => {
-              const isCurrent = effectiveSection === item.id
+              const isCurrent = item.id === 'inventory' ? inventorySectionActive : effectiveSection === item.id
               return (
-                <li key={item.id}>
+                <li key={item.id} className={item.id === 'inventory' ? 'studio-nav-group' : undefined}>
                   <button
                     type="button"
                     className={['studio-nav-btn', isCurrent ? 'is-active' : ''].filter(Boolean).join(' ')}
-                    aria-current={isCurrent ? 'page' : undefined}
-                    onClick={() => setStudioSection(item.id)}
+                    aria-current={item.id === 'inventory' ? undefined : isCurrent ? 'page' : undefined}
+                    aria-expanded={item.id === 'inventory' ? true : undefined}
+                    onClick={() =>
+                      setStudioSection(item.id === 'inventory' ? (visibleInventoryKinds[0] ?? 'inventory') : item.id)
+                    }
                   >
                     <span className="studio-nav-label">{item.label}</span>
                     {item.count !== undefined && item.count > 0 ? (
                       <span className="studio-nav-count">{item.count}</span>
                     ) : null}
                   </button>
+                  {item.id === 'inventory' ? (
+                    <ul className="studio-nav-sublist" aria-label="Inventory kinds">
+                      {visibleInventoryKinds.map((kind) => {
+                        const kindCurrent = effectiveSection === kind
+                        return (
+                          <li key={kind}>
+                            <button
+                              type="button"
+                              className={['studio-nav-btn', 'studio-nav-sub-btn', kindCurrent ? 'is-active' : '']
+                                .filter(Boolean)
+                                .join(' ')}
+                              aria-current={kindCurrent ? 'page' : undefined}
+                              onClick={() => setStudioSection(kind)}
+                            >
+                              <span className="studio-nav-label">{STUDIO_INVENTORY_KIND_LABELS[kind]}</span>
+                              {inventoryKindCounts[kind] > 0 ? (
+                                <span className="studio-nav-count">{inventoryKindCounts[kind]}</span>
+                              ) : null}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : null}
                 </li>
               )
             })}
@@ -507,7 +570,7 @@ export function Home({
                   <div className="studio-doorway-copy">
                     <strong className="studio-doorway-title">Manage your studio alongside your films</strong>
                     <p className="studio-doorway-sub">
-                      Keep owned gear kits, props, costumes, crew &amp; client dossiers, and printable agreements right here — offline, zero setup wizard.
+                      Keep gear, props, costumes, stop motion pieces, crew &amp; client dossiers, and printable agreements right here — offline, zero setup wizard.
                     </p>
                   </div>
                   <div className="studio-doorway-actions">
@@ -661,11 +724,34 @@ export function Home({
             </>
           ) : null}
 
-          {effectiveSection === 'gear' ? (
-            <StudioGear studio={studio} projects={allProjects} onProjectCommand={library.change} />
+          {inventorySectionActive ? (
+            <div className="studio-inventory-master">
+              <div className="studio-inventory-switch">
+                <div>
+                  <h2 className="studio-section-heading">Inventory</h2>
+                  <p className="studio-section-sub">
+                    Gear, props, costumes, and stop motion pieces live here as separate inventories.
+                  </p>
+                </div>
+                <SegmentedControl<StudioInventoryKindId>
+                  value={effectiveSection as StudioInventoryKindId}
+                  options={visibleInventoryKinds.map((kind) => ({
+                    value: kind,
+                    label: STUDIO_INVENTORY_KIND_LABELS[kind],
+                  }))}
+                  ariaLabel="Inventory kind"
+                  size="sm"
+                  onChange={(kind) => setStudioSection(kind)}
+                />
+              </div>
+              {effectiveSection === 'gear' ? (
+                <StudioGear studio={studio} projects={allProjects} onProjectCommand={library.change} />
+              ) : null}
+              {effectiveSection === 'props' ? <StudioProps studio={studio} /> : null}
+              {effectiveSection === 'costumes' ? <StudioCostumes studio={studio} /> : null}
+              {effectiveSection === 'stop-motion' ? <StudioStopMotion studio={studio} /> : null}
+            </div>
           ) : null}
-          {effectiveSection === 'props' ? <StudioProps studio={studio} /> : null}
-          {effectiveSection === 'costumes' ? <StudioCostumes studio={studio} /> : null}
           {effectiveSection === 'people' ? (
             <StudioPeople
               studio={studio}

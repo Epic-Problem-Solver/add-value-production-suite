@@ -59,6 +59,9 @@ function collectStudioMediaHashes(workspace: StudioWorkspace): string[] {
   for (const item of workspace.costumeItems ?? []) {
     if (item.photoMediaId) hashes.add(item.photoMediaId)
   }
+  for (const item of workspace.stopMotionItems ?? []) {
+    if (item.photoMediaId) hashes.add(item.photoMediaId)
+  }
   return [...hashes]
 }
 
@@ -87,6 +90,14 @@ function collectCommandMediaHashes(command: StudioCommand): string[] {
       if (item.photoMediaId) hashes.add(item.photoMediaId)
     }
   } else if (command.type === 'add-gear-items') {
+    for (const item of command.items) {
+      if (item.photoMediaId) hashes.add(item.photoMediaId)
+    }
+  } else if (command.type === 'add-stop-motion-item' && command.item.photoMediaId) {
+    hashes.add(command.item.photoMediaId)
+  } else if (command.type === 'update-stop-motion-item' && command.patch.photoMediaId) {
+    hashes.add(command.patch.photoMediaId)
+  } else if (command.type === 'add-stop-motion-items') {
     for (const item of command.items) {
       if (item.photoMediaId) hashes.add(item.photoMediaId)
     }

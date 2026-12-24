@@ -17,12 +17,17 @@ const PRESET_OPTIONS = studioPresetIds.map((id) => ({
 }))
 
 const SECTION_TOGGLES: readonly { id: StudioSectionId; label: string; desc: string }[] = [
-  { id: 'gear', label: 'Gear Locker', desc: 'Nested camera/lighting kits & insurance schedule PDF' },
-  { id: 'props', label: 'Props', desc: 'Hero props, set dressing, and photo inventory' },
-  { id: 'costumes', label: 'Costumes', desc: 'Wardrobe looks, sizes, and photo inventory' },
+  { id: 'inventory', label: 'Inventory', desc: 'Gear, props, costumes, and stop motion inventories' },
   { id: 'people', label: 'Crew & Clients', desc: 'Master crew dossiers, clients, and reusable locations' },
   { id: 'legal', label: 'Legal & Contracts', desc: 'Live paper deal memos, releases, NDAs, and agreements' },
   { id: 'identity', label: 'Studio Identity', desc: 'Letterhead branding, presets, and default terms' },
+]
+
+const INVENTORY_KIND_TOGGLES: readonly { id: StudioSectionId; label: string; desc: string }[] = [
+  { id: 'gear', label: 'Gear', desc: 'Nested camera/lighting kits & insurance schedule PDF' },
+  { id: 'props', label: 'Props', desc: 'Hero props, set dressing, and photo inventory' },
+  { id: 'costumes', label: 'Costumes', desc: 'Wardrobe looks, sizes, and photo inventory' },
+  { id: 'stop-motion', label: 'Stop Motion', desc: 'Characters, mouth presets, set pieces, and replacement parts' },
 ]
 
 export function StudioIdentity({ studio }: { studio: StudioStoreHandle }) {
@@ -80,6 +85,7 @@ export function StudioIdentity({ studio }: { studio: StudioStoreHandle }) {
           {workspace.gearItems.length > 0 ||
           workspace.propItems.length > 0 ||
           workspace.costumeItems.length > 0 ||
+          workspace.stopMotionItems.length > 0 ||
           workspace.clients.length > 0 ||
           workspace.legalDocs.length > 0 ? (
             <ConfirmActionButton
@@ -255,18 +261,40 @@ export function StudioIdentity({ studio }: { studio: StudioStoreHandle }) {
             {SECTION_TOGGLES.map((sec) => {
               const visible = !profile.hiddenSections.includes(sec.id)
               return (
-                <div key={sec.id} className="studio-toggle-row">
-                  <div>
-                    <div className="studio-toggle-name">{sec.label}</div>
-                    <div className="studio-toggle-desc">{sec.desc}</div>
+                <div key={sec.id} className="studio-toggle-block">
+                  <div className="studio-toggle-row">
+                    <div>
+                      <div className="studio-toggle-name">{sec.label}</div>
+                      <div className="studio-toggle-desc">{sec.desc}</div>
+                    </div>
+                    <ToggleSwitch
+                      checked={visible}
+                      label={`Show ${sec.label}`}
+                      onChange={(next) => {
+                        dispatch({ type: 'toggle-section', section: sec.id, visible: next })
+                      }}
+                    />
                   </div>
-                  <ToggleSwitch
-                    checked={visible}
-                    label={`Show ${sec.label}`}
-                    onChange={(next) => {
-                      dispatch({ type: 'toggle-section', section: sec.id, visible: next })
-                    }}
-                  />
+                  {sec.id === 'inventory' && visible
+                    ? INVENTORY_KIND_TOGGLES.map((kind) => {
+                        const kindVisible = !profile.hiddenSections.includes(kind.id)
+                        return (
+                          <div key={kind.id} className="studio-toggle-row studio-toggle-subrow">
+                            <div>
+                              <div className="studio-toggle-name">{kind.label}</div>
+                              <div className="studio-toggle-desc">{kind.desc}</div>
+                            </div>
+                            <ToggleSwitch
+                              checked={kindVisible}
+                              label={`Show ${kind.label}`}
+                              onChange={(next) => {
+                                dispatch({ type: 'toggle-section', section: kind.id, visible: next })
+                              }}
+                            />
+                          </div>
+                        )
+                      })
+                    : null}
                 </div>
               )
             })}

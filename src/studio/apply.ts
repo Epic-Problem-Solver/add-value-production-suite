@@ -1,5 +1,5 @@
 import { defaultCrewMeta, normalizeStudioWorkspace, STUDIO_PRESET_INFO } from './defaults'
-import type { StudioCommand, StudioSectionId, StudioWorkspace } from './types'
+import { isStudioInventoryKind, type StudioCommand, type StudioSectionId, type StudioWorkspace } from './types'
 
 export function applyStudio(
   state: StudioWorkspace,
@@ -32,8 +32,10 @@ export function applyStudio(
     case 'toggle-section': {
       const hidden = new Set<StudioSectionId>(current.profile.hiddenSections)
       if (command.section === 'projects') hidden.delete('projects')
-      else if (command.visible) hidden.delete(command.section)
-      else hidden.add(command.section)
+      else if (command.visible) {
+        hidden.delete(command.section)
+        if (isStudioInventoryKind(command.section)) hidden.delete('inventory')
+      } else hidden.add(command.section)
       return {
         ...current,
         updatedAt: now,
@@ -194,6 +196,58 @@ export function applyStudio(
         ...current,
         updatedAt: now,
         costumeItems: current.costumeItems.filter((item) => item.id !== command.itemId),
+      }
+    case 'add-stop-motion-group':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionGroups: [...current.stopMotionGroups, command.group],
+      }
+    case 'update-stop-motion-group':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionGroups: current.stopMotionGroups.map((group) =>
+          group.id === command.groupId ? { ...group, ...command.patch } : group,
+        ),
+      }
+    case 'remove-stop-motion-group':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionGroups: current.stopMotionGroups.filter((group) => group.id !== command.groupId),
+        stopMotionItems: current.stopMotionItems.map((item) =>
+          item.groupId === command.groupId ? { ...item, groupId: undefined } : item,
+        ),
+      }
+    case 'add-stop-motion-item':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionItems: [command.item, ...current.stopMotionItems],
+      }
+    case 'add-stop-motion-items':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionGroups: command.groups
+          ? [...current.stopMotionGroups, ...command.groups]
+          : current.stopMotionGroups,
+        stopMotionItems: [...command.items, ...current.stopMotionItems],
+      }
+    case 'update-stop-motion-item':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionItems: current.stopMotionItems.map((item) =>
+          item.id === command.itemId ? { ...item, ...command.patch } : item,
+        ),
+      }
+    case 'remove-stop-motion-item':
+      return {
+        ...current,
+        updatedAt: now,
+        stopMotionItems: current.stopMotionItems.filter((item) => item.id !== command.itemId),
       }
     case 'upsert-crew-meta': {
       const meta = current.crewMeta[command.contactId] ?? defaultCrewMeta(command.contactId)

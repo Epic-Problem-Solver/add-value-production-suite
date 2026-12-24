@@ -6,6 +6,7 @@ import {
   buildStarterCostumeRack,
   buildStarterIndieGearKit,
   buildStarterPropBin,
+  buildStarterStopMotionKit,
   createStudioWorkspace,
   normalizeStudioWorkspace,
   parseClientQuickInput,
@@ -106,6 +107,7 @@ describe('Studio domain & quick-capture parsers', () => {
     expect(nda.clauses.length).toBeGreaterThanOrEqual(3)
     expect(sample.workspace.propItems.length).toBeGreaterThanOrEqual(2)
     expect(sample.workspace.costumeItems.length).toBeGreaterThanOrEqual(2)
+    expect(sample.workspace.stopMotionItems.length).toBeGreaterThanOrEqual(3)
   })
 
   it('fills missing prop and costume inventories on older studio saves', () => {
@@ -116,12 +118,16 @@ describe('Studio domain & quick-capture parsers', () => {
       propItems: undefined,
       costumeGroups: undefined,
       costumeItems: undefined,
+      stopMotionGroups: undefined,
+      stopMotionItems: undefined,
     } as unknown as StudioWorkspace
     const normalized = normalizeStudioWorkspace(legacy)
     expect(normalized.propGroups).toEqual([])
     expect(normalized.propItems).toEqual([])
     expect(normalized.costumeGroups).toEqual([])
     expect(normalized.costumeItems).toEqual([])
+    expect(normalized.stopMotionGroups).toEqual([])
+    expect(normalized.stopMotionItems).toEqual([])
   })
 
   it('applies prop and costume inventory commands and ungroups items', () => {
@@ -168,5 +174,28 @@ describe('Studio domain & quick-capture parsers', () => {
       '2026-12-17T04:00:00.000Z',
     )
     expect(removed.costumeItems).toHaveLength(2)
+
+    const stopMotion = buildStarterStopMotionKit(nextId)
+    const withStopMotion = applyStudio(
+      removed,
+      { type: 'add-stop-motion-items', items: stopMotion.items, groups: [stopMotion.group] },
+      '2026-12-17T05:00:00.000Z',
+    )
+    expect(withStopMotion.stopMotionGroups).toHaveLength(1)
+    expect(withStopMotion.stopMotionItems.some((item) => item.category === 'mouth-preset')).toBe(true)
+    expect(withStopMotion.stopMotionItems.some((item) => item.category === 'set-piece')).toBe(true)
+
+    const picturedStopMotion = applyStudio(
+      withStopMotion,
+      {
+        type: 'update-stop-motion-item',
+        itemId: stopMotion.items[0]!.id,
+        patch: { photoMediaId: 'sm-photo' },
+      },
+      '2026-12-17T05:30:00.000Z',
+    )
+    expect(
+      picturedStopMotion.stopMotionItems.find((item) => item.id === stopMotion.items[0]!.id)?.photoMediaId,
+    ).toBe('sm-photo')
   })
 })

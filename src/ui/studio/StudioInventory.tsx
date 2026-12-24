@@ -3,26 +3,32 @@ import { newId } from '../../model'
 import {
   buildStarterCostumeRack,
   buildStarterPropBin,
+  buildStarterStopMotionKit,
   COSTUME_CATEGORY_LABELS,
   INVENTORY_STATUS_LABELS,
   PROP_CATEGORY_LABELS,
+  STOP_MOTION_CATEGORY_LABELS,
   studioCostumeCategories,
   studioGearStatuses,
   studioPropCategories,
+  studioStopMotionCategories,
   type StudioCostumeCategory,
   type StudioCostumeItem,
   type StudioGearStatus,
   type StudioInventoryGroup,
   type StudioPropCategory,
   type StudioPropItem,
+  type StudioStopMotionCategory,
+  type StudioStopMotionItem,
 } from '../../studio'
 import { InlineInput, SegmentedControl, StepperInput } from '../controls'
 import { ConfirmActionButton } from '../studio-primitives'
 import type { StudioStoreHandle } from '../studio-store'
 import { InventoryPhoto } from './InventoryPhoto'
 
-type InventoryKind = 'props' | 'costumes'
+type InventoryKind = 'props' | 'costumes' | 'stop-motion'
 type StatusFilter = 'all' | StudioGearStatus
+type InventoryItem = StudioPropItem | StudioCostumeItem | StudioStopMotionItem
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all' as const, label: 'All' },
@@ -70,12 +76,19 @@ const KIND_COPY = {
     groupLocationPlaceholder: 'Shelf (e.g. Art Dept A)',
     groupNameAria: 'Prop bin name',
     groupLocationAria: 'Prop bin location',
+    groupNoun: 'Bin',
+    untitledGroup: 'Untitled Bin',
+    thisGroup: 'this bin',
     ungroup: 'Ungroup',
     itemNamePlaceholder: 'Item name (e.g. Antique Pocket Watch)',
     itemNameAria: 'Prop name',
     categoryAria: 'Prop category',
     groupAria: 'Assigned bin',
     looseOption: 'Loose props',
+    addedMessage: 'Added prop',
+    groupCreatedMessage: 'Created new prop bin',
+    starterMessage: 'Loaded Starter Hero Props Bin',
+    removeNoun: 'prop',
     removeAria: (name: string) => `Remove ${name || 'prop'}`,
     quantityAria: (name: string) => `Quantity for ${name || 'prop'}`,
   },
@@ -96,14 +109,55 @@ const KIND_COPY = {
     groupLocationPlaceholder: 'Bay (e.g. Wardrobe 1)',
     groupNameAria: 'Costume rack name',
     groupLocationAria: 'Costume rack location',
+    groupNoun: 'Rack',
+    untitledGroup: 'Untitled Rack',
+    thisGroup: 'this rack',
     ungroup: 'Ungroup',
     itemNamePlaceholder: 'Look name (e.g. Detective Wool Overcoat)',
     itemNameAria: 'Costume name',
     categoryAria: 'Costume category',
     groupAria: 'Assigned rack',
     looseOption: 'Loose costumes',
+    addedMessage: 'Added costume',
+    groupCreatedMessage: 'Created new costume rack',
+    starterMessage: 'Loaded Starter Principal Looks Rack',
+    removeNoun: 'costume',
     removeAria: (name: string) => `Remove ${name || 'costume'}`,
     quantityAria: (name: string) => `Quantity for ${name || 'costume'}`,
+  },
+  'stop-motion': {
+    heading: 'Stop Motion Inventory',
+    subtitle:
+      'Track puppets, mouth presets, replacement faces, set pieces, and anything else unique to stop motion.',
+    addItem: '+ Add Item',
+    addGroup: '+ New Case',
+    searchPlaceholder: 'Filter characters, mouths, or set pieces…',
+    searchLabel: 'Search stop motion inventory',
+    emptyTitle: 'Your Stop Motion Inventory is ready.',
+    emptyHelp: 'Click + Add Item to start inline, or load a Starter Lead Puppet Case.',
+    starterLabel: 'Load Starter Puppet Case',
+    starterReady: 'Case Ready',
+    looseTitle: 'Individual / Loose Stop Motion Items',
+    addLoose: '+ Add loose stop motion item',
+    groupNamePlaceholder: 'Case name (e.g. Lead Puppet Case)',
+    groupLocationPlaceholder: 'Shelf (e.g. Animation Stage 1)',
+    groupNameAria: 'Stop motion case name',
+    groupLocationAria: 'Stop motion case location',
+    groupNoun: 'Case',
+    untitledGroup: 'Untitled Case',
+    thisGroup: 'this case',
+    ungroup: 'Ungroup',
+    itemNamePlaceholder: 'Item name (e.g. Moss Mouth Kit — Dialogue)',
+    itemNameAria: 'Stop motion item name',
+    categoryAria: 'Stop motion category',
+    groupAria: 'Assigned case',
+    looseOption: 'Loose items',
+    addedMessage: 'Added stop motion item',
+    groupCreatedMessage: 'Created new stop motion case',
+    starterMessage: 'Loaded Starter Lead Puppet Case',
+    removeNoun: 'stop motion item',
+    removeAria: (name: string) => `Remove ${name || 'stop motion item'}`,
+    quantityAria: (name: string) => `Quantity for ${name || 'stop motion item'}`,
   },
 } as const
 
@@ -115,6 +169,22 @@ export function StudioCostumes({ studio }: { studio: StudioStoreHandle }) {
   return <StudioInventory studio={studio} kind="costumes" />
 }
 
+export function StudioStopMotion({ studio }: { studio: StudioStoreHandle }) {
+  return <StudioInventory studio={studio} kind="stop-motion" />
+}
+
+function groupsFor(kind: InventoryKind, workspace: StudioStoreHandle['workspace']): StudioInventoryGroup[] {
+  if (kind === 'props') return workspace.propGroups
+  if (kind === 'costumes') return workspace.costumeGroups
+  return workspace.stopMotionGroups
+}
+
+function itemsFor(kind: InventoryKind, workspace: StudioStoreHandle['workspace']): InventoryItem[] {
+  if (kind === 'props') return workspace.propItems
+  if (kind === 'costumes') return workspace.costumeItems
+  return workspace.stopMotionItems
+}
+
 function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: InventoryKind }) {
   const { workspace, dispatch } = studio
   const copy = KIND_COPY[kind]
@@ -122,8 +192,8 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
   const [search, setSearch] = useState('')
   const [focusId, setFocusId] = useState<string | null>(null)
 
-  const groups = kind === 'props' ? workspace.propGroups : workspace.costumeGroups
-  const items = kind === 'props' ? workspace.propItems : workspace.costumeItems
+  const groups = groupsFor(kind, workspace)
+  const items = itemsFor(kind, workspace)
 
   const insuredTotal = useMemo(() => totalInsuredValue(items), [items])
   const totalUnits = useMemo(
@@ -137,14 +207,21 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
     return items.filter((item) => {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false
       if (!query) return true
-      const categoryLabel =
-        kind === 'props'
-          ? PROP_CATEGORY_LABELS[(item as StudioPropItem).category]
-          : COSTUME_CATEGORY_LABELS[(item as StudioCostumeItem).category]
-      const extra =
-        kind === 'props'
-          ? (item as StudioPropItem).storage
-          : `${(item as StudioCostumeItem).character} ${(item as StudioCostumeItem).size}`
+      let categoryLabel = ''
+      let extra = ''
+      if (kind === 'props') {
+        const prop = item as StudioPropItem
+        categoryLabel = PROP_CATEGORY_LABELS[prop.category]
+        extra = prop.storage
+      } else if (kind === 'costumes') {
+        const costume = item as StudioCostumeItem
+        categoryLabel = COSTUME_CATEGORY_LABELS[costume.category]
+        extra = `${costume.character} ${costume.size}`
+      } else {
+        const stopMotion = item as StudioStopMotionItem
+        categoryLabel = STOP_MOTION_CATEGORY_LABELS[stopMotion.category]
+        extra = `${stopMotion.character} ${stopMotion.scale} ${stopMotion.replacementSet} ${stopMotion.storage}`
+      }
       return (
         item.name.toLowerCase().includes(query) ||
         categoryLabel.toLowerCase().includes(query) ||
@@ -171,8 +248,8 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
         status: 'ready',
         notes: '',
       }
-      dispatch({ type: 'add-prop-item', item }, 'Added prop')
-    } else {
+      dispatch({ type: 'add-prop-item', item }, copy.addedMessage)
+    } else if (kind === 'costumes') {
       const item: StudioCostumeItem = {
         id,
         name: '',
@@ -186,7 +263,24 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
         status: 'ready',
         notes: '',
       }
-      dispatch({ type: 'add-costume-item', item }, 'Added costume')
+      dispatch({ type: 'add-costume-item', item }, copy.addedMessage)
+    } else {
+      const item: StudioStopMotionItem = {
+        id,
+        name: '',
+        category: 'character',
+        ...(groupId ? { groupId } : {}),
+        character: '',
+        scale: '',
+        replacementSet: '',
+        storage: '',
+        replacementValue: 0,
+        dayRate: 0,
+        quantity: 1,
+        status: 'ready',
+        notes: '',
+      }
+      dispatch({ type: 'add-stop-motion-item', item }, copy.addedMessage)
     }
     setFocusId(id)
   }
@@ -199,58 +293,61 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
       locationLabel: '',
       notes: '',
     }
-    dispatch(
-      kind === 'props' ? { type: 'add-prop-group', group } : { type: 'add-costume-group', group },
-      kind === 'props' ? 'Created new prop bin' : 'Created new costume rack',
-    )
+    if (kind === 'props') dispatch({ type: 'add-prop-group', group }, copy.groupCreatedMessage)
+    else if (kind === 'costumes') dispatch({ type: 'add-costume-group', group }, copy.groupCreatedMessage)
+    else dispatch({ type: 'add-stop-motion-group', group }, copy.groupCreatedMessage)
     setFocusId(id)
   }
 
   function loadStarter() {
     if (kind === 'props') {
       const { group, items: starterItems } = buildStarterPropBin()
-      dispatch({ type: 'add-prop-items', items: starterItems, groups: [group] }, 'Loaded Starter Hero Props Bin')
+      dispatch({ type: 'add-prop-items', items: starterItems, groups: [group] }, copy.starterMessage)
       return
     }
-    const { group, items: starterItems } = buildStarterCostumeRack()
-    dispatch(
-      { type: 'add-costume-items', items: starterItems, groups: [group] },
-      'Loaded Starter Principal Looks Rack',
-    )
+    if (kind === 'costumes') {
+      const { group, items: starterItems } = buildStarterCostumeRack()
+      dispatch({ type: 'add-costume-items', items: starterItems, groups: [group] }, copy.starterMessage)
+      return
+    }
+    const { group, items: starterItems } = buildStarterStopMotionKit()
+    dispatch({ type: 'add-stop-motion-items', items: starterItems, groups: [group] }, copy.starterMessage)
   }
 
   function patchGroup(groupId: string, patch: Partial<Omit<StudioInventoryGroup, 'id'>>) {
-    dispatch(
-      kind === 'props'
-        ? { type: 'update-prop-group', groupId, patch }
-        : { type: 'update-costume-group', groupId, patch },
-    )
+    if (kind === 'props') dispatch({ type: 'update-prop-group', groupId, patch })
+    else if (kind === 'costumes') dispatch({ type: 'update-costume-group', groupId, patch })
+    else dispatch({ type: 'update-stop-motion-group', groupId, patch })
   }
 
   function removeGroup(group: StudioInventoryGroup) {
-    dispatch(
-      kind === 'props'
-        ? { type: 'remove-prop-group', groupId: group.id }
-        : { type: 'remove-costume-group', groupId: group.id },
-      `Ungrouped ${group.name || (kind === 'props' ? 'bin' : 'rack')}`,
-    )
+    const message = `Ungrouped ${group.name || copy.groupNoun.toLowerCase()}`
+    if (kind === 'props') dispatch({ type: 'remove-prop-group', groupId: group.id }, message)
+    else if (kind === 'costumes') dispatch({ type: 'remove-costume-group', groupId: group.id }, message)
+    else dispatch({ type: 'remove-stop-motion-group', groupId: group.id }, message)
   }
 
-  function patchItem(itemId: string, patch: Partial<StudioPropItem> | Partial<StudioCostumeItem>) {
+  function patchItem(itemId: string, patch: Partial<InventoryItem>) {
     if (kind === 'props') {
       dispatch({ type: 'update-prop-item', itemId, patch: patch as Partial<Omit<StudioPropItem, 'id'>> })
       return
     }
-    dispatch({ type: 'update-costume-item', itemId, patch: patch as Partial<Omit<StudioCostumeItem, 'id'>> })
+    if (kind === 'costumes') {
+      dispatch({ type: 'update-costume-item', itemId, patch: patch as Partial<Omit<StudioCostumeItem, 'id'>> })
+      return
+    }
+    dispatch({
+      type: 'update-stop-motion-item',
+      itemId,
+      patch: patch as Partial<Omit<StudioStopMotionItem, 'id'>>,
+    })
   }
 
   function removeItem(item: { id: string; name: string }) {
-    dispatch(
-      kind === 'props'
-        ? { type: 'remove-prop-item', itemId: item.id }
-        : { type: 'remove-costume-item', itemId: item.id },
-      `Removed ${item.name || (kind === 'props' ? 'prop' : 'costume')}`,
-    )
+    const message = `Removed ${item.name || copy.removeNoun}`
+    if (kind === 'props') dispatch({ type: 'remove-prop-item', itemId: item.id }, message)
+    else if (kind === 'costumes') dispatch({ type: 'remove-costume-item', itemId: item.id }, message)
+    else dispatch({ type: 'remove-stop-motion-item', itemId: item.id }, message)
   }
 
   const looseItems = filteredItems.filter(
@@ -326,7 +423,7 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
               <section
                 key={group.id}
                 className="studio-kit-card"
-                aria-label={`${kind === 'props' ? 'Bin' : 'Rack'} ${group.name || 'Untitled'}`}
+                aria-label={`${copy.groupNoun} ${group.name || 'Untitled'}`}
               >
                 <header className="studio-kit-head">
                   <div className="studio-kit-title-group">
@@ -381,7 +478,7 @@ function StudioInventory({ studio, kind }: { studio: StudioStoreHandle; kind: In
                 ) : null}
 
                 <button type="button" className="studio-kit-add-row" onClick={() => addBlankItem(group.id)}>
-                  + Add item to {group.name.trim() || (kind === 'props' ? 'this bin' : 'this rack')}
+                  + Add item to {group.name.trim() || copy.thisGroup}
                 </button>
               </section>
             )
@@ -433,15 +530,16 @@ function InventoryRow({
   onRemove,
 }: {
   kind: InventoryKind
-  item: StudioPropItem | StudioCostumeItem
+  item: InventoryItem
   autoFocus?: boolean
   groups: readonly StudioInventoryGroup[]
-  onPatch: (patch: Partial<StudioPropItem> | Partial<StudioCostumeItem>) => void
+  onPatch: (patch: Partial<InventoryItem>) => void
   onRemove: () => void
 }) {
   const copy = KIND_COPY[kind]
   const prop = kind === 'props' ? (item as StudioPropItem) : null
   const costume = kind === 'costumes' ? (item as StudioCostumeItem) : null
+  const stopMotion = kind === 'stop-motion' ? (item as StudioStopMotionItem) : null
 
   return (
     <div className="studio-gear-row">
@@ -472,10 +570,10 @@ function InventoryRow({
           ariaLabel={copy.itemNameAria}
           className="studio-gear-name"
         />
-        {kind === 'props' ? (
+        {prop ? (
           <select
             className="studio-inline-select"
-            value={prop!.category}
+            value={prop.category}
             aria-label={copy.categoryAria}
             onChange={(e) => onPatch({ category: e.target.value as StudioPropCategory })}
           >
@@ -485,10 +583,11 @@ function InventoryRow({
               </option>
             ))}
           </select>
-        ) : (
+        ) : null}
+        {costume ? (
           <select
             className="studio-inline-select"
-            value={costume!.category}
+            value={costume.category}
             aria-label={copy.categoryAria}
             onChange={(e) => onPatch({ category: e.target.value as StudioCostumeCategory })}
           >
@@ -498,7 +597,21 @@ function InventoryRow({
               </option>
             ))}
           </select>
-        )}
+        ) : null}
+        {stopMotion ? (
+          <select
+            className="studio-inline-select"
+            value={stopMotion.category}
+            aria-label={copy.categoryAria}
+            onChange={(e) => onPatch({ category: e.target.value as StudioStopMotionCategory })}
+          >
+            {studioStopMotionCategories.map((cat) => (
+              <option key={cat} value={cat}>
+                {STOP_MOTION_CATEGORY_LABELS[cat]}
+              </option>
+            ))}
+          </select>
+        ) : null}
         {groups.length > 0 ? (
           <select
             className="studio-inline-select"
@@ -509,7 +622,7 @@ function InventoryRow({
             <option value="">{copy.looseOption}</option>
             {groups.map((group) => (
               <option key={group.id} value={group.id}>
-                {group.name || (kind === 'props' ? 'Untitled Bin' : 'Untitled Rack')}
+                {group.name || copy.untitledGroup}
               </option>
             ))}
           </select>
@@ -525,24 +638,57 @@ function InventoryRow({
             ariaLabel="Prop storage"
             className="studio-serial-input"
           />
-        ) : (
+        ) : null}
+        {costume ? (
           <>
             <InlineInput
-              value={costume!.character}
+              value={costume.character}
               onCommit={(character) => onPatch({ character })}
               placeholder="Character"
               ariaLabel="Costume character"
               className="studio-serial-input"
             />
             <InlineInput
-              value={costume!.size}
+              value={costume.size}
               onCommit={(size) => onPatch({ size })}
               placeholder="Size"
               ariaLabel="Costume size"
               className="studio-size-input"
             />
           </>
-        )}
+        ) : null}
+        {stopMotion ? (
+          <>
+            <InlineInput
+              value={stopMotion.character}
+              onCommit={(character) => onPatch({ character })}
+              placeholder="Character"
+              ariaLabel="Stop motion character"
+              className="studio-serial-input"
+            />
+            <InlineInput
+              value={stopMotion.scale}
+              onCommit={(scale) => onPatch({ scale })}
+              placeholder="Scale"
+              ariaLabel="Stop motion scale"
+              className="studio-size-input"
+            />
+            <InlineInput
+              value={stopMotion.replacementSet}
+              onCommit={(replacementSet) => onPatch({ replacementSet })}
+              placeholder="Mouth / face set"
+              ariaLabel="Replacement set"
+              className="studio-serial-input"
+            />
+            <InlineInput
+              value={stopMotion.storage}
+              onCommit={(storage) => onPatch({ storage })}
+              placeholder="Storage"
+              ariaLabel="Stop motion storage"
+              className="studio-serial-input"
+            />
+          </>
+        ) : null}
         <div className="studio-money-cell">
           <span className="studio-money-label">Insured $</span>
           <InlineInput

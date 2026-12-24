@@ -17,7 +17,9 @@ test('Studio props and costume inventories support inline edits and item photos'
   await page.goto('/')
 
   const studioNav = page.getByRole('navigation', { name: 'Studio tools' })
-  await studioNav.getByRole('button', { name: /Props/ }).click()
+  await studioNav.getByRole('button', { name: 'Inventory' }).click()
+  await expect(page.getByRole('heading', { name: 'Inventory' })).toBeVisible()
+  await studioNav.getByRole('button', { name: 'Props' }).click()
   await expect(page.getByRole('heading', { name: 'Props Inventory' })).toBeVisible()
   await assertCleanA11y(page, 'studio props inventory empty')
 
@@ -44,7 +46,7 @@ test('Studio props and costume inventories support inline edits and item photos'
   await expect(propRow.locator('img.studio-item-photo-img')).toBeVisible()
   await assertCleanA11y(page, 'studio props inventory with photo')
 
-  await studioNav.getByRole('button', { name: /Costumes/ }).click()
+  await studioNav.getByRole('button', { name: 'Costumes' }).click()
   await expect(page.getByRole('heading', { name: 'Costume Inventory' })).toBeVisible()
   await page.getByRole('button', { name: '+ Add Costume' }).click()
   const costumeName = page.locator('input[aria-label="Costume name"][value=""]')
@@ -68,4 +70,30 @@ test('Studio props and costume inventories support inline edits and item photos'
   await expect(page.locator('input[aria-label="Costume name"][value="Detective Overcoat"]')).toHaveCount(0)
   await page.locator('.studio-undo-toast').getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('input[aria-label="Costume name"][value="Detective Overcoat"]')).toBeVisible()
+
+  await studioNav.getByRole('button', { name: 'Stop Motion' }).click()
+  await expect(page.getByRole('heading', { name: 'Stop Motion Inventory' })).toBeVisible()
+  await page.getByRole('button', { name: '+ New Case' }).click()
+  const caseName = page.locator('input[aria-label="Stop motion case name"][value=""]')
+  await expect(caseName).toBeFocused()
+  await caseName.fill('Lead Puppet Case')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: '+ Add item to Lead Puppet Case' }).click()
+  const stopMotionName = page.locator('input[aria-label="Stop motion item name"][value=""]')
+  await expect(stopMotionName).toBeFocused()
+  await stopMotionName.fill('Moss Mouth Kit')
+  await page.keyboard.press('Enter')
+  await page.locator('select[aria-label="Stop motion category"]').selectOption('mouth-preset')
+  await expect(page.locator('input[aria-label="Stop motion item name"][value="Moss Mouth Kit"]')).toBeVisible()
+
+  const stopMotionRow = page
+    .locator('.studio-gear-row')
+    .filter({ has: page.locator('input[aria-label="Stop motion item name"][value="Moss Mouth Kit"]') })
+  await stopMotionRow.locator('input[type="file"]').setInputFiles({
+    name: 'mouths.png',
+    mimeType: 'image/png',
+    buffer: TINY_PNG,
+  })
+  await expect(stopMotionRow.locator('img.studio-item-photo-img')).toBeVisible()
+  await assertCleanA11y(page, 'studio stop motion inventory with photo')
 })
