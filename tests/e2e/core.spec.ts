@@ -91,12 +91,14 @@ test('core pipeline, Elements route, Project settings, and keyboard shortcuts wo
   await expect(page.locator('.strip-live')).toContainText('Scene 1 moved to day 1')
 
   await openSection(page, 'Call sheets')
+  await expect(page.getByRole('heading', { name: 'Call sheets', level: 1 })).toBeVisible()
   await page.getByLabel(copy.shootDay).selectOption({ index: 1 })
   await expect(page.getByRole('button', { name: copy.exportCallSheetPdf })).toBeEnabled()
   await page.getByRole('tab', { name: new RegExp(`^${copy.callSheetTabDayDetails}`) }).click()
   await expect(page.getByRole('heading', { name: copy.scenes })).toBeVisible()
 
   await openSection(page, 'Sides')
+  await expect(page.getByRole('heading', { name: 'Sides', level: 1 })).toBeVisible()
   await page.getByLabel(copy.shootDay).selectOption({ index: 1 })
   await expect(page.getByRole('button', { name: copy.exportSidesPdf })).toBeEnabled()
 })

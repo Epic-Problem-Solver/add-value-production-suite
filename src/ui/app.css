@@ -55,7 +55,7 @@ h1[tabindex='-1']:focus-visible {
 .topbar {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(10rem, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 28rem) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--density-gap);
   padding: var(--space-2) var(--density-pad-x);

@@ -31,7 +31,16 @@ test('keyboard reaches every nav phase and active section link', async ({ page }
     const label = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
     if (phases.includes(label) || label === 'Ideas' || label === 'Script') seen.push(label)
   }
-  expect(seen.slice(0, phases.length + 2)).toEqual([...phases, 'Ideas', 'Script'])
+  expect(seen.slice(0, phases.length + 2)).toEqual([
+    'Write',
+    'Ideas',
+    'Script',
+    'Visualize',
+    'Breakdown',
+    'Plan',
+    'Shoot',
+    'Project',
+  ])
 })
 
 test('system theme follows colorScheme and pinned themes stay put', async ({ page }) => {

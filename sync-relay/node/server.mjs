@@ -547,7 +547,10 @@ export function createSyncRelayServer(options = {}) {
           peerWs.close(1001, 'Server shutting down')
         }
       }
-      return new Promise((resolve) => server.close(() => resolve()))
+      return new Promise((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections?.()
+      })
     },
   }
 }

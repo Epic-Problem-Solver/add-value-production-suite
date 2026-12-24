@@ -124,8 +124,8 @@ test('two devices sync Home Studio Workspace (Gear Locker & Studio Identity) liv
     await expect(guestPanel).toContainText('Live · 2 online', { timeout: 10_000 })
 
     // 3. Host loads the Starter Indie Camera Kit in Gear Locker -> Guest sees it live
-    await hostPage.getByRole('button', { name: /Gear Locker/ }).click()
-    await guestPage.getByRole('button', { name: /Gear Locker/ }).click()
+    await hostPage.getByRole('button', { name: 'Gear', exact: true }).click()
+    await guestPage.getByRole('button', { name: 'Gear', exact: true }).click()
 
     await hostPage.getByRole('button', { name: 'Load Starter Indie Kit' }).click()
 
