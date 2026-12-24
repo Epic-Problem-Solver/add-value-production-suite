@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -37,6 +39,8 @@ import { StudioIdentity } from './studio/StudioIdentity'
 import { StudioLegal } from './studio/StudioLegal'
 import { StudioPeople } from './studio/StudioPeople'
 
+const StudioSyncFeature = __LIVE_SYNC_ENABLED__ ? lazy(() => import('./StudioSyncFeature')) : null
+
 type Library = ReturnType<typeof useProjectLibrary>
 
 export function Home({
@@ -54,6 +58,7 @@ export function Home({
   const [studioSection, setStudioSection] = useState<StudioSectionId>('projects')
   const [selectedLegalDocId, setSelectedLegalDocId] = useState<string | null>(null)
   const studio = useStudioWorkspace()
+  const [studioSyncSlot, setStudioSyncSlot] = useState<HTMLDivElement | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<StoredProject | null>(null)
@@ -665,9 +670,20 @@ export function Home({
           {effectiveSection === 'legal' ? (
             <StudioLegal studio={studio} projects={allProjects} initialDocId={selectedLegalDocId} />
           ) : null}
-          {effectiveSection === 'identity' ? <StudioIdentity studio={studio} /> : null}
+          {effectiveSection === 'identity' ? (
+            <>
+              <StudioIdentity studio={studio} />
+              {StudioSyncFeature ? <div ref={setStudioSyncSlot} className="studio-sync-slot" /> : null}
+            </>
+          ) : null}
         </div>
       </div>
+
+      {StudioSyncFeature ? (
+        <Suspense fallback={null}>
+          <StudioSyncFeature studio={studio} identitySlot={studioSyncSlot} />
+        </Suspense>
+      ) : null}
 
       <QuietUndoToast
         banner={studio.undoBanner}

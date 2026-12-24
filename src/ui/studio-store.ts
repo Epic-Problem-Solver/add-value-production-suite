@@ -23,6 +23,12 @@ export interface QuietUndoBanner {
   canUndo: boolean
 }
 
+export interface StudioSyncObserver {
+  onCommand: (command: StudioCommand) => void
+  onContactUpsert: (contact: Contact) => void
+  onContactDelete: (contactId: string) => void
+}
+
 export function useStudioWorkspace() {
   const [workspace, setWorkspace] = useState<StudioWorkspace>(() => createStudioWorkspace())
   const [loaded, setLoaded] = useState(false)
@@ -30,6 +36,8 @@ export function useStudioWorkspace() {
   const [undoBanner, setUndoBanner] = useState<QuietUndoBanner | null>(null)
 
   const workspaceRef = useRef<StudioWorkspace>(workspace)
+  const contactsRef = useRef<Contact[]>(contacts)
+  const syncObserverRef = useRef<StudioSyncObserver | null>(null)
   const pastRef = useRef<StudioWorkspace[]>([])
   const futureRef = useRef<StudioWorkspace[]>([])
   const bannerTimerRef = useRef<number | null>(null)
@@ -39,8 +47,10 @@ export function useStudioWorkspace() {
     try {
       const list = await listContacts()
       list.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+      contactsRef.current = list
       setContacts(list)
     } catch {
+      contactsRef.current = []
       setContacts([])
     }
   }, [])
@@ -55,6 +65,7 @@ export function useStudioWorkspace() {
           setWorkspace(saved)
         }
         contactRows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+        contactsRef.current = contactRows
         setContacts(contactRows)
         setLoaded(true)
       })
@@ -90,10 +101,47 @@ export function useStudioWorkspace() {
       workspaceRef.current = next
       setWorkspace(next)
       void saveStudioWorkspace(next)
+      syncObserverRef.current?.onCommand(command)
       if (quietMessage) notifyQuiet(quietMessage, true)
       return next
     },
     [notifyQuiet],
+  )
+
+  const applyRemoteCommand = useCallback((command: StudioCommand) => {
+    const next = applyStudio(workspaceRef.current, command)
+    workspaceRef.current = next
+    setWorkspace(next)
+    void saveStudioWorkspace(next)
+  }, [])
+
+  const applyRemoteSnapshot = useCallback(
+    async (remoteWorkspace: StudioWorkspace, remoteContacts: Contact[]) => {
+      workspaceRef.current = remoteWorkspace
+      setWorkspace(remoteWorkspace)
+      await saveStudioWorkspace(remoteWorkspace)
+      for (const contact of remoteContacts) {
+        await saveContact(contact)
+      }
+      await refreshContacts()
+    },
+    [refreshContacts],
+  )
+
+  const applyRemoteContactUpsert = useCallback(
+    async (contact: Contact) => {
+      await saveContact(contact)
+      await refreshContacts()
+    },
+    [refreshContacts],
+  )
+
+  const applyRemoteContactDelete = useCallback(
+    async (contactId: string) => {
+      await deleteContact(contactId)
+      await refreshContacts()
+    },
+    [refreshContacts],
   )
 
   const undo = useCallback(() => {
@@ -121,6 +169,7 @@ export function useStudioWorkspace() {
     async (contact: Contact, quietMessage?: string) => {
       await saveContact(contact)
       await refreshContacts()
+      syncObserverRef.current?.onContactUpsert(contact)
       if (quietMessage) notifyQuiet(quietMessage, false)
     },
     [notifyQuiet, refreshContacts],
@@ -130,6 +179,7 @@ export function useStudioWorkspace() {
     async (contactId: string, quietMessage?: string) => {
       await deleteContact(contactId)
       dispatch({ type: 'remove-crew-meta', contactId })
+      syncObserverRef.current?.onContactDelete(contactId)
       await refreshContacts()
       if (quietMessage) notifyQuiet(quietMessage, false)
     },
@@ -158,6 +208,13 @@ export function useStudioWorkspace() {
     loaded,
     contacts,
     undoBanner,
+    syncObserverRef,
+    workspaceRef,
+    contactsRef,
+    applyRemoteCommand,
+    applyRemoteSnapshot,
+    applyRemoteContactUpsert,
+    applyRemoteContactDelete,
     dismissBanner,
     notifyQuiet,
     dispatch,

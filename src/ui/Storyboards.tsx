@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { saveVisualCsv, storyboardCsv } from '../export/visual-csv'
 import {
   newId,
@@ -22,6 +22,8 @@ import { storeImageFile } from './media-store'
 import { SketchCanvas } from './SketchCanvas'
 import { setExporting as markExporting } from './update'
 
+const ClientReviewPanel = __LIVE_SYNC_ENABLED__ ? lazy(() => import('./ClientReviewPanel')) : null
+
 export function Storyboards({
   project,
   onCommand,
@@ -34,6 +36,7 @@ export function Storyboards({
   const [activeId, setActiveId] = useState('')
   const [filterSceneId, setFilterSceneId] = useState('')
   const [mode, setMode] = useState<'frames' | 'animatic'>('frames')
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [sketchFrameId, setSketchFrameId] = useState<string | null>(null)
   const [status, setStatus] = useState('')
   const [holding, setHolding] = useState(false)
@@ -335,6 +338,15 @@ export function Storyboards({
             <button type="button" disabled={holding} onClick={() => void exportCsv()}>
               {copy.exportStoryboardCsv}
             </button>
+            {ClientReviewPanel ? (
+              <button
+                type="button"
+                aria-pressed={reviewOpen}
+                onClick={() => setReviewOpen((open) => !open)}
+              >
+                {copy.clientReviewButton}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn-danger"
@@ -346,6 +358,16 @@ export function Storyboards({
               {copy.deleteStoryboard}
             </button>
           </div>
+
+          {ClientReviewPanel && reviewOpen && project ? (
+            <Suspense fallback={null}>
+              <ClientReviewPanel
+                project={project}
+                source={{ kind: 'storyboard', storyboard: active }}
+                onClose={() => setReviewOpen(false)}
+              />
+            </Suspense>
+          ) : null}
 
           <p role="status">{status}</p>
 

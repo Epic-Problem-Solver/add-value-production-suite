@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { callSheetView } from '../callsheet/document'
 import { callSheetPatch, dayFill, nextCalls, type DayFill } from '../callsheet/fill'
 import { phoneCallSheetHtml } from '../export/callsheet-html'
@@ -24,7 +24,11 @@ import { ToggleSwitch } from './controls'
 import { copy } from './copy'
 import { setExporting as markExporting } from './update'
 
-type CallSheetTab = 'calls' | 'details' | 'weather' | 'notes'
+const CallSheetDispatchPanel = __LIVE_SYNC_ENABLED__
+  ? lazy(() => import('./CallSheetDispatchPanel'))
+  : null
+
+type CallSheetTab = 'calls' | 'details' | 'weather' | 'notes' | 'dispatch'
 
 const callPresets = ['06:00', '07:00', '08:00'] as const
 
@@ -232,7 +236,27 @@ export function CallSheets({
                 {copy.callSheetTabNotesLinks}
                 {notesAndLinksCount > 0 ? <span className="subnav-badge">{notesAndLinksCount}</span> : null}
               </button>
+              {CallSheetDispatchPanel ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'dispatch'}
+                  onClick={() => setActiveTab('dispatch')}
+                >
+                  {copy.callSheetTabDispatch}
+                </button>
+              ) : null}
             </div>
+
+            {activeTab === 'dispatch' && CallSheetDispatchPanel && project && sheet ? (
+              <Suspense fallback={null}>
+                <CallSheetDispatchPanel
+                  project={project}
+                  sheet={sheet}
+                  contacts={contacts ?? []}
+                />
+              </Suspense>
+            ) : null}
 
             {activeTab === 'calls' && sheet ? (
               <section aria-label={copy.callTimes} className="ui-card">

@@ -1,0 +1,16 @@
+name = "avps-sync-relay"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[durable_objects]
+bindings = [
+  { name = "SYNC_ROOMS", class_name = "SyncRoomDurableObject" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncRoomDurableObject"]
+
+[[r2_buckets]]
+binding = "SYNC_MEDIA"
+bucket_name = "avps-sync-media"

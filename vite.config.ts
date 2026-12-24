@@ -4,11 +4,16 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const rawBase = process.env.AVPS_BASE_PATH ?? '/'
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`
+const rawLiveSync = (process.env.AVPS_ENABLE_LIVE_SYNC ?? '').trim().toLowerCase()
+const liveSyncEnabled = rawLiveSync === '' ? true : rawLiveSync !== '0' && rawLiveSync !== 'false'
+const defaultSyncRelayUrl = (process.env.AVPS_SYNC_RELAY_URL ?? '').trim()
 
 export default defineConfig({
   base,
   define: {
     __BUILD_ID__: JSON.stringify(process.env.AVPS_BUILD_ID ?? 'dev'),
+    __LIVE_SYNC_ENABLED__: JSON.stringify(liveSyncEnabled),
+    __SYNC_RELAY_URL__: JSON.stringify(defaultSyncRelayUrl),
   },
   plugins: [
     react(),

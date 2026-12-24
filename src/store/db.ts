@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { newId, type CastingCandidate, type Contact, type Department, type Project } from '../model'
 import { deepEqual } from '../model/equal'
 import type { StudioWorkspace } from '../studio/types'
+import type { QueuedSyncOp, SyncRoomConfig } from '../sync/protocol'
 import { expiredBackupIds } from './backups'
 
 export interface StoredProject {
@@ -39,10 +40,12 @@ interface AvpsDb extends DBSchema {
   handles: { key: string; value: FileSystemFileHandle }
   studio: { key: string; value: StudioWorkspace }
   studioBackups: { key: string; value: StoredStudioBackup }
+  syncRooms: { key: string; value: SyncRoomConfig }
+  syncOutbox: { key: string; value: QueuedSyncOp; indexes: { 'by-project': string } }
 }
 
 const DATABASE = 'avps'
-const DATABASE_VERSION = 5
+const DATABASE_VERSION = 6
 const ORIGINAL_PREFIX = 'original:'
 const STUDIO_KEY = 'default'
 const MAX_STUDIO_BACKUPS = 15
@@ -66,6 +69,11 @@ function open(): Promise<IDBPDatabase<AvpsDb>> {
         if (oldVersion < 5) {
           database.createObjectStore('studio')
           database.createObjectStore('studioBackups', { keyPath: 'id' })
+        }
+        if (oldVersion < 6) {
+          database.createObjectStore('syncRooms', { keyPath: 'projectId' })
+          const outbox = database.createObjectStore('syncOutbox', { keyPath: 'opId' })
+          outbox.createIndex('by-project', 'projectId')
         }
       },
     })
@@ -276,6 +284,53 @@ export async function saveStudioWorkspace(workspace: StudioWorkspace): Promise<S
 export async function clearStudioWorkspace(): Promise<void> {
   const database = await open()
   await database.delete('studio', STUDIO_KEY)
+}
+
+export async function getSyncRoom(projectId: string): Promise<SyncRoomConfig | null> {
+  const database = await open()
+  return (await database.get('syncRooms', projectId)) ?? null
+}
+
+export async function listSyncRooms(): Promise<SyncRoomConfig[]> {
+  const database = await open()
+  return database.getAll('syncRooms')
+}
+
+export async function saveSyncRoom(config: SyncRoomConfig): Promise<void> {
+  const database = await open()
+  await database.put('syncRooms', config)
+}
+
+export async function deleteSyncRoom(projectId: string): Promise<void> {
+  const database = await open()
+  const tx = database.transaction(['syncRooms', 'syncOutbox'], 'readwrite')
+  await tx.objectStore('syncRooms').delete(projectId)
+  const queued = await tx.objectStore('syncOutbox').index('by-project').getAll(projectId)
+  for (const item of queued) {
+    await tx.objectStore('syncOutbox').delete(item.opId)
+  }
+  await tx.done
+}
+
+export async function enqueueSyncOp(op: QueuedSyncOp): Promise<void> {
+  const database = await open()
+  await database.put('syncOutbox', op)
+}
+
+export async function listQueuedSyncOps(projectId: string): Promise<QueuedSyncOp[]> {
+  const database = await open()
+  const rows = await database.getAllFromIndex('syncOutbox', 'by-project', projectId)
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.opId.localeCompare(b.opId))
+}
+
+export async function deleteQueuedSyncOps(opIds: readonly string[]): Promise<void> {
+  if (opIds.length === 0) return
+  const database = await open()
+  const tx = database.transaction('syncOutbox', 'readwrite')
+  for (const id of opIds) {
+    await tx.objectStore('syncOutbox').delete(id)
+  }
+  await tx.done
 }
 
 let persistOnce: Promise<boolean | null> | null = null

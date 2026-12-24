@@ -107,6 +107,7 @@ const TaskBoard = lazy(() => import('./TaskBoard').then((module) => ({ default: 
 const StudioBinderImport = lazy(() =>
   import('./StudioBinderImport').then((module) => ({ default: module.StudioBinderImport })),
 )
+const LiveSyncFeature = __LIVE_SYNC_ENABLED__ ? lazy(() => import('./LiveSyncFeature')) : null
 
 type ViewId = 'home' | (typeof navItems)[number][0]
 
@@ -425,10 +426,32 @@ export function Shell() {
     }
   }, [openProject])
 
+  const liveSyncPushRef = useRef<((projectId: string, command: Command) => void) | null>(null)
+  const [liveSyncTopbarSlot, setLiveSyncTopbarSlot] = useState<HTMLSpanElement | null>(null)
+  const [liveSyncSettingsSlot, setLiveSyncSettingsSlot] = useState<HTMLDivElement | null>(null)
+
+  const handleLoadRemoteProject = useCallback(
+    async (remoteProject: Project) => {
+      const savedId = await library.upsertRemoteProject(remoteProject)
+      if (savedId) {
+        setOpenId(savedId)
+        writeOpenProjectId(savedId)
+        setStatus(copy.liveSyncJoined)
+        if (window.location.hash.includes('sync=')) {
+          setLocationHash('#/script')
+          setView('script')
+        }
+      }
+    },
+    [library, setOpenId],
+  )
+
   const changeOpenProject = useCallback(
     (projectId: string, command: Command) => {
       setEditedSinceSave(true)
-      return library.change(projectId, command)
+      const result = library.change(projectId, command)
+      liveSyncPushRef.current?.(projectId, command)
+      return result
     },
     [library],
   )
@@ -1158,6 +1181,29 @@ export function Shell() {
             ) : null}
           </div>
           <div className="topbar-right">
+            {LiveSyncFeature ? (
+              <>
+                <span ref={setLiveSyncTopbarSlot} className="sync-pill-slot" />
+                <Suspense fallback={null}>
+                  <LiveSyncFeature
+                    openProject={openProject ?? null}
+                    view={view}
+                    sceneId={pickedSceneId ?? undefined}
+                    topbarSlot={liveSyncTopbarSlot}
+                    settingsSlot={liveSyncSettingsSlot}
+                    pushCommandRef={liveSyncPushRef}
+                    onApplyRemote={library.applyRemote}
+                    onLoadRemoteProject={handleLoadRemoteProject}
+                    onNavigateView={(target) => {
+                      const match = navItems.find(([key]) => key === target)
+                      if (match) navigateTo(match[0])
+                    }}
+                    onNavigateSettings={() => navigateTo('settings')}
+                    onStatusMessage={setStatus}
+                  />
+                </Suspense>
+              </>
+            ) : null}
             <p className="status" role="status">
               {status}
             </p>
@@ -1637,7 +1683,7 @@ export function Shell() {
                       openProject.scenes.map((scene) => scene.number),
                       openProject.script.locked,
                     )
-                    void library.change(openProject.id, {
+                    void changeOpenProject(openProject.id, {
                       type: 'add-scene',
                       scene: insertedScene(newId(), number),
                       afterSceneId: sceneId,
@@ -1645,15 +1691,15 @@ export function Shell() {
                   }}
                   onOmit={(sceneId, omitted) => {
                     if (!openProject) return
-                    void library.change(openProject.id, { type: 'omit-scene', sceneId, omitted })
+                    void changeOpenProject(openProject.id, { type: 'omit-scene', sceneId, omitted })
                   }}
                   onNumber={(sceneId, number) => {
                     if (!openProject) return
-                    void library.change(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
+                    void changeOpenProject(openProject.id, { type: 'update-scene', sceneId, patch: { number } })
                   }}
                   onCommand={(command) => {
                     if (!openProject) return
-                    void library.change(openProject.id, command)
+                    void changeOpenProject(openProject.id, command)
                   }}
                   sceneId={pickedSceneId}
                   selectedElementId={profileElementId}
@@ -1679,7 +1725,7 @@ export function Shell() {
                     }}
                     onUndo={() => void undo()}
                     onCommand={(command) => {
-                      void library.change(openProject.id, command)
+                      void changeOpenProject(openProject.id, command)
                     }}
                   />
                 ) : null}
@@ -1700,7 +1746,7 @@ export function Shell() {
                   }}
                   onUndo={() => void undo()}
                   onCommand={(command) => {
-                    void library.change(openProject.id, command)
+                    void changeOpenProject(openProject.id, command)
                   }}
                 />
               ) : (
@@ -1823,7 +1869,7 @@ export function Shell() {
                 project={openProject}
                 onCommand={(command) => {
                   if (!openProject) return
-                  void library.change(openProject.id, command)
+                  void changeOpenProject(openProject.id, command)
                 }}
               />
             ) : null}
@@ -1841,7 +1887,7 @@ export function Shell() {
               <Contacts
                 project={openProject}
                 projects={library.records ? library.records.map((row) => row.project) : null}
-                onCommand={(projectId, command) => library.change(projectId, command)}
+                onCommand={(projectId, command) => changeOpenProject(projectId, command)}
               />
             ) : null}
             {view === 'locations' ? (
@@ -1849,7 +1895,7 @@ export function Shell() {
                 project={openProject}
                 onCommand={(command) => {
                   if (!openProject) return
-                  void library.change(openProject.id, command)
+                  void changeOpenProject(openProject.id, command)
                 }}
               />
             ) : null}
@@ -1901,6 +1947,7 @@ export function Shell() {
                 }}
                 onStatus={setStatus}
               />
+              {LiveSyncFeature ? <div ref={setLiveSyncSettingsSlot} /> : null}
               <section>
                 <h2>{copy.syncHeading}</h2>
                 <p className="help">{copy.syncHelp}</p>

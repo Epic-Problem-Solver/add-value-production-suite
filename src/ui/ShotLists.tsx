@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { saveVisualCsv, shotListCsv } from '../export/visual-csv'
 import {
   newId,
@@ -33,6 +33,8 @@ const colorLabels: Record<string, string> = {
   'chip-notes': 'Slate',
 }
 
+const ClientReviewPanel = __LIVE_SYNC_ENABLED__ ? lazy(() => import('./ClientReviewPanel')) : null
+
 export function ShotLists({
   project,
   onCommand,
@@ -47,6 +49,7 @@ export function ShotLists({
   const [activeId, setActiveId] = useState('')
   const [status, setStatus] = useState('')
   const [holding, setHolding] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const busy = useRef(false)
 
   // Add shot form state
@@ -377,6 +380,15 @@ export function ShotLists({
             <button type="button" disabled={holding} onClick={() => void exportCsv()}>
               {copy.exportShotListCsv}
             </button>
+            {ClientReviewPanel ? (
+              <button
+                type="button"
+                aria-pressed={reviewOpen}
+                onClick={() => setReviewOpen((open) => !open)}
+              >
+                {copy.clientReviewButton}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn-danger"
@@ -388,6 +400,16 @@ export function ShotLists({
               {copy.deleteShotList}
             </button>
           </div>
+
+          {ClientReviewPanel && reviewOpen && project ? (
+            <Suspense fallback={null}>
+              <ClientReviewPanel
+                project={project}
+                source={{ kind: 'shot-list', shotList: active }}
+                onClose={() => setReviewOpen(false)}
+              />
+            </Suspense>
+          ) : null}
 
           <p role="status">{status}</p>
 

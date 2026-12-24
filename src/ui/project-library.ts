@@ -756,6 +756,57 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     [refuse, run, setStatus, whenLoaded],
   )
 
+  const applyRemote = useCallback(
+    (id: string, transform: (project: Project) => Project) => {
+      return run(async () => {
+        await whenLoaded()
+        const loaded = recordsRef.current
+        if (!readable.current || !loaded) return
+        const target = loaded.find((row) => row.project.id === id)
+        if (!target) return
+        const updated = transform(target.project)
+        if (deepEqual(updated, target.project)) return
+        const rev = revision.current
+        try {
+          const saved = await putStoredProject(updated)
+          if (revision.current === rev) {
+            const nextRows = upsertRow(recordsRef.current ?? loaded, saved)
+            recordsRef.current = nextRows
+            setRecords(nextRows)
+            setError(false)
+          }
+        } catch {
+          // Ignore transient write error; next sync tick will reconcile
+        }
+      })
+    },
+    [run, whenLoaded],
+  )
+
+  const upsertRemoteProject = useCallback(
+    (project: Project) => {
+      return run(async (): Promise<string | null> => {
+        await whenLoaded()
+        const loaded = recordsRef.current
+        if (!readable.current || !loaded) return null
+        const rev = revision.current
+        try {
+          const saved = await putStoredProject(project)
+          if (revision.current === rev) {
+            const nextRows = upsertRow(recordsRef.current ?? loaded, saved)
+            recordsRef.current = nextRows
+            setRecords(nextRows)
+            setError(false)
+          }
+          return saved.project.id
+        } catch {
+          return null
+        }
+      })
+    },
+    [run, whenLoaded],
+  )
+
   const canUndo = useCallback(() => past.current.length > 0, [])
   const canRedo = useCallback(() => future.current.length > 0, [])
 
@@ -766,6 +817,8 @@ export function useProjectLibrary(setStatus: (value: string) => void) {
     sampleId: SAMPLE_PROJECT_ID,
     projectById,
     change,
+    applyRemote,
+    upsertRemoteProject,
     create,
     ensureSample,
     remove,

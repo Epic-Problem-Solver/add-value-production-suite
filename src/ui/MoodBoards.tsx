@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -109,6 +111,8 @@ function isInteractiveElement(target: EventTarget | null): boolean {
   return Boolean(target.closest('input, textarea, select, button, a, label'))
 }
 
+const ClientReviewPanel = __LIVE_SYNC_ENABLED__ ? lazy(() => import('./ClientReviewPanel')) : null
+
 export function MoodBoards({
   project,
   titleHeading,
@@ -127,6 +131,7 @@ export function MoodBoards({
   const [boardsOpen, setBoardsOpen] = useState(true)
   const [createFormOpen, setCreateFormOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(true)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [tool, setTool] = useState<CanvasTool>('select')
   const [spacePanning, setSpacePanning] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
@@ -1129,7 +1134,33 @@ export function MoodBoards({
           >
             <PdfIcon />
           </button>
+
+          {ClientReviewPanel ? (
+            <button
+              type="button"
+              className="moodboard-tool-btn"
+              disabled={!active}
+              aria-label={copy.clientReviewButton}
+              aria-pressed={reviewOpen}
+              title={copy.clientReviewButton}
+              onClick={() => setReviewOpen((open) => !open)}
+            >
+              ↗
+            </button>
+          ) : null}
         </div>
+
+        {ClientReviewPanel && reviewOpen && active && project ? (
+          <div className="moodboard-review-drawer">
+            <Suspense fallback={null}>
+              <ClientReviewPanel
+                project={project}
+                source={{ kind: 'mood-board', board: active }}
+                onClose={() => setReviewOpen(false)}
+              />
+            </Suspense>
+          </div>
+        ) : null}
 
         {boardsOpen ? (
           <div className="moodboard-boards-drawer" role="region" aria-label={copy.moodBoardBoardsHeading}>
