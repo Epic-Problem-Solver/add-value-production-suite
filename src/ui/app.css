@@ -6895,7 +6895,6 @@ html[data-posture='phone'] .project-search-kbd {
 .nav-section-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
 }
 
 .nav-rail-btn {
@@ -6919,6 +6918,10 @@ html[data-posture='phone'] .project-search-kbd {
   color: var(--color-text);
 }
 
+.nav-rail-btn:active {
+  transform: translateY(var(--press-offset));
+}
+
 .nav-rail-btn.active {
   background: var(--color-surface-2);
   color: var(--color-text);
@@ -6930,6 +6933,11 @@ html[data-posture='phone'] .project-search-kbd {
   width: 1.1rem;
   height: 1.1rem;
   flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-rail-btn:hover .phase-icon {
+  transform: scale(1.06);
 }
 
 .nav-rail-label {
@@ -6948,7 +6956,7 @@ html[data-posture='phone'] .project-search-kbd {
   flex-shrink: 0;
   opacity: 0.72;
   transform: rotate(-90deg);
-  transition: transform 140ms ease, opacity 140ms ease;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
 }
 
 .nav-rail-btn.active .nav-rail-chevron {
@@ -6956,24 +6964,85 @@ html[data-posture='phone'] .project-search-kbd {
   opacity: 1;
 }
 
+.nav-phase-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    visibility 0ms linear 220ms;
+}
+
+.nav-phase-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease 30ms,
+    visibility 0ms linear 0ms;
+}
+
+.nav-phase-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
 .nav-section-group .nav-phase-items {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  margin-top: var(--space-1);
   margin-left: var(--space-3);
   padding-left: var(--space-2);
   border-left: var(--focus-ring-width) solid color-mix(in srgb, var(--phase-color-active) 55%, var(--color-border));
+  transform: translateY(-0.3rem);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-phase-collapse.open .nav-phase-items {
+  transform: translateY(0);
 }
 
 .nav-section-group .nav-phase-items a {
   padding: 0 var(--space-2);
   font-size: var(--density-font-small);
   border-radius: var(--radius-button);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-section-group .nav-phase-items a:hover {
   background: var(--color-surface-2);
   color: var(--color-text);
+  transform: translateX(0.15rem);
+}
+
+.nav-section-group .nav-phase-items a[aria-current='page']:hover {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-phase-collapse,
+  .nav-phase-collapse.open,
+  .nav-section-group .nav-phase-items,
+  .nav-section-group .nav-phase-items a,
+  .nav-rail-btn,
+  .nav-rail-chevron,
+  .phase-icon {
+    transition: none;
+  }
+
+  .nav-section-group .nav-phase-items,
+  .nav-section-group .nav-phase-items a:hover,
+  .nav-rail-btn:active,
+  .nav-rail-btn:hover .phase-icon {
+    transform: none;
+  }
 }
 
 /* Phone Off-Screen Drawers & Compact Bottom Bar */

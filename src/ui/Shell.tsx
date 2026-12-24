@@ -1406,76 +1406,82 @@ export function Shell() {
                         />
                       </svg>
                     </button>
-                    {isOpen ? (
-                      <div className="nav-phase-items">
-                        {phase.items.map((id) => (
-                          <a
-                            key={id}
-                            href={`#/${id}`}
-                            aria-current={view === id ? 'page' : undefined}
-                            onContextMenu={(event) => {
-                              const moduleLink = `${window.location.origin}${window.location.pathname}#/${id}`
-                              const canHide = id !== 'settings' && Boolean(openProject)
-                              contributeContextMenu(event, {
-                                contextLabel: navItemLabel(id),
-                                contextDetail: phase.label,
-                                phase: phase.id,
-                                feedbackSection: id,
-                                suppressSectionDefaults: true,
-                                groups: [
-                                  {
-                                    id: `nav-item-${id}`,
-                                    items: [
-                                      {
-                                        id: `nav-open-${id}`,
-                                        label: `Open ${navItemLabel(id)}`,
-                                        icon: 'open',
-                                        disabled: view === id,
-                                        onSelect: () => navigateTo(id),
-                                      },
-                                      {
-                                        id: `nav-copy-${id}`,
-                                        label: 'Copy section link',
-                                        icon: 'link',
-                                        onSelect: () => {
-                                          void copyTextToClipboard(moduleLink)
-                                          setStatus('Section link copied.')
+                    <div
+                      className={isOpen ? 'nav-phase-collapse open' : 'nav-phase-collapse'}
+                      aria-hidden={!isOpen}
+                    >
+                      <div className="nav-phase-collapse-inner">
+                        <div className="nav-phase-items">
+                          {phase.items.map((id) => (
+                            <a
+                              key={id}
+                              href={`#/${id}`}
+                              tabIndex={isOpen ? undefined : -1}
+                              aria-current={view === id ? 'page' : undefined}
+                              onContextMenu={(event) => {
+                                const moduleLink = `${window.location.origin}${window.location.pathname}#/${id}`
+                                const canHide = id !== 'settings' && Boolean(openProject)
+                                contributeContextMenu(event, {
+                                  contextLabel: navItemLabel(id),
+                                  contextDetail: phase.label,
+                                  phase: phase.id,
+                                  feedbackSection: id,
+                                  suppressSectionDefaults: true,
+                                  groups: [
+                                    {
+                                      id: `nav-item-${id}`,
+                                      items: [
+                                        {
+                                          id: `nav-open-${id}`,
+                                          label: `Open ${navItemLabel(id)}`,
+                                          icon: 'open',
+                                          disabled: view === id,
+                                          onSelect: () => navigateTo(id),
                                         },
-                                      },
-                                      ...(canHide && openProject
-                                        ? [
-                                            {
-                                              id: `nav-hide-${id}`,
-                                              label: `Hide ${navItemLabel(id)}`,
-                                              icon: 'eye-off' as const,
-                                              danger: true,
-                                              onSelect: () => {
-                                                const workspace = toggleModuleWorkspace(
-                                                  openProject.workspace,
-                                                  openProject.hiddenModules,
-                                                  id as ModuleKey,
-                                                  false,
-                                                )
-                                                void changeOpenProject(openProject.id, {
-                                                  type: 'set-workspace',
-                                                  workspace,
-                                                })
-                                                if (view === id) navigateTo('settings')
+                                        {
+                                          id: `nav-copy-${id}`,
+                                          label: 'Copy section link',
+                                          icon: 'link',
+                                          onSelect: () => {
+                                            void copyTextToClipboard(moduleLink)
+                                            setStatus('Section link copied.')
+                                          },
+                                        },
+                                        ...(canHide && openProject
+                                          ? [
+                                              {
+                                                id: `nav-hide-${id}`,
+                                                label: `Hide ${navItemLabel(id)}`,
+                                                icon: 'eye-off' as const,
+                                                danger: true,
+                                                onSelect: () => {
+                                                  const workspace = toggleModuleWorkspace(
+                                                    openProject.workspace,
+                                                    openProject.hiddenModules,
+                                                    id as ModuleKey,
+                                                    false,
+                                                  )
+                                                  void changeOpenProject(openProject.id, {
+                                                    type: 'set-workspace',
+                                                    workspace,
+                                                  })
+                                                  if (view === id) navigateTo('settings')
+                                                },
                                               },
-                                            },
-                                          ]
-                                        : []),
-                                    ],
-                                  },
-                                ],
-                              })
-                            }}
-                          >
-                            {navItemLabel(id)}
-                          </a>
-                        ))}
+                                            ]
+                                          : []),
+                                      ],
+                                    },
+                                  ],
+                                })
+                              }}
+                            >
+                              {navItemLabel(id)}
+                            </a>
+                          ))}
+                        </div>
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 )
               })}
