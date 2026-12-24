@@ -271,12 +271,11 @@ export function Shell() {
   const [feedbackInitialArea, setFeedbackInitialArea] = useState<string | undefined>(undefined)
   const [toolkitOpen, setToolkitOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ResolvedContextMenu | null>(null)
-  const [activePhaseId, setActivePhaseId] = useState<NavPhase['id']>(() => {
+  const [openPhaseId, setOpenPhaseId] = useState<NavPhase['id'] | null>(() => {
     const initial = viewFromHash(window.location.hash)
     const found = navPhases.find((phase) => phase.items.includes(initial as (typeof navItems)[number][0]))
     return found ? found.id : 'write'
   })
-  const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false)
   const [phoneDrawer, setPhoneDrawer] = useState<PhoneDrawerState>('none')
   const [allContacts, setAllContacts] = useState<Contact[]>([])
   const touchStartRef = useRef<{ x: number; y: number; scrollSnapshots: HorizontalScrollSnapshot[] } | null>(null)
@@ -358,10 +357,9 @@ export function Shell() {
       const next = viewFromHash(window.location.hash)
       setView(next)
       setPhoneDrawer('none')
-      setTabletDrawerOpen(false)
       if (next !== 'home') {
         const activePhase = navPhases.find((phase) => phase.items.includes(next))
-        if (activePhase) setActivePhaseId(activePhase.id)
+        if (activePhase) setOpenPhaseId(activePhase.id)
       }
     }
     window.addEventListener('hashchange', onHash)
@@ -584,9 +582,8 @@ export function Shell() {
     if (hit.sceneId) setPickedSceneId(hit.sceneId)
     if (hit.elementId) setProfileElementId(hit.elementId)
     const phase = navPhases.find((entry) => entry.items.includes(hit.moduleId))
-    if (phase) setActivePhaseId(phase.id)
+    if (phase) setOpenPhaseId(phase.id)
     setPhoneDrawer('none')
-    setTabletDrawerOpen(false)
     const hash = `#/${hit.moduleId}`
     if (window.location.hash === hash) setView(hit.moduleId)
     else window.location.hash = hash
@@ -622,7 +619,6 @@ export function Shell() {
     setStatus(fill(copy.syncMergedStatus, { changes: String(result.plan.summary.totalChanges) }))
   }
 
-  const activePhase = visiblePhases.find((phase) => phase.id === activePhaseId) ?? visiblePhases[0]
   const currentViewPhase =
     view === 'home' ? undefined : navPhases.find((phase) => phase.items.includes(view))
   const isScriptWorkspace = view === 'script' && Boolean(openProject?.script)
@@ -633,10 +629,9 @@ export function Shell() {
     const hash = target === 'home' ? '#/home' : `#/${target}`
     if (target !== 'home') {
       const targetPhase = navPhases.find((phase) => phase.items.includes(target))
-      if (targetPhase) setActivePhaseId(targetPhase.id)
+      if (targetPhase) setOpenPhaseId(targetPhase.id)
     }
     setPhoneDrawer('none')
-    setTabletDrawerOpen(false)
     if (window.location.hash === hash) setView(target)
     else setLocationHash(hash)
   }
@@ -1349,162 +1344,156 @@ export function Shell() {
             </nav>
           </>
         ) : (
-          <nav
-            className={
-              posture === 'tablet' && !tabletDrawerOpen ? 'nav nav-rail-only' : 'nav nav-with-panel'
-            }
-            aria-label={copy.appName}
-          >
+          <nav className="nav nav-unified" aria-label={copy.appName}>
             <div className="nav-rail" role="group" aria-label={copy.navSectionsLabel}>
               {visiblePhases.map((phase) => {
-                const isActive = activePhase?.id === phase.id
+                const isOpen = openPhaseId === phase.id
+                const hasCurrent = currentViewPhase?.id === phase.id
                 return (
-                  <button
+                  <div
                     key={phase.id}
-                    type="button"
+                    className={isOpen ? 'nav-section-group open' : 'nav-section-group'}
                     data-phase={phase.id}
-                    className={isActive ? 'nav-rail-btn active' : 'nav-rail-btn'}
-                    aria-pressed={isActive}
-                    title={phase.label}
-                    onClick={() => {
-                      if (posture === 'tablet') {
-                        if (isActive) setTabletDrawerOpen((openNow) => !openNow)
-                        else {
-                          setActivePhaseId(phase.id)
-                          setTabletDrawerOpen(true)
-                        }
-                      } else {
-                        setActivePhaseId(phase.id)
-                      }
-                    }}
-                    onContextMenu={(event) => {
-                      contributeContextMenu(event, {
-                        contextLabel: `${phase.label} phase`,
-                        contextDetail: `${phase.items.length} sections`,
-                        phase: phase.id,
-                        suppressSectionDefaults: true,
-                        groups: [
-                          {
-                            id: `phase-jump-${phase.id}`,
-                            label: phase.label,
-                            items: phase.items.map((sectionId) => ({
-                              id: `phase-open-${sectionId}`,
-                              label: navItemLabel(sectionId),
-                              icon: view === sectionId ? 'check' : 'open',
-                              checked: view === sectionId,
-                              onSelect: () => navigateTo(sectionId),
-                            })),
-                          },
-                        ],
-                      })
-                    }}
                   >
-                    <PhaseIcon id={phase.id} />
-                    <span className="nav-rail-label">{phase.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-            {activePhase && (posture === 'desktop' || tabletDrawerOpen) ? (
-              <div className="nav-section-panel" data-phase={activePhase.id}>
-                <div className="nav-section-head">
-                  <span className="nav-section-title">{activePhase.label}</span>
-                  {posture === 'tablet' ? (
                     <button
                       type="button"
-                      className="nav-close-btn"
-                      aria-label={copy.closeDrawer}
-                      onClick={() => setTabletDrawerOpen(false)}
-                    >
-                      ×
-                    </button>
-                  ) : null}
-                </div>
-                <div className="nav-phase-items">
-                  {activePhase.items.map((id) => (
-                    <a
-                      key={id}
-                      href={`#/${id}`}
-                      aria-current={view === id ? 'page' : undefined}
-                      onClick={() => setTabletDrawerOpen(false)}
+                      data-phase={phase.id}
+                      className={
+                        isOpen
+                          ? 'nav-rail-btn active'
+                          : hasCurrent
+                            ? 'nav-rail-btn has-current'
+                            : 'nav-rail-btn'
+                      }
+                      aria-pressed={isOpen}
+                      aria-expanded={isOpen}
+                      title={phase.label}
+                      onClick={() => {
+                        setOpenPhaseId((current) => (current === phase.id ? null : phase.id))
+                      }}
                       onContextMenu={(event) => {
-                        const moduleLink = `${window.location.origin}${window.location.pathname}#/${id}`
-                        const canHide = id !== 'settings' && Boolean(openProject)
                         contributeContextMenu(event, {
-                          contextLabel: navItemLabel(id),
-                          contextDetail: activePhase.label,
-                          phase: activePhase.id,
-                          feedbackSection: id,
+                          contextLabel: `${phase.label} phase`,
+                          contextDetail: `${phase.items.length} sections`,
+                          phase: phase.id,
                           suppressSectionDefaults: true,
                           groups: [
                             {
-                              id: `nav-item-${id}`,
-                              items: [
-                                {
-                                  id: `nav-open-${id}`,
-                                  label: `Open ${navItemLabel(id)}`,
-                                  icon: 'open',
-                                  disabled: view === id,
-                                  onSelect: () => navigateTo(id),
-                                },
-                                {
-                                  id: `nav-copy-${id}`,
-                                  label: 'Copy section link',
-                                  icon: 'link',
-                                  onSelect: () => {
-                                    void copyTextToClipboard(moduleLink)
-                                    setStatus('Section link copied.')
-                                  },
-                                },
-                                ...(canHide && openProject
-                                  ? [
-                                      {
-                                        id: `nav-hide-${id}`,
-                                        label: `Hide ${navItemLabel(id)}`,
-                                        icon: 'eye-off' as const,
-                                        danger: true,
-                                        onSelect: () => {
-                                          const workspace = toggleModuleWorkspace(
-                                            openProject.workspace,
-                                            openProject.hiddenModules,
-                                            id as ModuleKey,
-                                            false,
-                                          )
-                                          void changeOpenProject(openProject.id, {
-                                            type: 'set-workspace',
-                                            workspace,
-                                          })
-                                          if (view === id) navigateTo('settings')
-                                        },
-                                      },
-                                    ]
-                                  : []),
-                              ],
+                              id: `phase-jump-${phase.id}`,
+                              label: phase.label,
+                              items: phase.items.map((sectionId) => ({
+                                id: `phase-open-${sectionId}`,
+                                label: navItemLabel(sectionId),
+                                icon: view === sectionId ? 'check' : 'open',
+                                checked: view === sectionId,
+                                onSelect: () => navigateTo(sectionId),
+                              })),
                             },
                           ],
                         })
                       }}
                     >
-                      {navItemLabel(id)}
-                    </a>
-                  ))}
-                </div>
-                {openProject ? (
-                  <div className="nav-panel-footer">
-                    <button
-                      type="button"
-                      className="nav-manage-tools-btn"
-                      onClick={(event) => {
-                        toolkitTrigger.current = event.currentTarget
-                        setToolkitOpen(true)
-                      }}
-                    >
-                      {hiddenCount > 0
-                        ? fill(copy.workspaceMoreToolsCount, { n: String(hiddenCount) })
-                        : copy.workspaceManageTools}
+                      <PhaseIcon id={phase.id} />
+                      <span className="nav-rail-label">{phase.label}</span>
+                      <svg className="nav-rail-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M4.5 6.25 8 9.75l3.5-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
                     </button>
+                    {isOpen ? (
+                      <div className="nav-phase-items">
+                        {phase.items.map((id) => (
+                          <a
+                            key={id}
+                            href={`#/${id}`}
+                            aria-current={view === id ? 'page' : undefined}
+                            onContextMenu={(event) => {
+                              const moduleLink = `${window.location.origin}${window.location.pathname}#/${id}`
+                              const canHide = id !== 'settings' && Boolean(openProject)
+                              contributeContextMenu(event, {
+                                contextLabel: navItemLabel(id),
+                                contextDetail: phase.label,
+                                phase: phase.id,
+                                feedbackSection: id,
+                                suppressSectionDefaults: true,
+                                groups: [
+                                  {
+                                    id: `nav-item-${id}`,
+                                    items: [
+                                      {
+                                        id: `nav-open-${id}`,
+                                        label: `Open ${navItemLabel(id)}`,
+                                        icon: 'open',
+                                        disabled: view === id,
+                                        onSelect: () => navigateTo(id),
+                                      },
+                                      {
+                                        id: `nav-copy-${id}`,
+                                        label: 'Copy section link',
+                                        icon: 'link',
+                                        onSelect: () => {
+                                          void copyTextToClipboard(moduleLink)
+                                          setStatus('Section link copied.')
+                                        },
+                                      },
+                                      ...(canHide && openProject
+                                        ? [
+                                            {
+                                              id: `nav-hide-${id}`,
+                                              label: `Hide ${navItemLabel(id)}`,
+                                              icon: 'eye-off' as const,
+                                              danger: true,
+                                              onSelect: () => {
+                                                const workspace = toggleModuleWorkspace(
+                                                  openProject.workspace,
+                                                  openProject.hiddenModules,
+                                                  id as ModuleKey,
+                                                  false,
+                                                )
+                                                void changeOpenProject(openProject.id, {
+                                                  type: 'set-workspace',
+                                                  workspace,
+                                                })
+                                                if (view === id) navigateTo('settings')
+                                              },
+                                            },
+                                          ]
+                                        : []),
+                                    ],
+                                  },
+                                ],
+                              })
+                            }}
+                          >
+                            {navItemLabel(id)}
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
+                )
+              })}
+            </div>
+            {openProject ? (
+              <div className="nav-panel-footer">
+                <button
+                  type="button"
+                  className="nav-manage-tools-btn"
+                  onClick={(event) => {
+                    toolkitTrigger.current = event.currentTarget
+                    setToolkitOpen(true)
+                  }}
+                >
+                  {hiddenCount > 0
+                    ? fill(copy.workspaceMoreToolsCount, { n: String(hiddenCount) })
+                    : copy.workspaceManageTools}
+                </button>
               </div>
             ) : null}
           </nav>
