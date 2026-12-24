@@ -18,6 +18,7 @@ import {
 import { InlineInput, SegmentedControl, StepperInput } from '../controls'
 import { ConfirmActionButton } from '../studio-primitives'
 import type { StudioStoreHandle } from '../studio-store'
+import { InventoryPhoto } from './InventoryPhoto'
 
 type StatusFilter = 'all' | StudioGearStatus
 
@@ -472,6 +473,11 @@ function GearRow({
   return (
     <div className="studio-gear-row">
       <div className="studio-gear-main">
+        <InventoryPhoto
+          hash={item.photoMediaId}
+          alt={item.name}
+          onChange={(photoMediaId) => onPatch({ photoMediaId })}
+        />
         <button
           type="button"
           className={`studio-status-pill studio-status-${item.status}`}

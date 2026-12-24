@@ -249,6 +249,8 @@ const labelTips: Record<string, string> = {
   [copy.previsVideoExportAction]: 'Render and download a playable MP4 or WebM screening video with composited tracks, transitions, mattes, and mixed audio.',
   [copy.previsSplitAtPlayhead]: 'Razor-split the selected clip (or all unlocked clips under the playhead) non-destructively (shortcut: S).',
   [copy.previsAddMarker]: 'Place an editorial marker at the current playhead timecode (shortcut: M).',
+  [copy.previsImportTestFootage]: 'Import camera tests, lens tests, and rehearsal takes into the pre-vis bin without placing them on the timeline yet.',
+  [copy.previsReplaceSelectedClip]: 'Keep the selected clip’s timing and shot identity, and swap in this test footage.',
   [copy.castingBookActorAction]: 'Lock this actor for the role, link them into Contacts & Call Sheets, sync blackout dates to Stripboard/DOOD, and optionally add a cast budget line.',
   [copy.castingExportFaceBoardPdf]: 'Export a print-ready black-on-white Face Board PDF for this character with headshots, shortlist ranks, and notes.',
   [copy.castingExportEnsemblePdf]: 'Export a print-ready Ensemble Lookbook PDF showing shortlisted and booked actors across roles.',

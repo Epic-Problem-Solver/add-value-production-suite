@@ -53,6 +53,12 @@ function collectStudioMediaHashes(workspace: StudioWorkspace): string[] {
   for (const item of workspace.gearItems) {
     if (item.photoMediaId) hashes.add(item.photoMediaId)
   }
+  for (const item of workspace.propItems ?? []) {
+    if (item.photoMediaId) hashes.add(item.photoMediaId)
+  }
+  for (const item of workspace.costumeItems ?? []) {
+    if (item.photoMediaId) hashes.add(item.photoMediaId)
+  }
   return [...hashes]
 }
 
@@ -64,6 +70,26 @@ function collectCommandMediaHashes(command: StudioCommand): string[] {
     hashes.add(command.item.photoMediaId)
   } else if (command.type === 'update-gear-item' && command.patch.photoMediaId) {
     hashes.add(command.patch.photoMediaId)
+  } else if (command.type === 'add-prop-item' && command.item.photoMediaId) {
+    hashes.add(command.item.photoMediaId)
+  } else if (command.type === 'update-prop-item' && command.patch.photoMediaId) {
+    hashes.add(command.patch.photoMediaId)
+  } else if (command.type === 'add-prop-items') {
+    for (const item of command.items) {
+      if (item.photoMediaId) hashes.add(item.photoMediaId)
+    }
+  } else if (command.type === 'add-costume-item' && command.item.photoMediaId) {
+    hashes.add(command.item.photoMediaId)
+  } else if (command.type === 'update-costume-item' && command.patch.photoMediaId) {
+    hashes.add(command.patch.photoMediaId)
+  } else if (command.type === 'add-costume-items') {
+    for (const item of command.items) {
+      if (item.photoMediaId) hashes.add(item.photoMediaId)
+    }
+  } else if (command.type === 'add-gear-items') {
+    for (const item of command.items) {
+      if (item.photoMediaId) hashes.add(item.photoMediaId)
+    }
   } else if (command.type === 'replace-workspace') {
     for (const h of collectStudioMediaHashes(command.workspace)) hashes.add(h)
   }

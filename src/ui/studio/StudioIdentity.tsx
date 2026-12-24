@@ -18,6 +18,8 @@ const PRESET_OPTIONS = studioPresetIds.map((id) => ({
 
 const SECTION_TOGGLES: readonly { id: StudioSectionId; label: string; desc: string }[] = [
   { id: 'gear', label: 'Gear Locker', desc: 'Nested camera/lighting kits & insurance schedule PDF' },
+  { id: 'props', label: 'Props', desc: 'Hero props, set dressing, and photo inventory' },
+  { id: 'costumes', label: 'Costumes', desc: 'Wardrobe looks, sizes, and photo inventory' },
   { id: 'people', label: 'Crew & Clients', desc: 'Master crew dossiers, clients, and reusable locations' },
   { id: 'legal', label: 'Legal & Contracts', desc: 'Live paper deal memos, releases, NDAs, and agreements' },
   { id: 'identity', label: 'Studio Identity', desc: 'Letterhead branding, presets, and default terms' },
@@ -75,7 +77,11 @@ export function StudioIdentity({ studio }: { studio: StudioStoreHandle }) {
               await studio.loadSampleStudio()
             }}
           />
-          {workspace.gearItems.length > 0 || workspace.clients.length > 0 || workspace.legalDocs.length > 0 ? (
+          {workspace.gearItems.length > 0 ||
+          workspace.propItems.length > 0 ||
+          workspace.costumeItems.length > 0 ||
+          workspace.clients.length > 0 ||
+          workspace.legalDocs.length > 0 ? (
             <ConfirmActionButton
               label="Clear Studio Data"
               confirmedLabel="Cleared"

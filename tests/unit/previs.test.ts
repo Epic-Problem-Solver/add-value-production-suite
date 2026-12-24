@@ -29,6 +29,7 @@ import {
   activeVideoClipsAt,
   addMarkerToSequence,
   addTrackToSequence,
+  clipKindFromMime,
   closeTrackGaps,
   collectSnapTargets,
   createDefaultPrevisSequence,
@@ -41,6 +42,7 @@ import {
   rationalTimebase,
   razorAtPlayhead,
   removeTrackFromSequence,
+  replaceClipMedia,
   secToFrames,
   sequenceDurationSec,
   splitClipAtTime,
@@ -293,6 +295,48 @@ describe('Nonlinear timeline engine', () => {
     expect(nextCutPoint(seq, 0, 1)).toBe(0.5)
     expect(nextCutPoint(seq, 5, -1)).toBe(4)
     expect(sequenceDurationSec(seq)).toBe(9)
+  })
+
+  it('maps media MIME types and replaces a board clip with test footage without losing shot timing', () => {
+    expect(clipKindFromMime('video/mp4', true)).toBe('video')
+    expect(clipKindFromMime('audio/wav', true)).toBe('audio')
+    expect(clipKindFromMime('image/png', true)).toBe('image')
+    expect(clipKindFromMime(undefined, false)).toBe('slate')
+
+    const seq = makeSampleSequence()
+    const replaced = replaceClipMedia(seq, 'c1', {
+      name: 'Barn Wide Test',
+      kind: 'video',
+      mediaHash: 'hashVid1',
+      sourceDurationSec: 10,
+      ideaId: 'idea-test-1',
+      notes: 'Handheld blocking test',
+    })
+    const clip = replaced.clips.find((item) => item.id === 'c1')!
+    expect(clip.kind).toBe('video')
+    expect(clip.mediaHash).toBe('hashVid1')
+    expect(clip.startSec).toBe(0)
+    expect(clip.durationSec).toBe(4)
+    expect(clip.sourceInSec).toBe(0)
+    expect(clip.sourceDurationSec).toBe(10)
+    expect(clip.sceneId).toBe('sc1')
+    expect(clip.shotNumber).toBe('1A')
+    expect(clip.ideaId).toBe('idea-test-1')
+    expect(clip.volume).toBe(1)
+
+    const tooShort = replaceClipMedia(seq, 'c1', {
+      kind: 'video',
+      mediaHash: 'hashVid1',
+      sourceDurationSec: 1.5,
+    })
+    expect(tooShort.clips.find((item) => item.id === 'c1')?.durationSec).toBe(1.5)
+
+    const audioOnVideo = replaceClipMedia(seq, 'c1', {
+      kind: 'audio',
+      mediaHash: 'hashAud1',
+      sourceDurationSec: 8,
+    })
+    expect(audioOnVideo).toBe(seq)
   })
 
   it('resolves multi-track video compositing, dissolve transitions, and audio layers with mute/solo', () => {

@@ -3,13 +3,17 @@ import {
   applyStudio,
   buildLegalTemplate,
   buildSampleStudioData,
+  buildStarterCostumeRack,
   buildStarterIndieGearKit,
+  buildStarterPropBin,
   createStudioWorkspace,
+  normalizeStudioWorkspace,
   parseClientQuickInput,
   parseCrewQuickInput,
   parseGearCsv,
   parseGearQuickInput,
 } from '../../src/studio'
+import type { StudioWorkspace } from '../../src/studio'
 
 describe('Studio domain & quick-capture parsers', () => {
   it('parses natural 1-line gear shorthand', () => {
@@ -100,5 +104,69 @@ describe('Studio domain & quick-capture parsers', () => {
     })
     expect(nda.title).toContain('Jordan Kim')
     expect(nda.clauses.length).toBeGreaterThanOrEqual(3)
+    expect(sample.workspace.propItems.length).toBeGreaterThanOrEqual(2)
+    expect(sample.workspace.costumeItems.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('fills missing prop and costume inventories on older studio saves', () => {
+    const base = createStudioWorkspace('2026-12-17T00:00:00.000Z')
+    const legacy = {
+      ...base,
+      propGroups: undefined,
+      propItems: undefined,
+      costumeGroups: undefined,
+      costumeItems: undefined,
+    } as unknown as StudioWorkspace
+    const normalized = normalizeStudioWorkspace(legacy)
+    expect(normalized.propGroups).toEqual([])
+    expect(normalized.propItems).toEqual([])
+    expect(normalized.costumeGroups).toEqual([])
+    expect(normalized.costumeItems).toEqual([])
+  })
+
+  it('applies prop and costume inventory commands and ungroups items', () => {
+    const nextId = (() => {
+      let i = 0
+      return () => `inv-${++i}`
+    })()
+    const props = buildStarterPropBin(nextId)
+    const costumes = buildStarterCostumeRack(nextId)
+    const withProps = applyStudio(
+      createStudioWorkspace('2026-12-17T00:00:00.000Z'),
+      { type: 'add-prop-items', items: props.items, groups: [props.group] },
+      '2026-12-17T01:00:00.000Z',
+    )
+    expect(withProps.propGroups).toHaveLength(1)
+    expect(withProps.propItems).toHaveLength(3)
+
+    const pictured = applyStudio(
+      withProps,
+      { type: 'update-prop-item', itemId: props.items[0]!.id, patch: { photoMediaId: 'photo-hash' } },
+      '2026-12-17T01:30:00.000Z',
+    )
+    expect(pictured.propItems.find((item) => item.id === props.items[0]!.id)?.photoMediaId).toBe('photo-hash')
+
+    const ungroupedProps = applyStudio(
+      pictured,
+      { type: 'remove-prop-group', groupId: props.group.id },
+      '2026-12-17T02:00:00.000Z',
+    )
+    expect(ungroupedProps.propGroups).toHaveLength(0)
+    expect(ungroupedProps.propItems.every((item) => item.groupId === undefined)).toBe(true)
+
+    const withCostumes = applyStudio(
+      ungroupedProps,
+      { type: 'add-costume-items', items: costumes.items, groups: [costumes.group] },
+      '2026-12-17T03:00:00.000Z',
+    )
+    expect(withCostumes.costumeGroups).toHaveLength(1)
+    expect(withCostumes.costumeItems).toHaveLength(3)
+
+    const removed = applyStudio(
+      withCostumes,
+      { type: 'remove-costume-item', itemId: costumes.items[0]!.id },
+      '2026-12-17T04:00:00.000Z',
+    )
+    expect(removed.costumeItems).toHaveLength(2)
   })
 })

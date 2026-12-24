@@ -1,4 +1,4 @@
-import { defaultCrewMeta, STUDIO_PRESET_INFO } from './defaults'
+import { defaultCrewMeta, normalizeStudioWorkspace, STUDIO_PRESET_INFO } from './defaults'
 import type { StudioCommand, StudioSectionId, StudioWorkspace } from './types'
 
 export function applyStudio(
@@ -6,101 +6,204 @@ export function applyStudio(
   command: StudioCommand,
   now: string = new Date().toISOString(),
 ): StudioWorkspace {
+  const current = normalizeStudioWorkspace(state)
   switch (command.type) {
     case 'update-profile':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
         profile: {
-          ...state.profile,
+          ...current.profile,
           ...command.patch,
         },
       }
     case 'set-preset': {
       const info = STUDIO_PRESET_INFO[command.preset]
       return {
-        ...state,
+        ...current,
         updatedAt: now,
         profile: {
-          ...state.profile,
+          ...current.profile,
           preset: command.preset,
           hiddenSections: [...info.hiddenSections],
         },
       }
     }
     case 'toggle-section': {
-      const hidden = new Set<StudioSectionId>(state.profile.hiddenSections)
+      const hidden = new Set<StudioSectionId>(current.profile.hiddenSections)
       if (command.section === 'projects') hidden.delete('projects')
       else if (command.visible) hidden.delete(command.section)
       else hidden.add(command.section)
       return {
-        ...state,
+        ...current,
         updatedAt: now,
         profile: {
-          ...state.profile,
+          ...current.profile,
           hiddenSections: [...hidden],
         },
       }
     }
     case 'add-gear-kit':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearKits: [...state.gearKits, command.kit],
+        gearKits: [...current.gearKits, command.kit],
       }
     case 'update-gear-kit':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearKits: state.gearKits.map((kit) =>
+        gearKits: current.gearKits.map((kit) =>
           kit.id === command.kitId ? { ...kit, ...command.patch } : kit,
         ),
       }
     case 'remove-gear-kit':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearKits: state.gearKits.filter((kit) => kit.id !== command.kitId),
-        gearItems: state.gearItems.map((item) =>
+        gearKits: current.gearKits.filter((kit) => kit.id !== command.kitId),
+        gearItems: current.gearItems.map((item) =>
           item.kitId === command.kitId ? { ...item, kitId: undefined } : item,
         ),
       }
     case 'add-gear-item':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearItems: [command.item, ...state.gearItems],
+        gearItems: [command.item, ...current.gearItems],
       }
     case 'add-gear-items':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearKits: command.kits ? [...state.gearKits, ...command.kits] : state.gearKits,
-        gearItems: [...command.items, ...state.gearItems],
+        gearKits: command.kits ? [...current.gearKits, ...command.kits] : current.gearKits,
+        gearItems: [...command.items, ...current.gearItems],
       }
     case 'update-gear-item':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearItems: state.gearItems.map((item) =>
+        gearItems: current.gearItems.map((item) =>
           item.id === command.itemId ? { ...item, ...command.patch } : item,
         ),
       }
     case 'remove-gear-item':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        gearItems: state.gearItems.filter((item) => item.id !== command.itemId),
+        gearItems: current.gearItems.filter((item) => item.id !== command.itemId),
+      }
+    case 'add-prop-group':
+      return {
+        ...current,
+        updatedAt: now,
+        propGroups: [...current.propGroups, command.group],
+      }
+    case 'update-prop-group':
+      return {
+        ...current,
+        updatedAt: now,
+        propGroups: current.propGroups.map((group) =>
+          group.id === command.groupId ? { ...group, ...command.patch } : group,
+        ),
+      }
+    case 'remove-prop-group':
+      return {
+        ...current,
+        updatedAt: now,
+        propGroups: current.propGroups.filter((group) => group.id !== command.groupId),
+        propItems: current.propItems.map((item) =>
+          item.groupId === command.groupId ? { ...item, groupId: undefined } : item,
+        ),
+      }
+    case 'add-prop-item':
+      return {
+        ...current,
+        updatedAt: now,
+        propItems: [command.item, ...current.propItems],
+      }
+    case 'add-prop-items':
+      return {
+        ...current,
+        updatedAt: now,
+        propGroups: command.groups ? [...current.propGroups, ...command.groups] : current.propGroups,
+        propItems: [...command.items, ...current.propItems],
+      }
+    case 'update-prop-item':
+      return {
+        ...current,
+        updatedAt: now,
+        propItems: current.propItems.map((item) =>
+          item.id === command.itemId ? { ...item, ...command.patch } : item,
+        ),
+      }
+    case 'remove-prop-item':
+      return {
+        ...current,
+        updatedAt: now,
+        propItems: current.propItems.filter((item) => item.id !== command.itemId),
+      }
+    case 'add-costume-group':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeGroups: [...current.costumeGroups, command.group],
+      }
+    case 'update-costume-group':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeGroups: current.costumeGroups.map((group) =>
+          group.id === command.groupId ? { ...group, ...command.patch } : group,
+        ),
+      }
+    case 'remove-costume-group':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeGroups: current.costumeGroups.filter((group) => group.id !== command.groupId),
+        costumeItems: current.costumeItems.map((item) =>
+          item.groupId === command.groupId ? { ...item, groupId: undefined } : item,
+        ),
+      }
+    case 'add-costume-item':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeItems: [command.item, ...current.costumeItems],
+      }
+    case 'add-costume-items':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeGroups: command.groups
+          ? [...current.costumeGroups, ...command.groups]
+          : current.costumeGroups,
+        costumeItems: [...command.items, ...current.costumeItems],
+      }
+    case 'update-costume-item':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeItems: current.costumeItems.map((item) =>
+          item.id === command.itemId ? { ...item, ...command.patch } : item,
+        ),
+      }
+    case 'remove-costume-item':
+      return {
+        ...current,
+        updatedAt: now,
+        costumeItems: current.costumeItems.filter((item) => item.id !== command.itemId),
       }
     case 'upsert-crew-meta': {
-      const current = state.crewMeta[command.contactId] ?? defaultCrewMeta(command.contactId)
+      const meta = current.crewMeta[command.contactId] ?? defaultCrewMeta(command.contactId)
       return {
-        ...state,
+        ...current,
         updatedAt: now,
         crewMeta: {
-          ...state.crewMeta,
+          ...current.crewMeta,
           [command.contactId]: {
-            ...current,
+            ...meta,
             ...command.patch,
             contactId: command.contactId,
           },
@@ -108,77 +211,77 @@ export function applyStudio(
       }
     }
     case 'remove-crew-meta': {
-      const next = { ...state.crewMeta }
+      const next = { ...current.crewMeta }
       delete next[command.contactId]
       return {
-        ...state,
+        ...current,
         updatedAt: now,
         crewMeta: next,
       }
     }
     case 'add-client':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        clients: [command.client, ...state.clients],
+        clients: [command.client, ...current.clients],
       }
     case 'update-client':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        clients: state.clients.map((client) =>
+        clients: current.clients.map((client) =>
           client.id === command.clientId ? { ...client, ...command.patch } : client,
         ),
       }
     case 'remove-client':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        clients: state.clients.filter((client) => client.id !== command.clientId),
+        clients: current.clients.filter((client) => client.id !== command.clientId),
       }
     case 'add-studio-location':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        locations: [command.location, ...state.locations],
+        locations: [command.location, ...current.locations],
       }
     case 'update-studio-location':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        locations: state.locations.map((loc) =>
+        locations: current.locations.map((loc) =>
           loc.id === command.locationId ? { ...loc, ...command.patch } : loc,
         ),
       }
     case 'remove-studio-location':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        locations: state.locations.filter((loc) => loc.id !== command.locationId),
+        locations: current.locations.filter((loc) => loc.id !== command.locationId),
       }
     case 'add-legal-doc':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        legalDocs: [command.doc, ...state.legalDocs],
+        legalDocs: [command.doc, ...current.legalDocs],
       }
     case 'update-legal-doc':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        legalDocs: state.legalDocs.map((doc) =>
+        legalDocs: current.legalDocs.map((doc) =>
           doc.id === command.docId ? { ...doc, ...command.patch, updatedAt: now } : doc,
         ),
       }
     case 'remove-legal-doc':
       return {
-        ...state,
+        ...current,
         updatedAt: now,
-        legalDocs: state.legalDocs.filter((doc) => doc.id !== command.docId),
+        legalDocs: current.legalDocs.filter((doc) => doc.id !== command.docId),
       }
     case 'replace-workspace':
       return {
-        ...command.workspace,
+        ...normalizeStudioWorkspace(command.workspace),
         updatedAt: now,
       }
   }

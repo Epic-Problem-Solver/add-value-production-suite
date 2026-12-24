@@ -47,6 +47,7 @@ import {
   addMarkerToSequence,
   addTrackToSequence,
   clipCompatibleWithTrack,
+  clipKindFromMime,
   closeTrackGaps,
   collectSnapTargets,
   createDefaultPrevisSequence,
@@ -60,6 +61,7 @@ import {
   oneFrameSec,
   razorAtPlayhead,
   removeTrackFromSequence,
+  replaceClipMedia,
   sequenceDurationSec,
   snapToFrame,
   trackEndSec,
@@ -78,7 +80,7 @@ import {
 } from '../visual/previs-video-export'
 import { copy, fill } from './copy'
 import { InlineInput, InlineTextarea, SegmentedControl } from './controls'
-import { MediaThumb } from './media'
+import { MediaPlayer, MediaPoster, MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 import { setExporting as markExporting } from './update'
 
@@ -162,6 +164,7 @@ export function PrevisEditor({
   const [newSeqName, setNewSeqName] = useState('')
   const [importBoardId, setImportBoardId] = useState('')
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null)
+  const [selectedBinId, setSelectedBinId] = useState<string | null>(null)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('clip')
   const [status, setStatus] = useState('')
 
@@ -229,6 +232,10 @@ export function PrevisEditor({
   const capturedPrevis = useMemo(
     () => (project?.ideas ?? []).filter((idea) => idea.kind === 'previs'),
     [project?.ideas],
+  )
+  const selectedBinIdea = useMemo(
+    () => capturedPrevis.find((idea) => idea.id === selectedBinId) ?? null,
+    [capturedPrevis, selectedBinId],
   )
   const storyboards = useMemo(() => project?.storyboards ?? [], [project?.storyboards])
   const moodBoards = useMemo(() => project?.moodBoards ?? [], [project?.moodBoards])
@@ -866,7 +873,40 @@ export function PrevisEditor({
     setStatus(`Added ${files.length} clip${files.length === 1 ? '' : 's'} to ${nextSeq.name}.`)
   }
 
-  function addClipFromBin(options: {
+  async function onImportTestFootage(event: ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files ? [...event.target.files] : []
+    event.target.value = ''
+    if (files.length === 0) return
+
+    const now = new Date().toISOString()
+    const commands: AtomicCommand[] = []
+    let lastIdeaId: string | null = null
+    for (const file of files) {
+      const stored = await storeMediaFile(file, file.name || 'test-footage.mp4')
+      commands.push({ type: 'add-media', hash: stored.hash, media: stored.media })
+      const ideaId = newId()
+      const title = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Test footage'
+      commands.push({
+        type: 'add-idea',
+        idea: {
+          id: ideaId,
+          kind: 'previs',
+          title,
+          text: 'Pre-vis test footage attached',
+          mediaHash: stored.hash,
+          tags: ['previs', 'test-footage'],
+          createdAt: now,
+          updatedAt: now,
+        },
+      })
+      lastIdeaId = ideaId
+    }
+    onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
+    if (lastIdeaId) setSelectedBinId(lastIdeaId)
+    setStatus(fill(copy.previsTestFootageImported, { count: String(files.length) }))
+  }
+
+  async function addClipFromBin(options: {
     name: string
     kind: PrevisClipKind
     mediaHash?: string
@@ -891,13 +931,19 @@ export function PrevisEditor({
       targetTrack = tracksOfKind(nextSeq, desiredTrackKind).slice(-1)[0]!
     }
     const clipId = newId()
-    const dur = snapToFrame(options.durationSec ?? DEFAULT_STILL_DURATION_SEC, nextSeq.fps)
+    const probedDur =
+      options.durationSec ??
+      (options.mediaHash && (options.kind === 'video' || options.kind === 'audio')
+        ? await probeStoredMediaDuration(options.mediaHash, options.kind)
+        : DEFAULT_STILL_DURATION_SEC)
+    const dur = snapToFrame(Math.max(oneFrameSec(nextSeq.fps), probedDur), nextSeq.fps)
     const clip: PrevisClip = {
       id: clipId,
       trackId: targetTrack.id,
       name: options.name.trim() || copy.previsSlateDefaultTitle,
       kind: options.kind,
       ...(options.mediaHash ? { mediaHash: options.mediaHash } : {}),
+      ...(options.kind === 'video' || options.kind === 'audio' ? { sourceDurationSec: dur } : {}),
       sourceInSec: 0,
       startSec: trackEndSec(nextSeq, targetTrack.id),
       durationSec: Math.max(oneFrameSec(nextSeq.fps), dur),
@@ -920,6 +966,44 @@ export function PrevisEditor({
     setSelectedClipId(clipId)
     setInspectorTab('clip')
     setStatus(`Added "${clip.name}" to ${targetTrack.name}.`)
+  }
+
+  async function replaceSelectedClipFromBin(idea: {
+    id: string
+    title: string
+    text: string
+    mediaHash?: string
+    sceneId?: string
+  }) {
+    if (!project || !activeSeq || !selectedClip) {
+      setStatus(copy.previsReplaceNeedsClip)
+      return
+    }
+    const mediaRef = idea.mediaHash ? project.media[idea.mediaHash] : undefined
+    const kind = clipKindFromMime(mediaRef?.mime, Boolean(idea.mediaHash))
+    const track = activeSeq.tracks.find((item) => item.id === selectedClip.trackId)
+    if (!track || !clipCompatibleWithTrack(kind, track.kind)) {
+      setStatus(copy.previsReplaceIncompatible)
+      return
+    }
+    const sourceDurationSec =
+      idea.mediaHash && (kind === 'video' || kind === 'audio')
+        ? await probeStoredMediaDuration(idea.mediaHash, kind)
+        : undefined
+    const next = replaceClipMedia(activeSeq, selectedClip.id, {
+      name: idea.title,
+      kind,
+      mediaHash: idea.mediaHash,
+      sourceDurationSec,
+      ideaId: idea.id,
+      notes: idea.text,
+    })
+    if (next === activeSeq) {
+      setStatus(copy.previsReplaceIncompatible)
+      return
+    }
+    commitSequence(next)
+    setStatus(fill(copy.previsClipReplaced, { name: selectedClip.name }))
   }
 
   function updateSelectedClip(updater: (clip: PrevisClip) => PrevisClip) {
@@ -1220,10 +1304,19 @@ export function PrevisEditor({
                 onChange={(event) => void onUploadTimelineFiles(event)}
               />
             </label>
+            <label className="previs-upload-label">
+              <span>{copy.previsImportTestFootage}</span>
+              <input
+                type="file"
+                accept="video/*,image/*"
+                multiple
+                onChange={(event) => void onImportTestFootage(event)}
+              />
+            </label>
             <button
               type="button"
               onClick={() =>
-                addClipFromBin({
+                void addClipFromBin({
                   name: copy.previsSlateDefaultTitle,
                   kind: 'slate',
                   slateText: 'SCENE TITLE / MISSING SHOT',
@@ -1284,47 +1377,72 @@ export function PrevisEditor({
             </button>
           </form>
 
-          {/* Bin: Captured Pre-vis clips */}
+          {/* Bin: Test footage and captured pre-vis clips */}
           {capturedPrevis.length > 0 ? (
             <div className="previs-bin-group">
               <h3>{`${copy.previsBinCaptured} (${capturedPrevis.length})`}</h3>
+              {selectedBinIdea?.mediaHash ? (
+                <div className="previs-bin-preview">
+                  <MediaPlayer
+                    hash={selectedBinIdea.mediaHash}
+                    title={`${copy.previsBinPreview}: ${selectedBinIdea.title}`}
+                    className="previs-bin-preview-player"
+                  />
+                  <button
+                    type="button"
+                    disabled={!selectedClip}
+                    onClick={() => void replaceSelectedClipFromBin(selectedBinIdea)}
+                  >
+                    {copy.previsReplaceSelectedClip}
+                  </button>
+                </div>
+              ) : null}
               <ul className="previs-bin-list">
                 {[...capturedPrevis].reverse().map((idea) => {
                   const mediaRef = idea.mediaHash ? project.media[idea.mediaHash] : undefined
                   const mime = mediaRef?.mime.toLowerCase() ?? ''
-                  const kind: PrevisClipKind = mime.startsWith('video/')
-                    ? 'video'
-                    : mime.startsWith('audio/')
-                      ? 'audio'
-                      : idea.mediaHash
-                        ? 'image'
-                        : 'slate'
+                  const kind = clipKindFromMime(mime, Boolean(idea.mediaHash))
                   return (
-                    <li key={idea.id} className="previs-bin-item">
-                      {idea.mediaHash && mime.startsWith('image/') ? (
-                        <MediaThumb hash={idea.mediaHash} alt={idea.title} className="previs-bin-thumb" />
+                    <li
+                      key={idea.id}
+                      className="previs-bin-item"
+                      data-selected={selectedBinId === idea.id ? 'true' : 'false'}
+                    >
+                      {idea.mediaHash ? (
+                        <MediaPoster
+                          hash={idea.mediaHash}
+                          mime={mime}
+                          alt={idea.title}
+                          className="previs-bin-thumb"
+                        />
                       ) : null}
-                      <div className="previs-bin-meta">
-                        <strong>{idea.title}</strong>
-                        <span className="help">{kind}</span>
-                      </div>
                       <button
                         type="button"
-                        aria-label={`${copy.previsAddToTimeline} ${idea.title}`}
-                        onClick={() =>
-                          addClipFromBin({
-                            name: idea.title,
-                            kind,
-                            mediaHash: idea.mediaHash,
-                            sceneId: idea.sceneId,
-                            notes: idea.text,
-                            slateText: kind === 'slate' ? idea.title : undefined,
-                            ideaId: idea.id,
-                          })
-                        }
+                        className="previs-bin-meta"
+                        onClick={() => setSelectedBinId(idea.id)}
                       >
-                        +
+                        <strong>{idea.title}</strong>
+                        <span className="help">{kind}</span>
                       </button>
+                      <div className="previs-bin-item-actions">
+                        <button
+                          type="button"
+                          aria-label={`${copy.previsAddToTimeline} ${idea.title}`}
+                          onClick={() =>
+                            void addClipFromBin({
+                              name: idea.title,
+                              kind,
+                              mediaHash: idea.mediaHash,
+                              sceneId: idea.sceneId,
+                              notes: idea.text,
+                              slateText: kind === 'slate' ? idea.title : undefined,
+                              ideaId: idea.id,
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
                     </li>
                   )
                 })}
@@ -1351,7 +1469,7 @@ export function PrevisEditor({
                         type="button"
                         aria-label={`${copy.previsAddToTimeline} ${frame.title}`}
                         onClick={() =>
-                          addClipFromBin({
+                          void addClipFromBin({
                             name: frame.title || `Frame ${frame.number}`,
                             kind: frame.image ? 'image' : 'slate',
                             mediaHash: frame.image,
@@ -1393,7 +1511,7 @@ export function PrevisEditor({
                         type="button"
                         aria-label={`${copy.previsAddToTimeline} ${item.caption || mb.name}`}
                         onClick={() =>
-                          addClipFromBin({
+                          void addClipFromBin({
                             name: item.caption || mb.name,
                             kind: 'image',
                             mediaHash: item.image,
@@ -2431,4 +2549,11 @@ function probeMediaDuration(file: File, kind: 'video' | 'audio'): Promise<number
     el.onerror = () => finish(DEFAULT_STILL_DURATION_SEC)
     el.src = url
   })
+}
+
+async function probeStoredMediaDuration(hash: string, kind: 'video' | 'audio'): Promise<number> {
+  const stored = await getMedia(hash)
+  if (!stored) return DEFAULT_STILL_DURATION_SEC
+  const file = new File([stored.data], stored.name || `${kind}.bin`, { type: stored.mime })
+  return probeMediaDuration(file, kind)
 }

@@ -1,16 +1,21 @@
 import { newId } from '../model'
 import type {
+  StudioCostumeCategory,
+  StudioCostumeItem,
   StudioCrewMeta,
   StudioGearCategory,
   StudioGearItem,
   StudioGearKit,
   StudioGearStatus,
+  StudioInventoryGroup,
   StudioLegalClause,
   StudioLegalDoc,
   StudioLegalKind,
   StudioLegalStatus,
   StudioPresetId,
   StudioProfile,
+  StudioPropCategory,
+  StudioPropItem,
   StudioSectionId,
   StudioWorkspace,
 } from './types'
@@ -27,7 +32,7 @@ export const STUDIO_PRESET_INFO: Record<
   solo: {
     id: 'solo',
     label: 'Solo Filmmaker',
-    summary: 'Calm defaults: Projects, Gear Locker, Crew & Clients, Legal Docs, and Studio Identity.',
+    summary: 'Calm defaults: Projects, Gear Locker, Props, Costumes, Crew & Clients, Legal Docs, and Studio Identity.',
     hiddenSections: [],
   },
   'production-house': {
@@ -60,6 +65,29 @@ export const GEAR_STATUS_LABELS: Record<StudioGearStatus, string> = {
   ready: 'Ready',
   out: 'Out on Shoot',
   service: 'Needs Service',
+  retired: 'Retired',
+}
+
+export const PROP_CATEGORY_LABELS: Record<StudioPropCategory, string> = {
+  hero: 'Hero Prop',
+  'set-dressing': 'Set Dressing',
+  practical: 'Practical',
+  consumable: 'Consumable',
+  other: 'Other',
+}
+
+export const COSTUME_CATEGORY_LABELS: Record<StudioCostumeCategory, string> = {
+  principal: 'Principal',
+  background: 'Background',
+  stunt: 'Stunt',
+  accessory: 'Accessory',
+  other: 'Other',
+}
+
+export const INVENTORY_STATUS_LABELS: Record<StudioGearStatus, string> = {
+  ready: 'Ready',
+  out: 'Out on Shoot',
+  service: 'Needs Repair',
   retired: 'Retired',
 }
 
@@ -106,10 +134,31 @@ export function createStudioWorkspace(now: string = new Date().toISOString()): S
     profile: defaultStudioProfile(),
     gearKits: [],
     gearItems: [],
+    propGroups: [],
+    propItems: [],
+    costumeGroups: [],
+    costumeItems: [],
     crewMeta: {},
     clients: [],
     locations: [],
     legalDocs: [],
+  }
+}
+
+/** Fill inventories added after the first Studio workspace format so older saves keep working. */
+export function normalizeStudioWorkspace(raw: StudioWorkspace): StudioWorkspace {
+  return {
+    ...raw,
+    gearKits: raw.gearKits ?? [],
+    gearItems: raw.gearItems ?? [],
+    propGroups: raw.propGroups ?? [],
+    propItems: raw.propItems ?? [],
+    costumeGroups: raw.costumeGroups ?? [],
+    costumeItems: raw.costumeItems ?? [],
+    crewMeta: raw.crewMeta ?? {},
+    clients: raw.clients ?? [],
+    locations: raw.locations ?? [],
+    legalDocs: raw.legalDocs ?? [],
   }
 }
 
@@ -197,6 +246,113 @@ export function buildStarterIndieGearKit(ids: () => string = newId): {
     },
   ]
   return { kit, items }
+}
+
+export function buildStarterPropBin(ids: () => string = newId): {
+  group: StudioInventoryGroup
+  items: StudioPropItem[]
+} {
+  const groupId = ids()
+  const group: StudioInventoryGroup = {
+    id: groupId,
+    name: 'Hero Props Bin',
+    locationLabel: 'Art Dept Shelf A',
+    notes: 'Continuity-critical hand props kept together for pickup days.',
+  }
+  const items: StudioPropItem[] = [
+    {
+      id: ids(),
+      name: 'Antique Pocket Watch',
+      category: 'hero',
+      groupId,
+      storage: 'Padded tray 1',
+      replacementValue: 180,
+      dayRate: 25,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Hero close-up prop; keep with continuity Polaroids.',
+    },
+    {
+      id: ids(),
+      name: 'Brass Desk Lamp',
+      category: 'set-dressing',
+      groupId,
+      storage: 'Shelf A2',
+      replacementValue: 95,
+      dayRate: 15,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Practical tungsten bulb, spare in kit.',
+    },
+    {
+      id: ids(),
+      name: 'Vintage Table Radio',
+      category: 'practical',
+      groupId,
+      storage: 'Shelf A3',
+      replacementValue: 140,
+      dayRate: 20,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Battery powered; dummy antenna intact.',
+    },
+  ]
+  return { group, items }
+}
+
+export function buildStarterCostumeRack(ids: () => string = newId): {
+  group: StudioInventoryGroup
+  items: StudioCostumeItem[]
+} {
+  const groupId = ids()
+  const group: StudioInventoryGroup = {
+    id: groupId,
+    name: 'Principal Looks Rack',
+    locationLabel: 'Wardrobe Bay 1',
+    notes: 'Lead character costumes with tagged sizes and continuity notes.',
+  }
+  const items: StudioCostumeItem[] = [
+    {
+      id: ids(),
+      name: 'Detective Wool Overcoat',
+      category: 'principal',
+      groupId,
+      character: 'Lead Detective',
+      size: 'M',
+      replacementValue: 220,
+      dayRate: 35,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Hero coat; photograph dirt continuity before wrap.',
+    },
+    {
+      id: ids(),
+      name: 'Waiter Vest & Apron',
+      category: 'background',
+      groupId,
+      character: 'Cafe Background',
+      size: 'L',
+      replacementValue: 45,
+      dayRate: 8,
+      quantity: 4,
+      status: 'ready',
+      notes: 'Matching set for cafe extras.',
+    },
+    {
+      id: ids(),
+      name: 'Stunt Double Jacket',
+      category: 'stunt',
+      groupId,
+      character: 'Lead Detective',
+      size: 'M',
+      replacementValue: 90,
+      dayRate: 20,
+      quantity: 1,
+      status: 'ready',
+      notes: 'Breakaway lining; keep separate from hero coat.',
+    },
+  ]
+  return { group, items }
 }
 
 function clause(heading: string, body: string, ids: () => string = newId): StudioLegalClause {

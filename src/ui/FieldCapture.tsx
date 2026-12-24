@@ -3,7 +3,7 @@ import { newId, type AtomicCommand, type Command, type Project } from '../model'
 import { copy } from './copy'
 import { contributeContextMenu, copyTextToClipboard } from './context-menu'
 import { IdeaCapture } from './IdeaCapture'
-import { MediaThumb } from './media'
+import { MediaPlayer, MediaThumb } from './media'
 import { storeMediaFile } from './media-store'
 
 export type CaptureMode = 'ideas' | 'scout' | 'previs'
@@ -445,6 +445,9 @@ function FieldCaptureForm({
                     {idea.text ? <p>{idea.text}</p> : null}
                     {idea.mediaHash && mediaRef?.mime.startsWith('image/') ? (
                       <MediaThumb hash={idea.mediaHash} alt={idea.title} className="capture-thumb" />
+                    ) : null}
+                    {idea.mediaHash && mediaRef?.mime.startsWith('video/') ? (
+                      <MediaPlayer hash={idea.mediaHash} title={idea.title} className="capture-player" />
                     ) : null}
                     <div className="capture-card-meta">
                       {linkedScene ? <span>{`Sc. ${linkedScene.number} · ${linkedScene.heading}`}</span> : null}

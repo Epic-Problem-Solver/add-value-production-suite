@@ -3,6 +3,7 @@ import {
   applyStudio,
   buildSampleStudioData,
   createStudioWorkspace,
+  normalizeStudioWorkspace,
   type StudioCommand,
   type StudioWorkspace,
 } from '../studio'
@@ -61,8 +62,9 @@ export function useStudioWorkspace() {
       .then(([saved, contactRows]) => {
         if (cancel) return
         if (saved) {
-          workspaceRef.current = saved
-          setWorkspace(saved)
+          const normalized = normalizeStudioWorkspace(saved)
+          workspaceRef.current = normalized
+          setWorkspace(normalized)
         }
         contactRows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
         contactsRef.current = contactRows
@@ -117,9 +119,10 @@ export function useStudioWorkspace() {
 
   const applyRemoteSnapshot = useCallback(
     async (remoteWorkspace: StudioWorkspace, remoteContacts: Contact[]) => {
-      workspaceRef.current = remoteWorkspace
-      setWorkspace(remoteWorkspace)
-      await saveStudioWorkspace(remoteWorkspace)
+      const normalized = normalizeStudioWorkspace(remoteWorkspace)
+      workspaceRef.current = normalized
+      setWorkspace(normalized)
+      await saveStudioWorkspace(normalized)
       for (const contact of remoteContacts) {
         await saveContact(contact)
       }

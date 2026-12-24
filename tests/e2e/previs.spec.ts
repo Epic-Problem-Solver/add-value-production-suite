@@ -142,3 +142,34 @@ test('Nonlinear Pre-vis Editor: multi-track editing, razor split, transitions, m
   expect(await fits(page)).toBe(true)
   await axe(page, 'Pre-vis NLE 360px')
 })
+
+test('Pre-vis bin imports test footage, previews it, and replaces a selected slate', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.goto('/')
+  await createNewProject(page)
+
+  await openSection(page, 'Pre-vis')
+  await page.getByRole('textbox', { name: copy.previsNewSequenceName }).fill('Lens Test Assembly')
+  await page.getByRole('button', { name: copy.previsCreateSequence }).first().click()
+  await page.getByRole('button', { name: copy.previsAddSlate }).click()
+  await expect(page.locator('.previs-clip')).toHaveCount(1)
+
+  await page.getByLabel(copy.previsImportTestFootage).setInputFiles([
+    { name: 'barn-push-test.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fake-test-footage') },
+  ])
+  await expect(page.locator('.previs-status')).toHaveText(
+    copy.previsTestFootageImported.replace('{count}', '1'),
+  )
+  await expect(page.getByRole('heading', { name: `${copy.previsBinCaptured} (1)` })).toBeVisible()
+  await page.getByRole('button', { name: 'barn push test video' }).click()
+  await page.getByRole('button', { name: copy.previsReplaceSelectedClip }).click()
+  await expect(page.locator('.previs-status')).toHaveText(
+    copy.previsClipReplaced.replace('{name}', copy.previsSlateDefaultTitle),
+  )
+  await expect(page.locator('.previs-clip[data-kind="video"]')).toHaveCount(1)
+
+  await page.getByRole('button', { name: `${copy.previsAddToTimeline} barn push test` }).click()
+  await expect(page.locator('.previs-clip')).toHaveCount(2)
+
+  await axe(page, 'Pre-vis test footage bin')
+})

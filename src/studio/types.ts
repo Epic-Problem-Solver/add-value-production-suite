@@ -1,6 +1,14 @@
 import type { Id } from '../model'
 
-export const studioSectionIds = ['projects', 'gear', 'people', 'legal', 'identity'] as const
+export const studioSectionIds = [
+  'projects',
+  'gear',
+  'props',
+  'costumes',
+  'people',
+  'legal',
+  'identity',
+] as const
 export type StudioSectionId = (typeof studioSectionIds)[number]
 
 export const studioPresetIds = ['solo', 'production-house', 'stage-rental'] as const
@@ -21,6 +29,24 @@ export const studioGearCategories = [
   'other',
 ] as const
 export type StudioGearCategory = (typeof studioGearCategories)[number]
+
+export const studioPropCategories = [
+  'hero',
+  'set-dressing',
+  'practical',
+  'consumable',
+  'other',
+] as const
+export type StudioPropCategory = (typeof studioPropCategories)[number]
+
+export const studioCostumeCategories = [
+  'principal',
+  'background',
+  'stunt',
+  'accessory',
+  'other',
+] as const
+export type StudioCostumeCategory = (typeof studioCostumeCategories)[number]
 
 export const studioLegalKinds = [
   'deal-memo',
@@ -73,6 +99,42 @@ export interface StudioGearItem {
   photoMediaId?: Id
   notes: string
   maintenanceNotes: string
+}
+
+export interface StudioInventoryGroup {
+  id: Id
+  name: string
+  locationLabel: string
+  notes: string
+}
+
+export interface StudioPropItem {
+  id: Id
+  name: string
+  category: StudioPropCategory
+  groupId?: Id
+  storage: string
+  replacementValue: number
+  dayRate: number
+  quantity: number
+  status: StudioGearStatus
+  photoMediaId?: Id
+  notes: string
+}
+
+export interface StudioCostumeItem {
+  id: Id
+  name: string
+  category: StudioCostumeCategory
+  groupId?: Id
+  character: string
+  size: string
+  replacementValue: number
+  dayRate: number
+  quantity: number
+  status: StudioGearStatus
+  photoMediaId?: Id
+  notes: string
 }
 
 export interface StudioCrewMeta {
@@ -149,6 +211,10 @@ export interface StudioWorkspace {
   profile: StudioProfile
   gearKits: StudioGearKit[]
   gearItems: StudioGearItem[]
+  propGroups: StudioInventoryGroup[]
+  propItems: StudioPropItem[]
+  costumeGroups: StudioInventoryGroup[]
+  costumeItems: StudioCostumeItem[]
   crewMeta: Record<Id, StudioCrewMeta>
   clients: StudioClient[]
   locations: StudioLocation[]
@@ -166,6 +232,20 @@ export type StudioCommand =
   | { type: 'add-gear-items'; items: StudioGearItem[]; kits?: StudioGearKit[] }
   | { type: 'update-gear-item'; itemId: Id; patch: Partial<Omit<StudioGearItem, 'id'>> }
   | { type: 'remove-gear-item'; itemId: Id }
+  | { type: 'add-prop-group'; group: StudioInventoryGroup }
+  | { type: 'update-prop-group'; groupId: Id; patch: Partial<Omit<StudioInventoryGroup, 'id'>> }
+  | { type: 'remove-prop-group'; groupId: Id }
+  | { type: 'add-prop-item'; item: StudioPropItem }
+  | { type: 'add-prop-items'; items: StudioPropItem[]; groups?: StudioInventoryGroup[] }
+  | { type: 'update-prop-item'; itemId: Id; patch: Partial<Omit<StudioPropItem, 'id'>> }
+  | { type: 'remove-prop-item'; itemId: Id }
+  | { type: 'add-costume-group'; group: StudioInventoryGroup }
+  | { type: 'update-costume-group'; groupId: Id; patch: Partial<Omit<StudioInventoryGroup, 'id'>> }
+  | { type: 'remove-costume-group'; groupId: Id }
+  | { type: 'add-costume-item'; item: StudioCostumeItem }
+  | { type: 'add-costume-items'; items: StudioCostumeItem[]; groups?: StudioInventoryGroup[] }
+  | { type: 'update-costume-item'; itemId: Id; patch: Partial<Omit<StudioCostumeItem, 'id'>> }
+  | { type: 'remove-costume-item'; itemId: Id }
   | { type: 'upsert-crew-meta'; contactId: Id; patch: Partial<Omit<StudioCrewMeta, 'contactId'>> }
   | { type: 'remove-crew-meta'; contactId: Id }
   | { type: 'add-client'; client: StudioClient }

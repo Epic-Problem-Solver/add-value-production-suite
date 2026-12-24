@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Home can export every project as one zip of `.avps` files, and import that backup (or any zip of `.avps` files) back onto this device.
+- Studio now has Props and Costume inventories that work like the Gear Locker, including photos of each item. Gear items can also keep a photo.
 
 ## v0.2.0 (2026-12-17)
 

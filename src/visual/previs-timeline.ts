@@ -168,6 +168,15 @@ export function clipCompatibleWithTrack(clipKind: PrevisClipKind, trackKind: Pre
   return clipKind === 'video' || clipKind === 'image' || clipKind === 'slate'
 }
 
+/** Map a stored media MIME type onto a previs clip kind. */
+export function clipKindFromMime(mime: string | undefined, hasMedia: boolean): PrevisClipKind {
+  const normalized = mime?.toLowerCase() ?? ''
+  if (normalized.startsWith('video/')) return 'video'
+  if (normalized.startsWith('audio/')) return 'audio'
+  if (hasMedia) return 'image'
+  return 'slate'
+}
+
 /** Create a ready-to-edit multi-track nonlinear pre-vis sequence (V1, V2, A1, A2). */
 export function createDefaultPrevisSequence(
   name: string,
@@ -635,6 +644,81 @@ export function closeTrackGaps(seq: PrevisSequence, trackId: string): PrevisSequ
     clips: seq.clips.map((clip) =>
       nextStarts.has(clip.id) ? { ...clip, startSec: nextStarts.get(clip.id)! } : clip,
     ),
+  }
+}
+
+export interface ClipMediaReplacement {
+  name?: string
+  kind: PrevisClipKind
+  mediaHash?: string
+  sourceDurationSec?: number
+  ideaId?: string
+  notes?: string
+}
+
+/**
+ * Swap a clip's media for test footage or a board still while keeping timeline
+ * position, duration, scene/shot identity, and transitions.
+ */
+export function replaceClipMedia(
+  seq: PrevisSequence,
+  clipId: string,
+  replacement: ClipMediaReplacement,
+): PrevisSequence {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip) return seq
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (!track || track.locked) return seq
+  if (!clipCompatibleWithTrack(replacement.kind, track.kind)) return seq
+
+  const isTimedMedia = replacement.kind === 'video' || replacement.kind === 'audio'
+  const sourceDurationSec =
+    isTimedMedia && typeof replacement.sourceDurationSec === 'number' && replacement.sourceDurationSec > 0
+      ? snapToFrame(replacement.sourceDurationSec, seq.fps)
+      : undefined
+  const maxDur = sourceDurationSec ?? Number.POSITIVE_INFINITY
+  const durationSec = snapToFrame(Math.max(oneFrameSec(seq.fps), Math.min(clip.durationSec, maxDur)), seq.fps)
+
+  return {
+    ...seq,
+    clips: seq.clips.map((item) => {
+      if (item.id !== clipId) return item
+      const next: PrevisClip = {
+        ...item,
+        name: replacement.name?.trim() || item.name,
+        kind: replacement.kind,
+        sourceInSec: 0,
+        durationSec,
+        notes: replacement.notes ?? item.notes,
+      }
+      if (replacement.mediaHash) next.mediaHash = replacement.mediaHash
+      else delete next.mediaHash
+      if (sourceDurationSec !== undefined) next.sourceDurationSec = sourceDurationSec
+      else delete next.sourceDurationSec
+      if (replacement.ideaId) next.ideaId = replacement.ideaId
+      if (replacement.kind === 'slate') {
+        next.slateText = replacement.name?.trim() || item.slateText || item.name
+      } else {
+        delete next.slateText
+      }
+      if (replacement.kind === 'audio' || replacement.kind === 'video') {
+        next.volume = item.volume ?? 1
+        next.muted = item.muted ?? false
+      } else {
+        delete next.volume
+        delete next.muted
+      }
+      if (replacement.kind !== 'audio') {
+        next.opacity = item.opacity ?? 1
+        next.scale = item.scale ?? 1
+      } else {
+        delete next.opacity
+        delete next.scale
+        delete next.panX
+        delete next.panY
+      }
+      return next
+    }),
   }
 }
 

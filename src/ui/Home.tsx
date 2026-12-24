@@ -34,6 +34,7 @@ import { moduleLabels, navPhases } from './modules'
 import type { useProjectLibrary } from './project-library'
 import { ConfirmActionButton, QuietUndoToast } from './studio-primitives'
 import { useStudioWorkspace } from './studio-store'
+import { StudioCostumes, StudioProps } from './studio/StudioInventory'
 import { StudioGear } from './studio/StudioGear'
 import { StudioIdentity } from './studio/StudioIdentity'
 import { StudioLegal } from './studio/StudioLegal'
@@ -176,6 +177,8 @@ export function Home({
   const allStudioNav: readonly { id: StudioSectionId; label: string; count?: number }[] = [
     { id: 'projects', label: 'Projects', count: records !== null ? active.length : undefined },
     { id: 'gear', label: 'Gear Locker', count: studio.workspace.gearItems.length },
+    { id: 'props', label: 'Props', count: studio.workspace.propItems.length },
+    { id: 'costumes', label: 'Costumes', count: studio.workspace.costumeItems.length },
     {
       id: 'people',
       label: 'Crew & Clients',
@@ -236,6 +239,8 @@ export function Home({
     !library.error &&
     !studio.workspace.profile.onboardingDismissed &&
     studio.workspace.gearItems.length === 0 &&
+    studio.workspace.propItems.length === 0 &&
+    studio.workspace.costumeItems.length === 0 &&
     studio.workspace.clients.length === 0 &&
     studio.workspace.legalDocs.length === 0
 
@@ -502,7 +507,7 @@ export function Home({
                   <div className="studio-doorway-copy">
                     <strong className="studio-doorway-title">Manage your studio alongside your films</strong>
                     <p className="studio-doorway-sub">
-                      Keep owned gear kits, crew &amp; client dossiers, and printable agreements right here — offline, zero setup wizard.
+                      Keep owned gear kits, props, costumes, crew &amp; client dossiers, and printable agreements right here — offline, zero setup wizard.
                     </p>
                   </div>
                   <div className="studio-doorway-actions">
@@ -659,6 +664,8 @@ export function Home({
           {effectiveSection === 'gear' ? (
             <StudioGear studio={studio} projects={allProjects} onProjectCommand={library.change} />
           ) : null}
+          {effectiveSection === 'props' ? <StudioProps studio={studio} /> : null}
+          {effectiveSection === 'costumes' ? <StudioCostumes studio={studio} /> : null}
           {effectiveSection === 'people' ? (
             <StudioPeople
               studio={studio}
