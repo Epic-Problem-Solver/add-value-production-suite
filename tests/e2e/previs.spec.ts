@@ -145,6 +145,7 @@ test('Nonlinear Pre-vis Editor: multi-track editing, razor split, transitions, m
 
 test('Pre-vis bin imports test footage, previews it, and replaces a selected slate', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 })
+  await mockSavePicker(page)
   await page.goto('/')
   await createNewProject(page)
 
@@ -171,5 +172,41 @@ test('Pre-vis bin imports test footage, previews it, and replaces a selected sla
   await page.getByRole('button', { name: `${copy.previsAddToTimeline} barn push test` }).click()
   await expect(page.locator('.previs-clip')).toHaveCount(2)
 
-  await axe(page, 'Pre-vis test footage bin')
+  // Verify Board <-> Test Footage version toggle, framing/speed/metadata controls, In/Out range & timeline-only NLE + spotting CSV
+  await page.locator('.previs-clip').first().click()
+  await expect(page.getByText(copy.previsClipVersionsHeading)).toBeVisible()
+  // Toggle back to v1 slate, then back to v2 test footage
+  await page.getByRole('button', { name: /^v1:/ }).click()
+  await expect(page.locator('.previs-clip[data-kind="slate"]')).toHaveCount(1)
+  await page.getByRole('button', { name: /^v2:/ }).click()
+  await expect(page.locator('.previs-clip[data-kind="video"]')).toHaveCount(2)
+
+  // Open Framing & Speed disclosure and toggle Flip horizontal + Rotate
+  await page.getByText(`${copy.previsClipFitMode} & ${copy.previsClipSpeed}`).click()
+  await page.getByRole('button', { name: copy.previsClipFlipH }).click()
+  await page.getByRole('button', { name: `${copy.previsClipRotation} (0°)` }).click()
+  await expect(page.getByRole('button', { name: `${copy.previsClipRotation} (90°)` })).toBeVisible()
+
+  // Detach audio for J/L cut
+  await page.getByRole('button', { name: copy.previsDetachAudioAction }).click()
+  await expect(page.locator('.previs-clip[data-kind="audio"]')).toHaveCount(1)
+
+  // Mark timeline In / Out and export timeline-only NLE bundle + spotting CSV
+  await page.getByRole('button', { name: copy.previsMarkIn }).last().click()
+  const scrubber = page.getByRole('slider', { name: copy.previsScrubPlayhead })
+  await scrubber.fill('2')
+  await scrubber.dispatchEvent('change')
+  await page.getByRole('button', { name: copy.previsMarkOut }).last().click()
+  await expect(page.locator('.previs-ruler-inout')).toBeVisible()
+
+  await page.getByRole('button', { name: copy.previsAddMarker }).click()
+  await page.getByRole('tab', { name: copy.previsTabMarkers }).click()
+  await page.getByRole('button', { name: copy.previsExportSpottingCsv }).click()
+  await expect(page.locator('.previs-status')).toHaveText(copy.previsSpottingCsvSaved)
+
+  await page.getByRole('tab', { name: copy.previsTabExport }).click()
+  await page.getByRole('button', { name: copy.previsExportTimelinesZip }).click()
+  await expect(page.locator('.previs-status')).toHaveText(copy.previsBundleSaved)
+
+  await axe(page, 'Pre-vis test footage bin & enhanced NLE controls')
 })

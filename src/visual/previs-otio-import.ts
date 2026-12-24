@@ -222,12 +222,14 @@ export function parseOtioToSequence(
   let audioCount = 0
 
   for (const rawTrack of rawTracks) {
+    const trackAvps = asRecord(rawTrack.metadata?.avps)
+    // Skip synthetic embedded-camera-audio mirror tracks on OTIO round-trip import
+    if (trackAvps?.embeddedFromVideoTrack === true) continue
     const isAudio = String(rawTrack.kind ?? '').toLowerCase() === 'audio'
     const kind: 'video' | 'audio' = isAudio ? 'audio' : 'video'
     if (kind === 'video') videoCount += 1
     else audioCount += 1
 
-    const trackAvps = asRecord(rawTrack.metadata?.avps)
     const trackId = ids()
     const trackName =
       typeof rawTrack.name === 'string' && rawTrack.name.trim().length > 0
@@ -311,6 +313,20 @@ export function parseOtioToSequence(
         ...(child.enabled === false ? { muted: true } : {}),
         ...(typeof clipAvps?.opacity === 'number' ? { opacity: Math.max(0, Math.min(1, clipAvps.opacity)) } : {}),
         ...(typeof clipAvps?.scale === 'number' ? { scale: Math.max(0.1, Math.min(4, clipAvps.scale)) } : {}),
+        ...(typeof clipAvps?.panX === 'number' ? { panX: Math.max(-1, Math.min(1, clipAvps.panX)) } : {}),
+        ...(typeof clipAvps?.panY === 'number' ? { panY: Math.max(-1, Math.min(1, clipAvps.panY)) } : {}),
+        ...(clipAvps?.fit === 'contain' || clipAvps?.fit === 'cover' ? { fit: clipAvps.fit } : {}),
+        ...(clipAvps?.rotation === 0 || clipAvps?.rotation === 90 || clipAvps?.rotation === 180 || clipAvps?.rotation === 270
+          ? { rotation: clipAvps.rotation }
+          : {}),
+        ...(clipAvps?.flipH === true ? { flipH: true } : {}),
+        ...(typeof clipAvps?.speed === 'number' ? { speed: Math.max(0.1, Math.min(8, clipAvps.speed)) } : {}),
+        ...(clipAvps?.freezeFrame === true ? { freezeFrame: true } : {}),
+        ...(typeof clipAvps?.hasAudio === 'boolean' ? { hasAudio: clipAvps.hasAudio } : {}),
+        ...(typeof clipAvps?.camera === 'string' ? { camera: clipAvps.camera } : {}),
+        ...(typeof clipAvps?.lens === 'string' ? { lens: clipAvps.lens } : {}),
+        ...(typeof clipAvps?.take === 'string' ? { take: clipAvps.take } : {}),
+        ...(typeof clipAvps?.sourceFps === 'number' ? { sourceFps: clipAvps.sourceFps } : {}),
         ...(typeof clipAvps?.volume === 'number' ? { volume: Math.max(0, Math.min(2, clipAvps.volume)) } : {}),
       }
 

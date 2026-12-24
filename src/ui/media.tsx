@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { getMedia } from '../store/db'
 
 /** Render an image stored in IndexedDB by SHA-256 hash, revoking its object URL on unmount. */
@@ -40,7 +40,7 @@ export function MediaThumb({
   return <img className={className} src={url} alt={alt} />
 }
 
-/** Render a still, video poster, or empty slot for previs bin media. */
+/** Render a still, hover-scrubbable video poster, or empty slot for previs bin media. */
 export function MediaPoster({
   hash,
   mime,
@@ -53,6 +53,7 @@ export function MediaPoster({
   className?: string
 }) {
   const [url, setUrl] = useState<string | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
   const kind = mime?.toLowerCase() ?? ''
 
   useEffect(() => {
@@ -80,7 +81,38 @@ export function MediaPoster({
 
   if (!hash || !url) return null
   if (kind.startsWith('video/')) {
-    return <video className={className} src={url} muted playsInline preload="metadata" aria-label={alt} />
+    return (
+      <video
+        ref={videoRef}
+        className={className}
+        src={url}
+        muted
+        playsInline
+        preload="metadata"
+        aria-label={alt}
+        onPointerMove={(event) => {
+          const vid = videoRef.current
+          if (!vid || !Number.isFinite(vid.duration) || vid.duration <= 0) return
+          const rect = event.currentTarget.getBoundingClientRect()
+          if (rect.width <= 0) return
+          const frac = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+          try {
+            vid.currentTime = frac * vid.duration
+          } catch {
+            // Ignore seek while loading metadata
+          }
+        }}
+        onPointerLeave={() => {
+          const vid = videoRef.current
+          if (!vid || !Number.isFinite(vid.duration) || vid.duration <= 0) return
+          try {
+            vid.currentTime = 0
+          } catch {
+            // Ignore reset seek error
+          }
+        }}
+      />
+    )
   }
   if (kind.startsWith('audio/')) return null
   return <img className={className} src={url} alt={alt} />
@@ -91,10 +123,14 @@ export function MediaPlayer({
   hash,
   title,
   className = 'casting-media-player',
+  mediaRef,
+  onTimeUpdate,
 }: {
   hash: string | undefined
   title: string
   className?: string
+  mediaRef?: RefObject<HTMLMediaElement | null>
+  onTimeUpdate?: (timeSec: number, durationSec: number) => void
 }) {
   const [media, setMedia] = useState<{ url: string; mime: string } | null>(null)
 
@@ -123,10 +159,39 @@ export function MediaPlayer({
 
   if (!hash || !media) return null
   if (media.mime.startsWith('audio/')) {
-    return <audio className={className} src={media.url} controls aria-label={title} />
+    return (
+      <audio
+        ref={mediaRef as RefObject<HTMLAudioElement | null> | undefined}
+        className={className}
+        src={media.url}
+        controls
+        aria-label={title}
+        onTimeUpdate={(event) =>
+          onTimeUpdate?.(event.currentTarget.currentTime, Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
+        }
+        onLoadedMetadata={(event) =>
+          onTimeUpdate?.(event.currentTarget.currentTime, Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
+        }
+      />
+    )
   }
   if (media.mime.startsWith('image/')) {
     return <img className={className} src={media.url} alt={title} />
   }
-  return <video className={className} src={media.url} controls preload="metadata" aria-label={title} />
+  return (
+    <video
+      ref={mediaRef as RefObject<HTMLVideoElement | null> | undefined}
+      className={className}
+      src={media.url}
+      controls
+      preload="metadata"
+      aria-label={title}
+      onTimeUpdate={(event) =>
+        onTimeUpdate?.(event.currentTarget.currentTime, Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
+      }
+      onLoadedMetadata={(event) =>
+        onTimeUpdate?.(event.currentTarget.currentTime, Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
+      }
+    />
+  )
 }

@@ -16,14 +16,17 @@ import {
   type Storyboard,
 } from '../../src/model'
 import { searchProject } from '../../src/search/project-search'
+import { computeNormalizeGain } from '../../src/visual/previs-audio'
 import {
   buildMediaManifest,
   exportFcpxml,
+  exportMarkersSpottingCsv,
   exportNleBundleZip,
   exportOtio,
   exportPremiereXml,
   exportPrevisEdl,
 } from '../../src/visual/previs-nle-export'
+import { parseOtioToSequence } from '../../src/visual/previs-otio-import'
 import {
   activeAudioClipsAt,
   activeVideoClipsAt,
@@ -32,20 +35,32 @@ import {
   clipKindFromMime,
   closeTrackGaps,
   collectSnapTargets,
+  computeSceneRuntimeSummary,
   createDefaultPrevisSequence,
+  createFreezeFrameAtPlayhead,
   deleteClip,
+  deleteClipsBatch,
+  deleteRange,
+  detachAudioFromClip,
   duplicateClip,
   formatSmpteTimecode,
   importStoryboardToSequence,
+  insertClipAtTime,
+  joinThroughEdit,
   moveClip,
+  moveClipsBatch,
   nextCutPoint,
   rationalTimebase,
   razorAtPlayhead,
   removeTrackFromSequence,
   replaceClipMedia,
+  rippleTrimClipEnd,
   secToFrames,
   sequenceDurationSec,
+  sliceSequenceToRange,
+  slipClip,
   splitClipAtTime,
+  switchClipVersion,
   trimClipEnd,
   trimClipStart,
 } from '../../src/visual/previs-timeline'
@@ -511,5 +526,203 @@ describe('Universal NLE exporters (FCPXML, Premiere XMEML, OpenTimelineIO, CMX 3
     const fullFiles = unzipSync(fullZip)
     expect(Object.keys(fullFiles)).toContain('previs/Act 1 Pre-vis.otio')
     expect(Object.keys(fullFiles)).toContain('previs/Act 1 Pre-vis.fcpxml')
+  })
+
+  it('prevents same-track overlaps, renders true cross-dissolves, and supports slip, ripple trim, sync-lock, J/L detach, join, freeze-frame, and range edits', () => {
+    const seq = makeSampleSequence()
+    const v1 = seq.tracks[0]!
+
+    // Overlap prevention: moving c2 (4s) onto c1 (0..4) snaps cleanly to 4s instead of stacking on 0..4
+    const noOverlapMove = moveClip(seq, 'c2', v1.id, 1.5)
+    expect(noOverlapMove.clips.find((c) => c.id === 'c2')?.startSec).toBe(4)
+
+    // Overlap prevention on trimClipEnd: c1 (0..4) cannot extend past c2 (starts 5s)
+    const clampedTrim = trimClipEnd(seq, 'c1', 9)
+    expect(clampedTrim.clips.find((c) => c.id === 'c1')?.durationSec).toBe(5)
+
+    // True cross-dissolve: when c1 (0..4) touches c2 (4..8, dissolve-in 0.5s), both layers appear at t = 4.25s
+    const touching = moveClip(seq, 'c2', v1.id, 4)
+    const xdissolve = activeVideoClipsAt(touching, 4.25)
+    expect(xdissolve.map((l) => l.clip.id)).toEqual(['c1', 'c2'])
+    expect(xdissolve[0]?.isTransitionOutgoing).toBe(true)
+    expect(xdissolve[0]?.effectiveOpacity).toBe(1)
+    expect(xdissolve[1]?.effectiveOpacity).toBeCloseTo(0.5, 2)
+
+    // Slip clip: shifts sourceInSec without changing startSec or durationSec
+    const slipped = slipClip(seq, 'c2', 1.5)
+    const c2Slipped = slipped.clips.find((c) => c.id === 'c2')!
+    expect(c2Slipped.startSec).toBe(5)
+    expect(c2Slipped.durationSec).toBe(4)
+    expect(c2Slipped.sourceInSec).toBe(3.5)
+
+    // Ripple trim with sync-lock shifts downstream clips and markers
+    const rippleTrimmed = rippleTrimClipEnd(seq, 'c1', 6, { respectSyncLock: true })
+    expect(rippleTrimmed.clips.find((c) => c.id === 'c1')?.durationSec).toBe(6)
+    expect(rippleTrimmed.clips.find((c) => c.id === 'c2')?.startSec).toBe(7)
+    expect(rippleTrimmed.markers.find((m) => m.id === 'm2')?.timeSec).toBe(7)
+
+    // Sync-locked ripple delete pulls downstream clips AND markers earlier
+    const syncDeleted = deleteClip(seq, 'c1', 'ripple', { respectSyncLock: true })
+    expect(syncDeleted.clips.find((c) => c.id === 'c2')?.startSec).toBe(1)
+    expect(syncDeleted.markers.find((m) => m.id === 'm2')?.timeSec).toBe(1)
+
+    // Detach audio (J/L cuts) extracts video audio onto audio track and mutes video
+    const detached = detachAudioFromClip(seq, 'c2', makeIds())
+    expect(detached.audioClipId).not.toBeNull()
+    const detachedVid = detached.sequence.clips.find((c) => c.id === 'c2')!
+    const detachedAud = detached.sequence.clips.find((c) => c.id === detached.audioClipId)!
+    expect(detachedVid.muted).toBe(true)
+    expect(detachedVid.linkedClipId).toBe(detachedAud.id)
+    expect(detachedAud.kind).toBe('audio')
+    expect(detachedAud.sourceInSec).toBe(2)
+
+    // Split + Join through-edit heals back into one continuous clip
+    const splitRes = splitClipAtTime(seq, 'c2', 7, makeIds())
+    expect(splitRes.sequence.clips.filter((c) => c.trackId === v1.id)).toHaveLength(3)
+    const joinedRes = joinThroughEdit(splitRes.sequence, 'c2')
+    expect(joinedRes.joinedClipId).toBe('c2')
+    expect(joinedRes.sequence.clips.find((c) => c.id === 'c2')?.durationSec).toBe(4)
+
+    // Freeze-frame at playhead inserts a 2s frozen hold clip and shifts downstream clips
+    const frozen = createFreezeFrameAtPlayhead(seq, 'c2', 6, 2, { respectSyncLock: true }, makeIds())
+    expect(frozen.holdClipId).not.toBeNull()
+    const holdClip = frozen.sequence.clips.find((c) => c.id === frozen.holdClipId)!
+    expect(holdClip.freezeFrame).toBe(true)
+    expect(holdClip.sourceInSec).toBe(3)
+    expect(activeAudioClipsAt(frozen.sequence, 6.5).some((l) => l.clip.id === holdClip.id)).toBe(false)
+
+    // Insert & Overwrite placement + Range lift/ripple + Batch move/delete
+    const inserted = insertClipAtTime(
+      seq,
+      {
+        id: 'ins-1',
+        trackId: v1.id,
+        name: 'Insert Slate',
+        kind: 'slate',
+        sourceInSec: 0,
+        startSec: 2,
+        durationSec: 2,
+        notes: '',
+      },
+      'insert',
+      { respectSyncLock: true },
+      makeIds(),
+    )
+    expect(inserted.clips.find((c) => c.id === 'c2')?.startSec).toBe(7)
+
+    const rangeRippled = deleteRange(seq, 1, 3, 'ripple', makeIds())
+    expect(rangeRippled.clips.find((c) => c.id === 'c2')?.startSec).toBe(3)
+
+    const batchMoved = moveClipsBatch(seq, ['c1', 'c2'], 2)
+    expect(batchMoved.clips.find((c) => c.id === 'c1')?.startSec).toBe(2)
+    expect(batchMoved.clips.find((c) => c.id === 'c2')?.startSec).toBe(7)
+
+    const batchDeleted = deleteClipsBatch(seq, ['c1', 'c3'], 'lift')
+    expect(batchDeleted.clips.map((c) => c.id)).toEqual(['c2', 'c4'])
+  })
+
+  it('preserves storyboard notes on replace, respects sourceInSec, and supports Board <-> Test Footage version toggling', () => {
+    const seq = makeSampleSequence()
+    const replaced = replaceClipMedia(
+      seq,
+      'c1',
+      {
+        name: 'Barn Rehearsal Tk 2',
+        kind: 'video',
+        mediaHash: 'hashVid1',
+        sourceDurationSec: 10,
+        sourceInSec: 3.5,
+        camera: 'A-Cam',
+        lens: '35mm',
+        take: 'Tk 2',
+        notes: 'Pre-vis test footage attached', // generic note must NOT wipe existing storyboard note
+      },
+      makeIds(),
+    )
+    const clip = replaced.clips.find((c) => c.id === 'c1')!
+    expect(clip.notes).toBe('Hold on rafters')
+    expect(clip.sourceInSec).toBe(3.5)
+    expect(clip.camera).toBe('A-Cam')
+    expect(clip.lens).toBe('35mm')
+    expect(clip.versions).toHaveLength(2)
+
+    // Toggle back to v1 (original storyboard frame)
+    const v1Id = clip.versions![0]!.id
+    const toggledBack = switchClipVersion(replaced, 'c1', v1Id)
+    const backClip = toggledBack.clips.find((c) => c.id === 'c1')!
+    expect(backClip.kind).toBe('image')
+    expect(backClip.mediaHash).toBe('hashImg1')
+    expect(backClip.name).toBe('Opening Barn Wide')
+  })
+
+  it('exports linked video audio across Premiere XML, EDL, and OTIO, respects silent video in FCPXML, slices In-Out ranges, and exports spotting CSV & timeline-only bundles', async () => {
+    const project = makeProject()
+    const base = makeSampleSequence()
+    // Add technical metadata and speed on c2, and add a silent video clip to verify hasAudio: false
+    const seq: PrevisSequence = {
+      ...base,
+      clips: base.clips.map((c) =>
+        c.id === 'c2' ? { ...c, camera: 'A-Cam', lens: '50mm', take: 'Tk 4', speed: 0.5 } : c,
+      ),
+    }
+
+    // Premiere XML emits linked audio track for unmuted video clip c2
+    const prXml = exportPremiereXml(project, seq)
+    expect(prXml).toContain('<link>')
+    expect(prXml).toContain('<mediatype>audio</mediatype>')
+    expect(prXml).toContain('Cam A-Cam | Lens 50mm | Tk 4 | SPEED 50%')
+    expect(prXml).toContain('<effectid>timeremap</effectid>')
+
+    // EDL emits channel B (V+AA) and M2 speed line for retimed video clip c2
+    const edl = exportPrevisEdl(project, seq)
+    expect(edl).toContain('PV000002 B     D    012')
+    expect(edl).toContain('M2   PV000002')
+    expect(edl).toContain('CAM A-Cam | LENS 50mm | TK 4')
+
+    // OTIO emits LinearTimeWarp + synthetic Camera Audio track, and round-trip import skips duplicating it
+    const otioRaw = exportOtio(project, seq)
+    expect(otioRaw).toContain('LinearTimeWarp.1')
+    expect(otioRaw).toContain('(Camera Audio)')
+    const roundTrip = parseOtioToSequence(otioRaw, project, makeIds())
+    expect(roundTrip.sequence.tracks.filter((t) => t.kind === 'audio')).toHaveLength(2)
+    expect(roundTrip.sequence.clips.find((c) => c.name === 'Lantern Push Test')?.speed).toBe(0.5)
+
+    // FCPXML respects silent video (hasAudio: false) and emits timeMap for 50% speed
+    const silentSeq: PrevisSequence = {
+      ...seq,
+      clips: seq.clips.map((c) => (c.id === 'c2' ? { ...c, hasAudio: false } : c)),
+    }
+    const fcpXml = exportFcpxml(project, silentSeq)
+    expect(fcpXml).toContain('hasVideo="1" hasAudio="0"')
+    expect(fcpXml).toContain('<timeMap>')
+
+    // Slice to In-Out range rebases start to 0 and shifts startTimecodeSec
+    const sliced = sliceSequenceToRange(seq, 2, 7)
+    expect(sliced.startTimecodeSec).toBe(3602)
+    expect(sliced.clips.find((c) => c.id === 'c1')?.startSec).toBe(0)
+    expect(sliced.clips.find((c) => c.id === 'c1')?.durationSec).toBe(2)
+    expect(sliced.markers.find((m) => m.id === 'm1')?.timeSec).toBe(0)
+    expect(sliced.markers.find((m) => m.id === 'm2')?.timeSec).toBe(3)
+
+    // Spotting sheet CSV + Timeline-only NLE ZIP (no media blobs)
+    const csv = exportMarkersSpottingCsv(project, seq)
+    expect(csv).toContain('Timecode In,Timecode Out,Frame,Scene,Shot,Clip,Label,Notes,Color')
+    expect(csv).toContain('01:00:02:00')
+    expect(csv).toContain('Fog Cue')
+
+    const timelineOnlyZip = await exportNleBundleZip(project, seq, undefined, { includeMedia: false })
+    const zipEntries = Object.keys(unzipSync(timelineOnlyZip))
+    expect(zipEntries).toContain('Act-1-Pre-vis.fcpxml')
+    expect(zipEntries).toContain('Act-1-Pre-vis-spotting.csv')
+    expect(zipEntries.some((name) => name.startsWith('media/'))).toBe(false)
+
+    // Scene runtime summary & audio normalize gain
+    const summary = computeSceneRuntimeSummary(seq, project)
+    expect(summary).toHaveLength(1)
+    expect(summary[0]?.cutDurationSec).toBe(8)
+    expect(summary[0]?.scriptEstimateSec).toBe(30) // 4 eighths = 0.5 page = 30s
+
+    expect(computeNormalizeGain([new Float32Array([0.1, -0.445, 0.2])]) ).toBe(2)
+    expect(computeNormalizeGain([new Float32Array([0.2, -0.89, 0.4])]) ).toBe(1)
   })
 })

@@ -7886,6 +7886,166 @@ button.previs-bin-meta {
   background: var(--color-accent);
 }
 
+.previs-bin-io-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.previs-bin-io-row button {
+  flex: 1 1 auto;
+  font-size: var(--font-size-xs);
+}
+
+.previs-audio-meter {
+  width: 4.5rem;
+  height: 0.55rem;
+  border-radius: var(--radius-pill);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-2);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.previs-audio-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transition: width 0.06s linear;
+}
+
+.previs-audio-meter-fill[data-hot='true'] {
+  background: var(--color-danger);
+}
+
+.previs-guide-select {
+  display: inline-flex;
+  align-items: center;
+}
+
+.previs-shortcuts-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.previs-shortcuts-panel strong {
+  color: var(--color-text);
+  font-family: var(--font-script);
+}
+
+.previs-version-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.previs-audio-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.previs-inspector-details {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+  background: var(--color-surface-2);
+}
+
+.previs-inspector-details summary {
+  cursor: pointer;
+  font-size: var(--density-font-small);
+  font-weight: 600;
+}
+
+.previs-inspector-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.previs-range-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.previs-drag-hud {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+  border: var(--border-width) solid var(--color-accent);
+  font-family: var(--font-script);
+  font-size: var(--font-size-xs);
+  color: var(--color-text);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.previs-scene-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.previs-scene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  min-height: 1.9rem;
+}
+
+.previs-scene-chip[data-over='true'] {
+  border-color: var(--color-danger);
+}
+
+.previs-ruler-inout {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--color-accent) 26%, transparent);
+  border-left: 0.125rem solid var(--color-accent);
+  border-right: 0.125rem solid var(--color-accent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.previs-clip-waveform {
+  position: absolute;
+  inset: 0.15rem 0.5rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.08rem;
+  opacity: 0.28;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.previs-wave-bar {
+  flex: 1 1 0;
+  min-height: 0.15rem;
+  background: var(--color-strip-ink);
+  border-radius: 0.06rem;
+}
+
+.previs-clip-body,
+.previs-trim-handle {
+  position: relative;
+  z-index: 1;
+}
+
 
 /* Day Out of Days Actor Tracker */
 .dood-workspace {

@@ -6,12 +6,14 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
   aspectRatios,
   formatFeetFrames,
   newId,
+  previsClipFits,
   previsFramerates,
   previsResolutions,
   previsTransitionTypes,
@@ -20,7 +22,9 @@ import {
   type AtomicCommand,
   type Command,
   type PrevisClip,
+  type PrevisClipFit,
   type PrevisClipKind,
+  type PrevisClipRotation,
   type PrevisFramerate,
   type PrevisResolution,
   type PrevisSequence,
@@ -30,11 +34,19 @@ import {
 } from '../model'
 import { getMedia } from '../store/db'
 import {
+  computeBufferNormalizeGain,
+  extractWaveformPeaks,
+  probeMediaFileInfo,
+  probeStoredMediaInfo,
+} from '../visual/previs-audio'
+import {
   exportFcpxml,
+  exportMarkersSpottingCsv,
   exportOtio,
   exportPremiereXml,
   exportPrevisEdl,
   saveFcpxmlFile,
+  saveMarkersSpottingCsv,
   saveNleBundleZip,
   saveOtioFile,
   savePremiereXmlFile,
@@ -48,22 +60,37 @@ import {
   addTrackToSequence,
   clipCompatibleWithTrack,
   clipKindFromMime,
+  clipPlaybackSpeed,
   closeTrackGaps,
   collectSnapTargets,
+  computeSceneRuntimeSummary,
   createDefaultPrevisSequence,
+  createFreezeFrameAtPlayhead,
   deleteClip,
+  deleteClipsBatch,
+  deleteRange,
+  detachAudioFromClip,
   duplicateClip,
   formatSmpteTimecode,
   importStoryboardToSequence,
+  insertClipAtTime,
   isTrackActive,
+  isTrackSyncLocked,
+  joinThroughEdit,
   moveClip,
+  moveClipsBatch,
   nextCutPoint,
   oneFrameSec,
   razorAtPlayhead,
   removeTrackFromSequence,
   replaceClipMedia,
+  rippleTrimClipEnd,
+  secToFrames,
   sequenceDurationSec,
+  sliceSequenceToRange,
+  slipClip,
   snapToFrame,
+  switchClipVersion,
   trackEndSec,
   tracksOfKind,
   trimClipEnd,
@@ -76,6 +103,7 @@ import {
   renderScreeningVideo,
   resolveVideoMime,
   saveScreeningVideoFile,
+  type MonitorGuideMode,
   type ScreeningVideoFormat,
 } from '../visual/previs-video-export'
 import { copy, fill } from './copy'
@@ -136,19 +164,58 @@ function resolutionShortLabel(res: PrevisResolution): string {
   }
 }
 
+function guideLabel(mode: MonitorGuideMode): string {
+  switch (mode) {
+    case 'none':
+      return 'Off'
+    case 'thirds':
+      return 'Thirds'
+    case 'crosshair':
+      return 'Center'
+    case 'safe':
+      return 'Safe'
+    case 'scope239':
+      return '2.39:1'
+  }
+}
+
 type InspectorTab = 'clip' | 'sequence' | 'markers' | 'export'
+type ExportRangeScope = 'full' | 'inout'
 
 interface DragState {
   clipId: string
-  mode: 'move' | 'trim-start' | 'trim-end'
+  batchIds: string[]
+  mode: 'move' | 'trim-start' | 'trim-end' | 'slip'
+  ripple: boolean
   originClientX: number
   laneWidth: number
   spanSec: number
   initialStartSec: number
   initialDurationSec: number
+  initialSourceInSec: number
   initialTrackId: string
+  moved: boolean
   preview: PrevisSequence
 }
+
+interface BinDragPayload {
+  name: string
+  kind: PrevisClipKind
+  mediaHash?: string
+  sceneId?: string
+  shotNumber?: string
+  shotSize?: string
+  notes?: string
+  slateText?: string
+  durationSec?: number
+  sourceInSec?: number
+  storyboardFrameId?: string
+  ideaId?: string
+}
+
+const BIN_DRAG_MIME = 'application/x-avps-previs-bin'
+const MONITOR_GUIDES: readonly MonitorGuideMode[] = ['none', 'thirds', 'crosshair', 'safe', 'scope239']
+const SPEED_PRESETS = [0.25, 0.5, 1, 1.5, 2] as const
 
 export function PrevisEditor({
   project,
@@ -164,19 +231,34 @@ export function PrevisEditor({
   const [newSeqName, setNewSeqName] = useState('')
   const [importBoardId, setImportBoardId] = useState('')
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null)
+  const [selectedClipIds, setSelectedClipIds] = useState<string[]>([])
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null)
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('clip')
   const [status, setStatus] = useState('')
 
   // Playback & timeline UI state
   const [playing, setPlaying] = useState(false)
+  const [playRate, setPlayRate] = useState(1)
   const [playheadSec, setPlayheadSec] = useState(0)
   const [loop, setLoop] = useState(false)
   const [snapEnabled, setSnapEnabled] = useState(true)
   const [showBurnIn, setShowBurnIn] = useState(true)
+  const [guideOverlay, setGuideOverlay] = useState<MonitorGuideMode>('none')
+  const [slipMode, setSlipMode] = useState(false)
+  const [rippleTrim, setRippleTrim] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [mediaRevision, setMediaRevision] = useState(0)
+  const [waveformsByHash, setWaveformsByHash] = useState<Record<string, number[]>>({})
+  const [audioPeakLevel, setAudioPeakLevel] = useState(0)
   const [dragState, setDragState] = useState<DragState | null>(null)
+
+  // Source bin preview Mark In / Out state
+  const binPlayerRef = useRef<HTMLMediaElement | null>(null)
+  const [binCurrentSec, setBinCurrentSec] = useState(0)
+  const [binDurationSec, setBinDurationSec] = useState(0)
+  const [binInSec, setBinInSec] = useState<number | null>(null)
+  const [binOutSec, setBinOutSec] = useState<number | null>(null)
 
   // Quick pre-vis capture state (keeps field capture parity)
   const [captureTitle, setCaptureTitle] = useState('')
@@ -188,7 +270,8 @@ export function PrevisEditor({
   const [markerLabel, setMarkerLabel] = useState('')
   const [markerNotes, setMarkerNotes] = useState('')
 
-  // Screening video export options
+  // Export options
+  const [exportRangeScope, setExportRangeScope] = useState<ExportRangeScope>('full')
   const [videoFormat, setVideoFormat] = useState<ScreeningVideoFormat>('auto')
   const [videoResolution, setVideoResolution] = useState<PrevisResolution>('1280x720')
   const [videoIncludeSlate, setVideoIncludeSlate] = useState(true)
@@ -198,18 +281,21 @@ export function PrevisEditor({
   const [exportProgress, setExportProgress] = useState(0)
   const [exportingNle, setExportingNle] = useState(false)
 
-  // Media / playback refs
+  // Media / playback refs (per-clip video instances prevent simultaneous same-file collisions)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
+  const audioAnalyserRef = useRef<AnalyserNode | null>(null)
   const decodedAudioRef = useRef<Map<string, AudioBuffer>>(new Map())
   const activeAudioNodesRef = useRef<AudioBufferSourceNode[]>([])
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
-  const videoCacheRef = useRef<Map<string, { video: HTMLVideoElement; url: string }>>(new Map())
+  const videoUrlByHashRef = useRef<Map<string, string>>(new Map())
+  const videoByClipIdRef = useRef<Map<string, { hash: string; video: HTMLVideoElement }>>(new Map())
   const rafRef = useRef<number | null>(null)
-  const playOriginRef = useRef<{ wallMs: number; timelineSec: number; rate: number }>({
+  const playOriginRef = useRef<{ wallMs: number; timelineSec: number; rate: number; stopAtSec: number | null }>({
     wallMs: 0,
     timelineSec: 0,
     rate: 1,
+    stopAtSec: null,
   })
   const renderAbortRef = useRef<AbortController | null>(null)
 
@@ -250,6 +336,25 @@ export function PrevisEditor({
     [activeSeq, selectedClipId],
   )
 
+  const validMultiSelection = useMemo(() => {
+    if (!activeSeq) return []
+    const existing = new Set(activeSeq.clips.map((c) => c.id))
+    const filtered = selectedClipIds.filter((id) => existing.has(id))
+    if (filtered.length > 0) return filtered
+    return selectedClipId && existing.has(selectedClipId) ? [selectedClipId] : []
+  }, [activeSeq, selectedClipId, selectedClipIds])
+
+  const activeInOut = useMemo(() => {
+    if (!activeSeq || typeof activeSeq.inSec !== 'number' || typeof activeSeq.outSec !== 'number') return null
+    if (activeSeq.outSec <= activeSeq.inSec) return null
+    return { inSec: activeSeq.inSec, outSec: activeSeq.outSec }
+  }, [activeSeq])
+
+  const sceneSummary = useMemo(
+    () => (activeSeq && project ? computeSceneRuntimeSummary(activeSeq, project) : []),
+    [activeSeq, project],
+  )
+
   const commitSequence = useCallback(
     (next: PrevisSequence) => {
       onCommand({
@@ -261,6 +366,8 @@ export function PrevisEditor({
           resolution: next.resolution,
           aspectRatio: next.aspectRatio,
           startTimecodeSec: next.startTimecodeSec,
+          inSec: typeof next.inSec === 'number' ? next.inSec : null,
+          outSec: typeof next.outSec === 'number' ? next.outSec : null,
           tracks: next.tracks,
           clips: next.clips,
           markers: next.markers,
@@ -270,6 +377,11 @@ export function PrevisEditor({
     },
     [onCommand],
   )
+
+  const selectSingleClip = useCallback((clipId: string | null) => {
+    setSelectedClipId(clipId)
+    setSelectedClipIds(clipId ? [clipId] : [])
+  }, [])
 
   const stopAudio = useCallback(() => {
     for (const node of activeAudioNodesRef.current) {
@@ -281,16 +393,18 @@ export function PrevisEditor({
       node.disconnect()
     }
     activeAudioNodesRef.current = []
+    setAudioPeakLevel(0)
   }, [])
 
   const pauseAllVideos = useCallback(() => {
-    for (const entry of videoCacheRef.current.values()) {
+    for (const entry of videoByClipIdRef.current.values()) {
       if (!entry.video.paused) entry.video.pause()
     }
   }, [])
 
   const stopPlayback = useCallback(() => {
     setPlaying(false)
+    setPlayRate(1)
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = null
@@ -299,15 +413,53 @@ export function PrevisEditor({
     pauseAllVideos()
   }, [pauseAllVideos, stopAudio])
 
+  const ensureAudioContext = useCallback(async (): Promise<AudioContext | null> => {
+    if (typeof window === 'undefined') return null
+    const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctor) return null
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new Ctor()
+      const analyser = audioCtxRef.current.createAnalyser()
+      analyser.fftSize = 256
+      analyser.connect(audioCtxRef.current.destination)
+      audioAnalyserRef.current = analyser
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      await audioCtxRef.current.resume().catch(() => undefined)
+    }
+    return audioCtxRef.current
+  }, [])
+
+  const getDecodedAudio = useCallback(
+    async (hash: string): Promise<AudioBuffer | null> => {
+      const existing = decodedAudioRef.current.get(hash)
+      if (existing) return existing
+      const ctx = await ensureAudioContext()
+      if (!ctx) return null
+      const stored = await getMedia(hash)
+      if (!stored) return null
+      // Guard against decoding huge video blobs on the main thread
+      if (stored.data.byteLength > 128 * 1024 * 1024) return null
+      try {
+        const buffer = await ctx.decodeAudioData(stored.data.slice(0))
+        decodedAudioRef.current.set(hash, buffer)
+        const peaks = extractWaveformPeaks(buffer, 32)
+        setWaveformsByHash((prev) => (prev[hash] ? prev : { ...prev, [hash]: peaks }))
+        return buffer
+      } catch {
+        return null
+      }
+    },
+    [ensureAudioContext],
+  )
+
   const startAudioFrom = useCallback(
-    async (seq: PrevisSequence, offsetSec: number) => {
+    async (seq: PrevisSequence, offsetSec: number, rate = 1) => {
       stopAudio()
-      if (typeof window === 'undefined') return
-      const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!Ctor) return
+      if (rate <= 0) return
       const trackById = new Map(seq.tracks.map((track) => [track.id, track]))
       const playableClips = seq.clips.filter((clip) => {
-        if (clip.muted || !clip.mediaHash) return false
+        if (clip.muted || clip.freezeFrame || clip.hasAudio === false || !clip.mediaHash) return false
         if (clip.kind !== 'audio' && clip.kind !== 'video') return false
         const track = trackById.get(clip.trackId)
         if (!track || !isTrackActive(seq, track)) return false
@@ -315,60 +467,55 @@ export function PrevisEditor({
       })
       if (playableClips.length === 0) return
 
-      if (!audioCtxRef.current) audioCtxRef.current = new Ctor()
-      const ctx = audioCtxRef.current
-      if (ctx.state === 'suspended') {
-        await ctx.resume().catch(() => undefined)
-      }
+      const ctx = await ensureAudioContext()
+      if (!ctx) return
+      const destination = audioAnalyserRef.current ?? ctx.destination
 
       const now = ctx.currentTime
       for (const clip of playableClips) {
-        const hash = clip.mediaHash!
-        let buffer = decodedAudioRef.current.get(hash)
-        if (!buffer) {
-          const stored = await getMedia(hash)
-          if (!stored) continue
-          try {
-            buffer = await ctx.decodeAudioData(stored.data.slice(0))
-            decodedAudioRef.current.set(hash, buffer)
-          } catch {
-            continue
-          }
-        }
+        const buffer = await getDecodedAudio(clip.mediaHash!)
+        if (!buffer) continue
         const track = trackById.get(clip.trackId)!
         const gainVal = Math.max(0, Math.min(2, (clip.volume ?? 1) * track.volume))
+        const clipSpeed = clipPlaybackSpeed(clip)
+        const effRate = Math.max(0.1, Math.min(8, clipSpeed * rate))
         const source = ctx.createBufferSource()
         source.buffer = buffer
+        source.playbackRate.value = effRate
         const gainNode = ctx.createGain()
         gainNode.gain.value = gainVal
         source.connect(gainNode)
-        gainNode.connect(ctx.destination)
+        gainNode.connect(destination)
 
         if (offsetSec >= clip.startSec) {
           const elapsedInClip = offsetSec - clip.startSec
-          const mediaOffset = clip.sourceInSec + elapsedInClip
-          const remaining = Math.min(clip.durationSec - elapsedInClip, Math.max(0, buffer.duration - mediaOffset))
-          if (remaining > 0.02) {
-            source.start(now, mediaOffset, remaining)
+          const mediaOffset = clip.sourceInSec + elapsedInClip * clipSpeed
+          const remainingTimeline = (clip.durationSec - elapsedInClip) / rate
+          const remainingSource = Math.max(0, buffer.duration - mediaOffset)
+          const playDur = Math.min(remainingTimeline * effRate, remainingSource)
+          if (playDur > 0.02) {
+            source.start(now, mediaOffset, playDur)
             activeAudioNodesRef.current.push(source)
           }
         } else {
-          const delay = clip.startSec - offsetSec
+          const delay = (clip.startSec - offsetSec) / rate
           const mediaOffset = clip.sourceInSec
-          const dur = Math.min(clip.durationSec, Math.max(0, buffer.duration - mediaOffset))
-          if (dur > 0.02) {
-            source.start(now + delay, mediaOffset, dur)
+          const remainingSource = Math.max(0, buffer.duration - mediaOffset)
+          const playDur = Math.min(clip.durationSec * clipSpeed, remainingSource)
+          if (playDur > 0.02) {
+            source.start(now + delay, mediaOffset, playDur)
             activeAudioNodesRef.current.push(source)
           }
         }
       }
     },
-    [stopAudio],
+    [ensureAudioContext, getDecodedAudio, stopAudio],
   )
 
-  // Clean up audio context, videos, and abort controllers on unmount
+  // Clean up audio context, per-clip videos, object URLs, and abort controllers on unmount
   useEffect(() => {
-    const videos = videoCacheRef.current
+    const videosByClip = videoByClipIdRef.current
+    const urlsByHash = videoUrlByHashRef.current
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       renderAbortRef.current?.abort()
@@ -376,88 +523,152 @@ export function PrevisEditor({
       if (audioCtxRef.current) {
         void audioCtxRef.current.close().catch(() => undefined)
         audioCtxRef.current = null
+        audioAnalyserRef.current = null
       }
-      for (const entry of videos.values()) {
+      for (const entry of videosByClip.values()) {
         entry.video.pause()
-        URL.revokeObjectURL(entry.url)
+        entry.video.removeAttribute('src')
+        entry.video.load()
       }
-      videos.clear()
+      videosByClip.clear()
+      for (const url of urlsByHash.values()) {
+        URL.revokeObjectURL(url)
+      }
+      urlsByHash.clear()
     }
   }, [stopAudio])
 
-  // Preload image and video elements referenced by active sequence
+  // Preload image elements, per-clip video elements, and audio waveforms referenced by active sequence
   useEffect(() => {
     if (!activeSeq) return
     let cancelled = false
-    const neededHashes = new Set<string>()
+
+    const activeVideoClipIds = new Set<string>()
+    const neededImageHashes = new Set<string>()
+    const neededAudioHashes = new Set<string>()
+
     for (const clip of activeSeq.clips) {
-      if (clip.mediaHash && (clip.kind === 'image' || clip.kind === 'video')) {
-        neededHashes.add(clip.mediaHash)
+      if (!clip.mediaHash) continue
+      if (clip.kind === 'image') {
+        neededImageHashes.add(clip.mediaHash)
+      } else if (clip.kind === 'video') {
+        activeVideoClipIds.add(clip.id)
+      } else if (clip.kind === 'audio') {
+        neededAudioHashes.add(clip.mediaHash)
       }
     }
 
-    for (const hash of neededHashes) {
-      if (imageCacheRef.current.has(hash) || videoCacheRef.current.has(hash)) continue
+    // Prune stale per-clip video elements
+    for (const [cid, entry] of videoByClipIdRef.current.entries()) {
+      if (!activeVideoClipIds.has(cid)) {
+        entry.video.pause()
+        videoByClipIdRef.current.delete(cid)
+      }
+    }
+
+    // Load missing images
+    for (const hash of neededImageHashes) {
+      if (imageCacheRef.current.has(hash)) continue
       void getMedia(hash).then((stored) => {
         if (cancelled || !stored) return
-        const mime = stored.mime.toLowerCase()
-        if (mime.startsWith('image/')) {
-          const url = URL.createObjectURL(new Blob([stored.data], { type: stored.mime }))
-          const img = new Image()
-          img.onload = () => {
-            URL.revokeObjectURL(url)
-            if (cancelled) return
-            imageCacheRef.current.set(hash, img)
-            setMediaRevision((rev) => rev + 1)
-          }
-          img.onerror = () => URL.revokeObjectURL(url)
-          img.src = url
-        } else if (mime.startsWith('video/')) {
-          const url = URL.createObjectURL(new Blob([stored.data], { type: stored.mime }))
-          const video = document.createElement('video')
-          video.muted = true
-          video.playsInline = true
-          video.preload = 'auto'
-          video.onloadeddata = () => {
-            if (cancelled) {
-              URL.revokeObjectURL(url)
-              return
-            }
-            videoCacheRef.current.set(hash, { video, url })
-            setMediaRevision((rev) => rev + 1)
-          }
-          video.onerror = () => URL.revokeObjectURL(url)
-          video.src = url
-          video.load()
+        const url = URL.createObjectURL(new Blob([stored.data], { type: stored.mime }))
+        const img = new Image()
+        img.onload = () => {
+          URL.revokeObjectURL(url)
+          if (cancelled) return
+          imageCacheRef.current.set(hash, img)
+          setMediaRevision((rev) => rev + 1)
         }
+        img.onerror = () => URL.revokeObjectURL(url)
+        img.src = url
       })
     }
+
+    // Load per-clip video elements sharing blob URL per mediaHash (no collision on simultaneous layers!)
+    for (const clip of activeSeq.clips) {
+      if (clip.kind !== 'video' || !clip.mediaHash) continue
+      const existing = videoByClipIdRef.current.get(clip.id)
+      if (existing && existing.hash === clip.mediaHash) continue
+      const hash = clip.mediaHash
+      const clipId = clip.id
+      const attachWithUrl = (url: string) => {
+        if (cancelled) return
+        const video = document.createElement('video')
+        video.muted = true
+        video.playsInline = true
+        video.preload = 'auto'
+        video.onloadeddata = () => {
+          if (cancelled) return
+          videoByClipIdRef.current.set(clipId, { hash, video })
+          setMediaRevision((rev) => rev + 1)
+        }
+        video.src = url
+        video.load()
+      }
+      const cachedUrl = videoUrlByHashRef.current.get(hash)
+      if (cachedUrl) {
+        attachWithUrl(cachedUrl)
+      } else {
+        void getMedia(hash).then((stored) => {
+          if (cancelled || !stored) return
+          let url = videoUrlByHashRef.current.get(hash)
+          if (!url) {
+            url = URL.createObjectURL(new Blob([stored.data], { type: stored.mime }))
+            videoUrlByHashRef.current.set(hash, url)
+          }
+          attachWithUrl(url)
+        })
+      }
+    }
+
+    // Pre-extract lightweight waveforms for audio clips
+    for (const hash of neededAudioHashes) {
+      if (!decodedAudioRef.current.has(hash)) {
+        void getDecodedAudio(hash)
+      }
+    }
+
     return () => {
       cancelled = true
     }
-  }, [activeSeq])
+  }, [activeSeq, getDecodedAudio])
 
-  // Real-time playback tick
+  // Real-time playback tick + live peak audio level sampling
   useEffect(() => {
     if (!playing || !activeSeq) return
+    const sampleBuf = new Uint8Array(128)
     const tick = () => {
       if (totalSec <= 0) {
         stopPlayback()
         return
       }
-      const elapsed = ((performance.now() - playOriginRef.current.wallMs) / 1000) * playOriginRef.current.rate
-      const next = playOriginRef.current.timelineSec + elapsed
-      if (next >= totalSec) {
-        if (loop && playOriginRef.current.rate > 0) {
-          playOriginRef.current = { wallMs: performance.now(), timelineSec: 0, rate: playOriginRef.current.rate }
-          setPlayheadSec(0)
-          void startAudioFrom(activeSeq, 0)
+      const { wallMs, timelineSec, rate, stopAtSec } = playOriginRef.current
+      const elapsed = ((performance.now() - wallMs) / 1000) * rate
+      const next = timelineSec + elapsed
+      const limitEnd = stopAtSec ?? totalSec
+      const loopStart = stopAtSec !== null && activeInOut ? activeInOut.inSec : 0
+
+      if (audioAnalyserRef.current) {
+        audioAnalyserRef.current.getByteTimeDomainData(sampleBuf)
+        let peak = 0
+        for (let i = 0; i < sampleBuf.length; i += 1) {
+          const amp = Math.abs(sampleBuf[i]! - 128) / 128
+          if (amp > peak) peak = amp
+        }
+        setAudioPeakLevel(Math.min(1, peak * 1.4))
+      }
+
+      if (next >= limitEnd && rate > 0) {
+        if (loop) {
+          playOriginRef.current = { wallMs: performance.now(), timelineSec: loopStart, rate, stopAtSec }
+          setPlayheadSec(loopStart)
+          void startAudioFrom(activeSeq, loopStart, rate)
         } else {
-          setPlayheadSec(totalSec)
+          setPlayheadSec(limitEnd)
           stopPlayback()
           return
         }
-      } else if (next < 0) {
+      } else if (next < 0 && rate < 0) {
         setPlayheadSec(0)
         stopPlayback()
         return
@@ -473,30 +684,41 @@ export function PrevisEditor({
         rafRef.current = null
       }
     }
-  }, [activeSeq, loop, playing, startAudioFrom, stopPlayback, totalSec])
+  }, [activeInOut, activeSeq, loop, playing, startAudioFrom, stopPlayback, totalSec])
 
-  // Composite Program Monitor canvas whenever playhead, sequence, or loaded media updates
+  // Composite Program Monitor canvas whenever playhead, sequence, guides, or loaded media updates
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !activeSeq || !project) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
+    const videosByClipId = new Map<string, HTMLVideoElement>()
     const videosByHash = new Map<string, HTMLVideoElement>()
-    for (const [hash, entry] of videoCacheRef.current.entries()) {
-      videosByHash.set(hash, entry.video)
+    for (const [cid, entry] of videoByClipIdRef.current.entries()) {
+      videosByClipId.set(cid, entry.video)
+      if (!videosByHash.has(entry.hash)) videosByHash.set(entry.hash, entry.video)
     }
 
     const layers = activeVideoClipsAt(activeSeq, clampedPlayhead)
-    const activeHashes = new Set<string>()
+    const activeClipIds = new Set<string>()
     for (const layer of layers) {
       if (layer.clip.kind === 'video' && layer.clip.mediaHash) {
-        activeHashes.add(layer.clip.mediaHash)
-        const vid = videosByHash.get(layer.clip.mediaHash)
+        activeClipIds.add(layer.clip.id)
+        const vid = videosByClipId.get(layer.clip.id) ?? videosByHash.get(layer.clip.mediaHash)
         if (vid && vid.readyState >= 1) {
+          const speed = clipPlaybackSpeed(layer.clip)
           const drift = Math.abs(vid.currentTime - layer.sourceSec)
-          if (playing) {
-            if (drift > 0.35) {
+          if (playing && playRate > 0 && !layer.clip.freezeFrame && speed > 0) {
+            const targetRate = Math.max(0.1, Math.min(8, speed * playRate))
+            if (Math.abs(vid.playbackRate - targetRate) > 0.02) {
+              try {
+                vid.playbackRate = targetRate
+              } catch {
+                // Ignore browser rate limits
+              }
+            }
+            if (drift > 0.3) {
               try {
                 vid.currentTime = Math.max(0, Math.min(vid.duration || layer.sourceSec, layer.sourceSec))
               } catch {
@@ -517,8 +739,8 @@ export function PrevisEditor({
         }
       }
     }
-    for (const [hash, vid] of videosByHash.entries()) {
-      if (!activeHashes.has(hash) && !vid.paused) {
+    for (const [cid, vid] of videosByClipId.entries()) {
+      if (!activeClipIds.has(cid) && !vid.paused) {
         vid.pause()
       }
     }
@@ -534,11 +756,13 @@ export function PrevisEditor({
       timeSec: clampedPlayhead,
       imagesByHash: imageCacheRef.current,
       videosByHash,
+      videosByClipId,
       showBurnIn,
+      guideOverlay,
       uiFont,
       scriptFont,
     })
-  }, [activeSeq, clampedPlayhead, mediaRevision, playing, project, sceneLabels, showBurnIn])
+  }, [activeSeq, clampedPlayhead, guideOverlay, mediaRevision, playRate, playing, project, sceneLabels, showBurnIn])
 
   const seekTo = useCallback(
     (nextSec: number) => {
@@ -546,27 +770,51 @@ export function PrevisEditor({
       const target = snapToFrame(Math.max(0, Math.min(Math.max(totalSec, timelineSpanSec), nextSec)), activeSeq.fps)
       setPlayheadSec(target)
       if (playing) {
-        playOriginRef.current = { wallMs: performance.now(), timelineSec: target, rate: playOriginRef.current.rate }
-        void startAudioFrom(activeSeq, target)
+        playOriginRef.current = {
+          wallMs: performance.now(),
+          timelineSec: target,
+          rate: playOriginRef.current.rate,
+          stopAtSec: playOriginRef.current.stopAtSec,
+        }
+        void startAudioFrom(activeSeq, target, playOriginRef.current.rate)
       }
     },
     [activeSeq, playing, startAudioFrom, timelineSpanSec, totalSec],
   )
 
   const togglePlay = useCallback(
-    (rate = 1) => {
+    (requestedRate = 1, shuttleStep = false, rangeOverride?: { inSec: number; outSec: number } | null) => {
       if (!activeSeq) return
-      if (playing && playOriginRef.current.rate === rate) {
+      if (totalSec <= 0) return
+
+      if (!shuttleStep && !rangeOverride && playing && playOriginRef.current.rate === requestedRate) {
         stopPlayback()
         return
       }
-      if (totalSec <= 0) return
-      const startAt = clampedPlayhead >= totalSec && rate > 0 ? 0 : clampedPlayhead
+
+      let nextRate = requestedRate
+      if (shuttleStep && playing) {
+        const cur = playOriginRef.current.rate
+        if (requestedRate > 0 && cur > 0) {
+          nextRate = cur >= 4 ? 1 : cur * 2
+        } else if (requestedRate < 0 && cur < 0) {
+          nextRate = cur <= -4 ? -1 : cur * 2
+        }
+      }
+
+      const startAt = rangeOverride
+        ? rangeOverride.inSec
+        : clampedPlayhead >= totalSec && nextRate > 0
+          ? 0
+          : clampedPlayhead
+      const stopAtSec = rangeOverride ? rangeOverride.outSec : null
+
       setPlayheadSec(startAt)
-      playOriginRef.current = { wallMs: performance.now(), timelineSec: startAt, rate }
+      setPlayRate(nextRate)
+      playOriginRef.current = { wallMs: performance.now(), timelineSec: startAt, rate: nextRate, stopAtSec }
       setPlaying(true)
-      if (rate === 1) {
-        void startAudioFrom(activeSeq, startAt)
+      if (nextRate > 0) {
+        void startAudioFrom(activeSeq, startAt, nextRate)
       } else {
         stopAudio()
       }
@@ -582,9 +830,9 @@ export function PrevisEditor({
       return
     }
     commitSequence(result.sequence)
-    if (result.lastRightId) setSelectedClipId(result.lastRightId)
+    if (result.lastRightId) selectSingleClip(result.lastRightId)
     setStatus(fill(copy.previsSplitDone, { count: String(result.splitCount) }))
-  }, [activeSeq, clampedPlayhead, commitSequence, selectedClipId])
+  }, [activeSeq, clampedPlayhead, commitSequence, selectSingleClip, selectedClipId])
 
   const handleQuickMarker = useCallback(() => {
     if (!activeSeq) return
@@ -595,7 +843,90 @@ export function PrevisEditor({
     setStatus(`Marker "${label}" placed at ${formatSmpteTimecode(clampedPlayhead, activeSeq.fps, activeSeq.startTimecodeSec)}.`)
   }, [activeSeq, clampedPlayhead, commitSequence, markerLabel, markerNotes])
 
-  // NLE Keyboard Shortcuts (Space, J/K/L, Arrows, S, M, Delete)
+  const handleMarkTimelineIn = useCallback(() => {
+    if (!activeSeq) return
+    const nextIn = snapToFrame(clampedPlayhead, activeSeq.fps)
+    const nextOut =
+      typeof activeSeq.outSec === 'number' && activeSeq.outSec > nextIn ? activeSeq.outSec : Math.max(nextIn + oneFrameSec(activeSeq.fps), totalSec)
+    commitSequence({ ...activeSeq, inSec: nextIn, outSec: snapToFrame(nextOut, activeSeq.fps) })
+    setStatus(`Marked In at ${formatSmpteTimecode(nextIn, activeSeq.fps, activeSeq.startTimecodeSec)}.`)
+  }, [activeSeq, clampedPlayhead, commitSequence, totalSec])
+
+  const handleMarkTimelineOut = useCallback(() => {
+    if (!activeSeq) return
+    const nextOut = snapToFrame(clampedPlayhead, activeSeq.fps)
+    const nextIn = typeof activeSeq.inSec === 'number' && activeSeq.inSec < nextOut ? activeSeq.inSec : 0
+    commitSequence({ ...activeSeq, inSec: snapToFrame(nextIn, activeSeq.fps), outSec: nextOut })
+    setStatus(`Marked Out at ${formatSmpteTimecode(nextOut, activeSeq.fps, activeSeq.startTimecodeSec)}.`)
+  }, [activeSeq, clampedPlayhead, commitSequence])
+
+  const handleClearTimelineInOut = useCallback(() => {
+    if (!activeSeq) return
+    const cleared = { ...activeSeq }
+    delete cleared.inSec
+    delete cleared.outSec
+    commitSequence(cleared)
+    setExportRangeScope('full')
+    setStatus('Cleared timeline In/Out range.')
+  }, [activeSeq, commitSequence])
+
+  const handleJoinThroughEdit = useCallback(() => {
+    if (!activeSeq || !selectedClipId) return
+    const res = joinThroughEdit(activeSeq, selectedClipId)
+    if (!res.joinedClipId) {
+      setStatus(copy.previsJoinNoneStatus)
+      return
+    }
+    commitSequence(res.sequence)
+    selectSingleClip(res.joinedClipId)
+    setStatus(copy.previsJoinedStatus)
+  }, [activeSeq, commitSequence, selectSingleClip, selectedClipId])
+
+  const handleFreezeFrame = useCallback(() => {
+    if (!activeSeq) return
+    const targetId =
+      selectedClipId ??
+      activeVideoClipsAt(activeSeq, clampedPlayhead).slice(-1)[0]?.clip.id ??
+      null
+    if (!targetId) return
+    const res = createFreezeFrameAtPlayhead(activeSeq, targetId, clampedPlayhead, 2, { respectSyncLock: true })
+    if (!res.holdClipId) {
+      setStatus('Move the playhead onto a video or image clip to insert a freeze frame.')
+      return
+    }
+    commitSequence(res.sequence)
+    selectSingleClip(res.holdClipId)
+    setStatus(copy.previsFreezeInsertedStatus)
+  }, [activeSeq, clampedPlayhead, commitSequence, selectSingleClip, selectedClipId])
+
+  const handleDetachAudio = useCallback(() => {
+    if (!activeSeq || !selectedClip) return
+    const res = detachAudioFromClip(activeSeq, selectedClip.id)
+    if (!res.audioClipId) {
+      setStatus('Select a video clip with audio to detach for J/L cuts.')
+      return
+    }
+    commitSequence(res.sequence)
+    selectSingleClip(res.audioClipId)
+    setStatus(fill(copy.previsAudioDetachedStatus, { name: selectedClip.name }))
+  }, [activeSeq, commitSequence, selectSingleClip, selectedClip])
+
+  const handleNormalizeSelectedClip = useCallback(async () => {
+    if (!activeSeq || !selectedClip || !selectedClip.mediaHash) return
+    const buffer = await getDecodedAudio(selectedClip.mediaHash)
+    if (!buffer) {
+      setStatus('Could not decode audio stream for normalization.')
+      return
+    }
+    const nextVol = computeBufferNormalizeGain(buffer)
+    commitSequence({
+      ...activeSeq,
+      clips: activeSeq.clips.map((c) => (c.id === selectedClip.id ? { ...c, volume: nextVol, muted: false } : c)),
+    })
+    setStatus(fill(copy.previsNormalizedStatus, { name: selectedClip.name, pct: String(Math.round(nextVol * 100)) }))
+  }, [activeSeq, commitSequence, getDecodedAudio, selectedClip])
+
+  // NLE Keyboard Shortcuts (Space, J/K/L 1x/2x/4x, Arrows, I/O, ,/., Shift+Z, S, M, Delete/Shift+Delete)
   useEffect(() => {
     if (!activeSeq) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -620,10 +951,10 @@ export function PrevisEditor({
         stopPlayback()
       } else if (key === 'l') {
         event.preventDefault()
-        togglePlay(1)
+        togglePlay(1, true)
       } else if (key === 'j') {
         event.preventDefault()
-        togglePlay(-1)
+        togglePlay(-1, true)
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault()
         stopPlayback()
@@ -650,10 +981,37 @@ export function PrevisEditor({
       } else if (key === 'm') {
         event.preventDefault()
         handleQuickMarker()
-      } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedClipId) {
+      } else if (key === 'i') {
         event.preventDefault()
-        commitSequence(deleteClip(activeSeq, selectedClipId, event.shiftKey ? 'ripple' : 'lift'))
-        setSelectedClipId(null)
+        handleMarkTimelineIn()
+      } else if (key === 'o') {
+        event.preventDefault()
+        handleMarkTimelineOut()
+      } else if (event.shiftKey && key === 'z') {
+        event.preventDefault()
+        setZoom(1)
+      } else if ((event.key === ',' || event.key === '.') && validMultiSelection.length > 0) {
+        event.preventDefault()
+        const step = oneFrameSec(activeSeq.fps) * (event.key === '.' ? 1 : -1)
+        const next =
+          validMultiSelection.length > 1
+            ? moveClipsBatch(activeSeq, validMultiSelection, step)
+            : moveClip(
+                activeSeq,
+                validMultiSelection[0]!,
+                activeSeq.clips.find((c) => c.id === validMultiSelection[0]!)?.trackId ?? '',
+                (activeSeq.clips.find((c) => c.id === validMultiSelection[0]!)?.startSec ?? 0) + step,
+              )
+        commitSequence(next)
+      } else if ((event.key === 'Delete' || event.key === 'Backspace') && validMultiSelection.length > 0) {
+        event.preventDefault()
+        const mode = event.shiftKey ? 'ripple' : 'lift'
+        const next =
+          validMultiSelection.length > 1
+            ? deleteClipsBatch(activeSeq, validMultiSelection, mode, { respectSyncLock: true })
+            : deleteClip(activeSeq, validMultiSelection[0]!, mode, { respectSyncLock: true })
+        commitSequence(next)
+        selectSingleClip(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -662,42 +1020,72 @@ export function PrevisEditor({
     activeSeq,
     clampedPlayhead,
     commitSequence,
+    handleMarkTimelineIn,
+    handleMarkTimelineOut,
     handleQuickMarker,
     handleRazorSplit,
     seekTo,
-    selectedClipId,
+    selectSingleClip,
     stopPlayback,
     togglePlay,
     totalSec,
+    validMultiSelection,
   ])
 
-  // Global pointer listeners for smooth timeline clip drag & trim
+  // Global pointer listeners for clip move (incl. cross-track & batch), trim (normal/ripple), and slip.
+  // Only commits undo history if the pointer actually moved!
   useEffect(() => {
     if (!dragState) return
     const onMove = (event: PointerEvent) => {
       const dx = event.clientX - dragState.originClientX
-      const deltaSec = (dx / Math.max(1, dragState.laneWidth)) * dragState.spanSec
       const baseSeq = storedActiveSeq
       if (!baseSeq) return
+
+      // Resolve vertical cross-track target for single-clip move
+      let targetTrackId = dragState.initialTrackId
+      if (dragState.mode === 'move' && dragState.batchIds.length <= 1 && typeof document.elementsFromPoint === 'function') {
+        const els = document.elementsFromPoint(event.clientX, event.clientY)
+        const laneEl = els.find((el) => el instanceof HTMLElement && el.dataset.trackId) as HTMLElement | undefined
+        if (laneEl?.dataset.trackId) {
+          targetTrackId = laneEl.dataset.trackId
+        }
+      }
+
+      const crossedThreshold = dragState.moved || Math.abs(dx) >= 3 || targetTrackId !== dragState.initialTrackId
+      if (!crossedThreshold) return
+
+      const deltaSec = (dx / Math.max(1, dragState.laneWidth)) * dragState.spanSec
       let next = baseSeq
       if (dragState.mode === 'move') {
-        const targets = snapEnabled ? collectSnapTargets(baseSeq, dragState.clipId, clampedPlayhead) : []
-        const snapThresh = Math.max(0.15, dragState.spanSec * 0.015)
-        next = moveClip(baseSeq, dragState.clipId, dragState.initialTrackId, dragState.initialStartSec + deltaSec, {
-          snapThresholdSec: snapEnabled ? snapThresh : 0,
-          snapTargets: targets,
-        })
+        if (dragState.batchIds.length > 1) {
+          next = moveClipsBatch(baseSeq, dragState.batchIds, deltaSec)
+        } else {
+          const targets = snapEnabled ? collectSnapTargets(baseSeq, dragState.clipId, clampedPlayhead) : []
+          const snapThresh = Math.max(0.15, dragState.spanSec * 0.015)
+          next = moveClip(baseSeq, dragState.clipId, targetTrackId, dragState.initialStartSec + deltaSec, {
+            snapThresholdSec: snapEnabled ? snapThresh : 0,
+            snapTargets: targets,
+          })
+        }
       } else if (dragState.mode === 'trim-start') {
         next = trimClipStart(baseSeq, dragState.clipId, dragState.initialStartSec + deltaSec)
       } else if (dragState.mode === 'trim-end') {
-        next = trimClipEnd(baseSeq, dragState.clipId, dragState.initialDurationSec + deltaSec)
+        next = dragState.ripple
+          ? rippleTrimClipEnd(baseSeq, dragState.clipId, dragState.initialDurationSec + deltaSec, {
+              respectSyncLock: true,
+            })
+          : trimClipEnd(baseSeq, dragState.clipId, dragState.initialDurationSec + deltaSec)
+      } else if (dragState.mode === 'slip') {
+        next = slipClip(baseSeq, dragState.clipId, deltaSec)
       }
-      setDragState((current) => (current ? { ...current, preview: next } : null))
+      setDragState((current) => (current ? { ...current, moved: true, preview: next } : null))
     }
     const onUp = () => {
-      const finalPreview = dragState.preview
+      const { moved, preview } = dragState
       setDragState(null)
-      commitSequence(finalPreview)
+      if (moved) {
+        commitSequence(preview)
+      }
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp, { once: true })
@@ -729,7 +1117,7 @@ export function PrevisEditor({
     setActiveSeqId(created.id)
     setNewSeqName('')
     setPlayheadSec(0)
-    setSelectedClipId(null)
+    selectSingleClip(null)
     setStatus(`Created sequence "${created.name}".`)
   }
 
@@ -747,6 +1135,7 @@ export function PrevisEditor({
         trackId: trackIdMap.get(clip.trackId)!,
         ...(clip.transitionIn ? { transitionIn: { ...clip.transitionIn } } : {}),
         ...(clip.transitionOut ? { transitionOut: { ...clip.transitionOut } } : {}),
+        ...(clip.versions ? { versions: clip.versions.map((ver) => ({ ...ver })) } : {}),
       })),
       markers: activeSeq.markers.map((marker) => ({ ...marker, id: newId() })),
     }
@@ -762,7 +1151,7 @@ export function PrevisEditor({
     onCommand({ type: 'add-previs-sequence', sequence: imported })
     setActiveSeqId(imported.id)
     setPlayheadSec(0)
-    setSelectedClipId(imported.clips[0]?.id ?? null)
+    selectSingleClip(imported.clips[0]?.id ?? null)
     setStatus(`Imported "${board.name}" (${imported.clips.length} clips).`)
   }
 
@@ -832,11 +1221,11 @@ export function PrevisEditor({
         targetTrack = tracksOfKind(nextSeq, trackKind).slice(-1)[0]!
       }
 
-      const probedDur =
+      const probed =
         kind === 'video' || kind === 'audio'
-          ? await probeMediaDuration(file, kind)
-          : DEFAULT_STILL_DURATION_SEC
-      const dur = snapToFrame(Math.max(0.5, probedDur), nextSeq.fps)
+          ? await probeMediaFileInfo(file, kind)
+          : { durationSec: DEFAULT_STILL_DURATION_SEC }
+      const dur = snapToFrame(Math.max(0.5, probed.durationSec), nextSeq.fps)
       const clipId = newId()
       const clip: PrevisClip = {
         id: clipId,
@@ -845,6 +1234,7 @@ export function PrevisEditor({
         kind,
         mediaHash: stored.hash,
         ...(kind === 'video' || kind === 'audio' ? { sourceDurationSec: dur } : {}),
+        ...(typeof probed.hasAudio === 'boolean' ? { hasAudio: probed.hasAudio } : {}),
         sourceInSec: 0,
         startSec: trackEndSec(nextSeq, targetTrack.id),
         durationSec: dur,
@@ -867,7 +1257,7 @@ export function PrevisEditor({
     )
     onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
     if (lastAddedId) {
-      setSelectedClipId(lastAddedId)
+      selectSingleClip(lastAddedId)
       setInspectorTab('clip')
     }
     setStatus(`Added ${files.length} clip${files.length === 1 ? '' : 's'} to ${nextSeq.name}.`)
@@ -902,24 +1292,21 @@ export function PrevisEditor({
       lastIdeaId = ideaId
     }
     onCommand(commands.length === 1 ? commands[0]! : { type: 'batch', commands })
-    if (lastIdeaId) setSelectedBinId(lastIdeaId)
+    if (lastIdeaId) {
+      setSelectedBinId(lastIdeaId)
+      setBinInSec(null)
+      setBinOutSec(null)
+    }
     setStatus(fill(copy.previsTestFootageImported, { count: String(files.length) }))
   }
 
-  async function addClipFromBin(options: {
-    name: string
-    kind: PrevisClipKind
-    mediaHash?: string
-    sceneId?: string
-    shotNumber?: string
-    shotSize?: string
-    notes?: string
-    slateText?: string
-    durationSec?: number
-    storyboardFrameId?: string
-    ideaId?: string
-    targetTrackId?: string
-  }) {
+  async function addClipFromBin(
+    options: BinDragPayload & {
+      targetTrackId?: string
+      placement?: 'append' | 'insert' | 'overwrite'
+      atSec?: number
+    },
+  ) {
     const { seq, isNew } = ensureSequenceForAdd()
     let nextSeq = seq
     const desiredTrackKind = options.kind === 'audio' ? 'audio' : 'video'
@@ -931,41 +1318,82 @@ export function PrevisEditor({
       targetTrack = tracksOfKind(nextSeq, desiredTrackKind).slice(-1)[0]!
     }
     const clipId = newId()
-    const probedDur =
+    const probed =
+      options.mediaHash && (options.kind === 'video' || options.kind === 'audio')
+        ? await probeStoredMediaInfo(options.mediaHash, options.kind)
+        : null
+    const sourceIn = snapToFrame(Math.max(0, options.sourceInSec ?? 0), nextSeq.fps)
+    const rawDur =
       options.durationSec ??
-      (options.mediaHash && (options.kind === 'video' || options.kind === 'audio')
-        ? await probeStoredMediaDuration(options.mediaHash, options.kind)
-        : DEFAULT_STILL_DURATION_SEC)
-    const dur = snapToFrame(Math.max(oneFrameSec(nextSeq.fps), probedDur), nextSeq.fps)
+      (probed ? Math.max(oneFrameSec(nextSeq.fps), probed.durationSec - sourceIn) : DEFAULT_STILL_DURATION_SEC)
+    const dur = snapToFrame(Math.max(oneFrameSec(nextSeq.fps), rawDur), nextSeq.fps)
+    const sourceDurationSec =
+      probed && (options.kind === 'video' || options.kind === 'audio')
+        ? snapToFrame(Math.max(dur, probed.durationSec), nextSeq.fps)
+        : undefined
+    const placement = options.placement ?? 'append'
+    const startSec =
+      placement === 'append'
+        ? trackEndSec(nextSeq, targetTrack.id)
+        : snapToFrame(Math.max(0, options.atSec ?? clampedPlayhead), nextSeq.fps)
+
     const clip: PrevisClip = {
       id: clipId,
       trackId: targetTrack.id,
       name: options.name.trim() || copy.previsSlateDefaultTitle,
       kind: options.kind,
       ...(options.mediaHash ? { mediaHash: options.mediaHash } : {}),
-      ...(options.kind === 'video' || options.kind === 'audio' ? { sourceDurationSec: dur } : {}),
-      sourceInSec: 0,
-      startSec: trackEndSec(nextSeq, targetTrack.id),
+      ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
+      ...(probed && typeof probed.hasAudio === 'boolean' ? { hasAudio: probed.hasAudio } : {}),
+      sourceInSec: sourceIn,
+      startSec,
       durationSec: Math.max(oneFrameSec(nextSeq.fps), dur),
       ...(options.sceneId ? { sceneId: options.sceneId } : {}),
       ...(options.shotNumber ? { shotNumber: options.shotNumber } : {}),
       ...(options.shotSize ? { shotSize: options.shotSize } : {}),
-      notes: options.notes ?? '',
+      notes: options.notes === 'Pre-vis test footage attached' ? '' : options.notes ?? '',
       ...(options.slateText ? { slateText: options.slateText } : {}),
       ...(options.storyboardFrameId ? { storyboardFrameId: options.storyboardFrameId } : {}),
       ...(options.ideaId ? { ideaId: options.ideaId } : {}),
       ...(options.kind === 'audio' || options.kind === 'video' ? { volume: 1, muted: false } : {}),
       ...(options.kind !== 'audio' ? { opacity: 1, scale: 1 } : {}),
     }
-    nextSeq = { ...nextSeq, clips: [...nextSeq.clips, clip] }
+
+    nextSeq = insertClipAtTime(nextSeq, clip, placement, { respectSyncLock: true })
     if (isNew) {
       onCommand({ type: 'add-previs-sequence', sequence: nextSeq })
     } else {
       commitSequence(nextSeq)
     }
-    setSelectedClipId(clipId)
+    selectSingleClip(clipId)
     setInspectorTab('clip')
-    setStatus(`Added "${clip.name}" to ${targetTrack.name}.`)
+    setStatus(
+      `${placement === 'insert' ? 'Inserted' : placement === 'overwrite' ? 'Overwrote' : 'Added'} "${clip.name}" on ${targetTrack.name}.`,
+    )
+  }
+
+  async function placeSelectedBinIdea(placement: 'insert' | 'overwrite') {
+    if (!project || !selectedBinIdea) return
+    const mediaRef = selectedBinIdea.mediaHash ? project.media[selectedBinIdea.mediaHash] : undefined
+    const kind = clipKindFromMime(mediaRef?.mime, Boolean(selectedBinIdea.mediaHash))
+    const srcIn = binInSec ?? 0
+    const markedDur =
+      binInSec !== null && binOutSec !== null && binOutSec > binInSec
+        ? binOutSec - binInSec
+        : undefined
+    await addClipFromBin({
+      name: selectedBinIdea.title,
+      kind,
+      mediaHash: selectedBinIdea.mediaHash,
+      sceneId: selectedBinIdea.sceneId,
+      notes: selectedBinIdea.text,
+      slateText: kind === 'slate' ? selectedBinIdea.title : undefined,
+      ideaId: selectedBinIdea.id,
+      sourceInSec: srcIn,
+      durationSec: markedDur,
+      placement,
+      atSec: clampedPlayhead,
+    })
   }
 
   async function replaceSelectedClipFromBin(idea: {
@@ -986,15 +1414,17 @@ export function PrevisEditor({
       setStatus(copy.previsReplaceIncompatible)
       return
     }
-    const sourceDurationSec =
+    const probed =
       idea.mediaHash && (kind === 'video' || kind === 'audio')
-        ? await probeStoredMediaDuration(idea.mediaHash, kind)
-        : undefined
+        ? await probeStoredMediaInfo(idea.mediaHash, kind)
+        : null
     const next = replaceClipMedia(activeSeq, selectedClip.id, {
       name: idea.title,
       kind,
       mediaHash: idea.mediaHash,
-      sourceDurationSec,
+      sourceDurationSec: probed?.durationSec,
+      sourceInSec: selectedBinId === idea.id && binInSec !== null ? binInSec : 0,
+      hasAudio: probed?.hasAudio,
       ideaId: idea.id,
       notes: idea.text,
     })
@@ -1033,7 +1463,7 @@ export function PrevisEditor({
       onCommand({ type: 'add-previs-sequence', sequence })
       setActiveSeqId(sequence.id)
       setPlayheadSec(0)
-      setSelectedClipId(sequence.clips[0]?.id ?? null)
+      selectSingleClip(sequence.clips[0]?.id ?? null)
       setStatus(
         fill(copy.previsOtioImportedStatus, {
           name: sequence.name,
@@ -1073,7 +1503,7 @@ export function PrevisEditor({
   function startClipDrag(
     event: ReactPointerEvent<HTMLElement>,
     clip: PrevisClip,
-    mode: DragState['mode'],
+    requestedMode: 'move' | 'trim-start' | 'trim-end',
   ) {
     if (!activeSeq) return
     const track = activeSeq.tracks.find((item) => item.id === clip.trackId)
@@ -1082,19 +1512,77 @@ export function PrevisEditor({
     const lane = event.currentTarget.closest('.previs-track-lane')
     const rect = lane?.getBoundingClientRect()
     if (!rect || rect.width <= 0) return
-    setSelectedClipId(clip.id)
+
+    const isMultiClick = event.shiftKey || event.ctrlKey || event.metaKey
+    if (requestedMode === 'move' && isMultiClick) {
+      const nextIds = validMultiSelection.includes(clip.id)
+        ? validMultiSelection.filter((id) => id !== clip.id)
+        : [...validMultiSelection, clip.id]
+      setSelectedClipIds(nextIds)
+      setSelectedClipId(nextIds[nextIds.length - 1] ?? null)
+      setInspectorTab('clip')
+      return
+    }
+
+    const batchIds =
+      requestedMode === 'move' && validMultiSelection.length > 1 && validMultiSelection.includes(clip.id)
+        ? validMultiSelection
+        : [clip.id]
+
+    if (batchIds.length === 1) {
+      selectSingleClip(clip.id)
+    } else {
+      setSelectedClipId(clip.id)
+    }
     setInspectorTab('clip')
+
+    const isSlip =
+      requestedMode === 'move' &&
+      (slipMode || event.altKey) &&
+      (clip.kind === 'video' || clip.kind === 'audio')
+    const mode: DragState['mode'] = isSlip ? 'slip' : requestedMode
+
     setDragState({
       clipId: clip.id,
+      batchIds,
       mode,
+      ripple: requestedMode === 'trim-end' && (rippleTrim || event.shiftKey),
       originClientX: event.clientX,
       laneWidth: rect.width,
       spanSec: timelineSpanSec,
       initialStartSec: clip.startSec,
       initialDurationSec: clip.durationSec,
+      initialSourceInSec: clip.sourceInSec,
       initialTrackId: clip.trackId,
+      moved: false,
       preview: activeSeq,
     })
+  }
+
+  function handleBinDragStart(event: ReactDragEvent<HTMLElement>, payload: BinDragPayload) {
+    event.dataTransfer.setData(BIN_DRAG_MIME, JSON.stringify(payload))
+    event.dataTransfer.effectAllowed = 'copy'
+  }
+
+  function handleLaneDrop(event: ReactDragEvent<HTMLDivElement>, track: PrevisTrack) {
+    const raw = event.dataTransfer.getData(BIN_DRAG_MIME)
+    if (!raw || track.locked) return
+    event.preventDefault()
+    try {
+      const payload = JSON.parse(raw) as BinDragPayload
+      if (!clipCompatibleWithTrack(payload.kind, track.kind)) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      const frac = rect.width > 0 ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0
+      const dropSec = frac * timelineSpanSec
+      void addClipFromBin({
+        ...payload,
+        targetTrackId: track.id,
+        placement: 'overwrite',
+        atSec: dropSec,
+      })
+    } catch {
+      // Ignore malformed drop payload
+    }
   }
 
   function seekFromRulerPointer(event: ReactPointerEvent<HTMLDivElement>) {
@@ -1105,27 +1593,42 @@ export function PrevisEditor({
     seekTo(frac * timelineSpanSec)
   }
 
-  async function runNleExport(kind: 'bundle' | 'fcpxml' | 'premiere' | 'otio' | 'edl') {
-    if (!project || !activeSeq || exportingNle) return
+  function sequenceForExport(): PrevisSequence | null {
+    if (!activeSeq) return null
+    if (exportRangeScope === 'inout' && activeInOut) {
+      return sliceSequenceToRange(activeSeq, activeInOut.inSec, activeInOut.outSec)
+    }
+    return activeSeq
+  }
+
+  async function runNleExport(kind: 'bundle' | 'timelines' | 'fcpxml' | 'premiere' | 'otio' | 'edl' | 'spotting') {
+    const targetSeq = sequenceForExport()
+    if (!project || !targetSeq || exportingNle) return
     setExportingNle(true)
     markExporting(true)
     try {
       let result: 'saved' | 'aborted' = 'aborted'
       if (kind === 'bundle') {
-        result = await saveNleBundleZip(project, activeSeq)
+        result = await saveNleBundleZip(project, targetSeq, { includeMedia: true })
+        if (result === 'saved') setStatus(copy.previsBundleSaved)
+      } else if (kind === 'timelines') {
+        result = await saveNleBundleZip(project, targetSeq, { includeMedia: false })
         if (result === 'saved') setStatus(copy.previsBundleSaved)
       } else if (kind === 'fcpxml') {
-        result = await saveFcpxmlFile(exportFcpxml(project, activeSeq), project.title, activeSeq.name)
+        result = await saveFcpxmlFile(exportFcpxml(project, targetSeq), project.title, targetSeq.name)
         if (result === 'saved') setStatus(copy.previsExportSaved)
       } else if (kind === 'premiere') {
-        result = await savePremiereXmlFile(exportPremiereXml(project, activeSeq), project.title, activeSeq.name)
+        result = await savePremiereXmlFile(exportPremiereXml(project, targetSeq), project.title, targetSeq.name)
         if (result === 'saved') setStatus(copy.previsExportSaved)
       } else if (kind === 'otio') {
-        result = await saveOtioFile(exportOtio(project, activeSeq), project.title, activeSeq.name)
+        result = await saveOtioFile(exportOtio(project, targetSeq), project.title, targetSeq.name)
         if (result === 'saved') setStatus(copy.previsExportSaved)
       } else if (kind === 'edl') {
-        result = await savePrevisEdlFile(exportPrevisEdl(project, activeSeq), project.title, activeSeq.name)
+        result = await savePrevisEdlFile(exportPrevisEdl(project, targetSeq), project.title, targetSeq.name)
         if (result === 'saved') setStatus(copy.previsExportSaved)
+      } else if (kind === 'spotting') {
+        result = await saveMarkersSpottingCsv(exportMarkersSpottingCsv(project, targetSeq), project.title, targetSeq.name)
+        if (result === 'saved') setStatus(copy.previsSpottingCsvSaved)
       }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Export failed.')
@@ -1157,6 +1660,7 @@ export function PrevisEditor({
         includeSlate: videoIncludeSlate,
         includeBurnIn: videoIncludeBurnIn,
         includeAudio: videoIncludeAudio,
+        range: exportRangeScope === 'inout' ? activeInOut : null,
         onProgress: (frac) => setExportProgress(Math.round(frac * 100)),
         signal: controller.signal,
       })
@@ -1172,6 +1676,32 @@ export function PrevisEditor({
       renderAbortRef.current = null
       setExportingVideo(false)
       markExporting(false)
+    }
+  }
+
+  // Live drag HUD text while dragging, trimming, or slipping
+  let dragHudText: string | null = null
+  if (dragState && dragState.moved && activeSeq) {
+    const clip = activeSeq.clips.find((c) => c.id === dragState.clipId)
+    if (clip) {
+      const startTc = formatSmpteTimecode(clip.startSec, activeSeq.fps, activeSeq.startTimecodeSec)
+      const durTc = formatSmpteTimecode(clip.durationSec, activeSeq.fps, 0)
+      if (dragState.mode === 'slip') {
+        const deltaFrames = secToFrames(Math.abs(clip.sourceInSec - dragState.initialSourceInSec), activeSeq.fps)
+        const sign = clip.sourceInSec >= dragState.initialSourceInSec ? '+' : '-'
+        dragHudText = `SLIP · Src In ${formatSmpteTimecode(clip.sourceInSec, activeSeq.fps, 0)} (${sign}${deltaFrames}f)`
+      } else if (dragState.mode === 'trim-start' || dragState.mode === 'trim-end') {
+        const deltaSec = clip.durationSec - dragState.initialDurationSec
+        const deltaFrames = secToFrames(Math.abs(deltaSec), activeSeq.fps)
+        const sign = deltaSec >= 0 ? '+' : '-'
+        dragHudText = `${dragState.ripple ? 'RIPPLE TRIM' : 'TRIM'} · ${startTc} · Dur ${durTc} (${sign}${deltaFrames}f)`
+      } else {
+        const deltaSec = clip.startSec - dragState.initialStartSec
+        const deltaFrames = secToFrames(Math.abs(deltaSec), activeSeq.fps)
+        const sign = deltaSec >= 0 ? '+' : '-'
+        const batchTag = dragState.batchIds.length > 1 ? ` (${dragState.batchIds.length} clips)` : ''
+        dragHudText = `MOVE${batchTag} · ${startTc} (${sign}${deltaFrames}f)`
+      }
     }
   }
 
@@ -1224,7 +1754,7 @@ export function PrevisEditor({
                 onChange={(event) => {
                   stopPlayback()
                   setActiveSeqId(event.target.value)
-                  setSelectedClipId(null)
+                  selectSingleClip(null)
                   setPlayheadSec(0)
                 }}
               >
@@ -1245,7 +1775,7 @@ export function PrevisEditor({
                 stopPlayback()
                 onCommand({ type: 'remove-previs-sequence', sequenceId: activeSeq.id })
                 setActiveSeqId('')
-                setSelectedClipId(null)
+                selectSingleClip(null)
               }}
             >
               {copy.previsDeleteSequence}
@@ -1290,7 +1820,7 @@ export function PrevisEditor({
 
       {/* Upper 3-column workbench */}
       <div className="previs-workbench">
-        {/* Left: Media Bin & Quick Field Capture */}
+        {/* Left: Media Bin & Source Preview */}
         <aside className="previs-bin" aria-label={copy.previsBinHeading}>
           <h2>{copy.previsBinHeading}</h2>
 
@@ -1328,56 +1858,7 @@ export function PrevisEditor({
             </button>
           </div>
 
-          {/* Quick Pre-vis Capture Form (preserves field capture parity & UX2 workflow) */}
-          <form
-            className="previs-capture-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              saveCapturePrevis()
-            }}
-          >
-            <label>
-              {copy.capturePrevisTitle}
-              <input
-                type="text"
-                value={captureTitle}
-                placeholder="Shot 2A handheld push test"
-                onChange={(event) => setCaptureTitle(event.target.value)}
-              />
-            </label>
-            <label>
-              {copy.captureAttachScene}
-              <select
-                className="ui-select-pill"
-                value={captureSceneId}
-                onChange={(event) => setCaptureSceneId(event.target.value)}
-              >
-                <option value="">{copy.captureNoScene}</option>
-                {project.scenes.map((scene) => (
-                  <option key={scene.id} value={scene.id}>
-                    {`${scene.number} · ${scene.heading}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="ui-drop-tile">
-              <span>{captureMediaHash ? 'Media attached — replace' : copy.capturePrevisPickMedia}</span>
-              <input
-                type="file"
-                accept="image/*,video/*,audio/*"
-                aria-label={copy.capturePrevisPickMedia}
-                onChange={(event) => {
-                  void onPickCaptureMedia(event.target.files?.[0])
-                  event.target.value = ''
-                }}
-              />
-            </label>
-            <button type="submit" className="primary" disabled={captureTitle.trim().length === 0}>
-              {copy.capturePrevisSave}
-            </button>
-          </form>
-
-          {/* Bin: Test footage and captured pre-vis clips */}
+          {/* Bin: Test footage & captured pre-vis clips with Source In/Out preview */}
           {capturedPrevis.length > 0 ? (
             <div className="previs-bin-group">
               <h3>{`${copy.previsBinCaptured} (${capturedPrevis.length})`}</h3>
@@ -1387,7 +1868,50 @@ export function PrevisEditor({
                     hash={selectedBinIdea.mediaHash}
                     title={`${copy.previsBinPreview}: ${selectedBinIdea.title}`}
                     className="previs-bin-preview-player"
+                    mediaRef={binPlayerRef}
+                    onTimeUpdate={(cur, dur) => {
+                      setBinCurrentSec(cur)
+                      if (dur > 0) setBinDurationSec(dur)
+                    }}
                   />
+                  <div className="previs-bin-io-row">
+                    <button
+                      type="button"
+                      onClick={() => setBinInSec(Number(binCurrentSec.toFixed(2)))}
+                    >
+                      {copy.previsMarkIn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBinOutSec(Number(binCurrentSec.toFixed(2)))}
+                    >
+                      {copy.previsMarkOut}
+                    </button>
+                    {binInSec !== null || binOutSec !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBinInSec(null)
+                          setBinOutSec(null)
+                        }}
+                      >
+                        {copy.previsClearInOut}
+                      </button>
+                    ) : null}
+                  </div>
+                  {binInSec !== null || binOutSec !== null ? (
+                    <span className="previs-tc-chip">
+                      {`In ${formatSmpteTimecode(binInSec ?? 0, activeSeq?.fps ?? 24, 0)} → Out ${formatSmpteTimecode(binOutSec ?? binDurationSec, activeSeq?.fps ?? 24, 0)}`}
+                    </span>
+                  ) : null}
+                  <div className="previs-bin-io-row">
+                    <button type="button" onClick={() => void placeSelectedBinIdea('insert')}>
+                      {copy.previsInsertAtPlayhead}
+                    </button>
+                    <button type="button" onClick={() => void placeSelectedBinIdea('overwrite')}>
+                      {copy.previsOverwriteAtPlayhead}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={!selectedClip}
@@ -1407,6 +1931,19 @@ export function PrevisEditor({
                       key={idea.id}
                       className="previs-bin-item"
                       data-selected={selectedBinId === idea.id ? 'true' : 'false'}
+                      draggable
+                      onDragStart={(event) =>
+                        handleBinDragStart(event, {
+                          name: idea.title,
+                          kind,
+                          mediaHash: idea.mediaHash,
+                          sceneId: idea.sceneId,
+                          notes: idea.text,
+                          slateText: kind === 'slate' ? idea.title : undefined,
+                          ideaId: idea.id,
+                          sourceInSec: selectedBinId === idea.id && binInSec !== null ? binInSec : 0,
+                        })
+                      }
                     >
                       {idea.mediaHash ? (
                         <MediaPoster
@@ -1419,7 +1956,11 @@ export function PrevisEditor({
                       <button
                         type="button"
                         className="previs-bin-meta"
-                        onClick={() => setSelectedBinId(idea.id)}
+                        onClick={() => {
+                          setSelectedBinId(idea.id)
+                          setBinInSec(null)
+                          setBinOutSec(null)
+                        }}
                       >
                         <strong>{idea.title}</strong>
                         <span className="help">{kind}</span>
@@ -1457,7 +1998,25 @@ export function PrevisEditor({
               <ul className="previs-bin-list">
                 {storyboards.flatMap((board) =>
                   board.frames.map((frame) => (
-                    <li key={frame.id} className="previs-bin-item">
+                    <li
+                      key={frame.id}
+                      className="previs-bin-item"
+                      draggable
+                      onDragStart={(event) =>
+                        handleBinDragStart(event, {
+                          name: frame.title || `Frame ${frame.number}`,
+                          kind: frame.image ? 'image' : 'slate',
+                          mediaHash: frame.image,
+                          sceneId: frame.sceneId,
+                          shotNumber: frame.number,
+                          shotSize: frame.shotSize,
+                          notes: frame.notes,
+                          slateText: !frame.image ? frame.title : undefined,
+                          durationSec: frame.durationSec ?? DEFAULT_STILL_DURATION_SEC,
+                          storyboardFrameId: frame.id,
+                        })
+                      }
+                    >
                       {frame.image ? (
                         <MediaThumb hash={frame.image} alt={frame.title} className="previs-bin-thumb" />
                       ) : null}
@@ -1501,17 +2060,12 @@ export function PrevisEditor({
                   mb.items
                     .filter((item) => Boolean(item.image))
                     .map((item) => (
-                    <li key={item.id} className="previs-bin-item">
-                      <MediaThumb hash={item.image} alt={item.caption || mb.name} className="previs-bin-thumb" />
-                      <div className="previs-bin-meta">
-                        <strong>{item.caption || mb.name}</strong>
-                        <span className="help">{mb.name}</span>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`${copy.previsAddToTimeline} ${item.caption || mb.name}`}
-                        onClick={() =>
-                          void addClipFromBin({
+                      <li
+                        key={item.id}
+                        className="previs-bin-item"
+                        draggable
+                        onDragStart={(event) =>
+                          handleBinDragStart(event, {
                             name: item.caption || mb.name,
                             kind: 'image',
                             mediaHash: item.image,
@@ -1519,17 +2073,86 @@ export function PrevisEditor({
                           })
                         }
                       >
-                        +
-                      </button>
-                    </li>
-                  )),
+                        <MediaThumb hash={item.image} alt={item.caption || mb.name} className="previs-bin-thumb" />
+                        <div className="previs-bin-meta">
+                          <strong>{item.caption || mb.name}</strong>
+                          <span className="help">{mb.name}</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`${copy.previsAddToTimeline} ${item.caption || mb.name}`}
+                          onClick={() =>
+                            void addClipFromBin({
+                              name: item.caption || mb.name,
+                              kind: 'image',
+                              mediaHash: item.image,
+                              notes: item.notes,
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </li>
+                    )),
                 )}
               </ul>
             </details>
           ) : null}
+
+          {/* Quick Pre-vis Capture Form (collapsible, open by default for UX2 field capture parity) */}
+          <details className="previs-bin-group" open>
+            <summary>{copy.captureTabPrevis}</summary>
+            <form
+              className="previs-capture-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                saveCapturePrevis()
+              }}
+            >
+              <label>
+                {copy.capturePrevisTitle}
+                <input
+                  type="text"
+                  value={captureTitle}
+                  placeholder="Shot 2A handheld push test"
+                  onChange={(event) => setCaptureTitle(event.target.value)}
+                />
+              </label>
+              <label>
+                {copy.captureAttachScene}
+                <select
+                  className="ui-select-pill"
+                  value={captureSceneId}
+                  onChange={(event) => setCaptureSceneId(event.target.value)}
+                >
+                  <option value="">{copy.captureNoScene}</option>
+                  {project.scenes.map((scene) => (
+                    <option key={scene.id} value={scene.id}>
+                      {`${scene.number} · ${scene.heading}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="ui-drop-tile">
+                <span>{captureMediaHash ? 'Media attached — replace' : copy.capturePrevisPickMedia}</span>
+                <input
+                  type="file"
+                  accept="image/*,video/*,audio/*"
+                  aria-label={copy.capturePrevisPickMedia}
+                  onChange={(event) => {
+                    void onPickCaptureMedia(event.target.files?.[0])
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+              <button type="submit" className="primary" disabled={captureTitle.trim().length === 0}>
+                {copy.capturePrevisSave}
+              </button>
+            </form>
+          </details>
         </aside>
 
-        {/* Center: Program Monitor + Transport */}
+        {/* Center: Program Monitor + Transport + Edit Strip */}
         <div className="previs-monitor-col">
           {!activeSeq ? (
             <div className="previs-empty-stage">
@@ -1603,7 +2226,15 @@ export function PrevisEditor({
                 </button>
                 <span className="previs-tc-readout" data-testid="previs-timecode">
                   {`${formatSmpteTimecode(clampedPlayhead, activeSeq.fps, activeSeq.startTimecodeSec)} / ${formatSmpteTimecode(totalSec, activeSeq.fps, activeSeq.startTimecodeSec)}`}
+                  {playing && playRate !== 1 ? ` (${playRate}×)` : ''}
                 </span>
+                <div className="previs-audio-meter" aria-hidden="true" title="Audio output level">
+                  <span
+                    className="previs-audio-meter-fill"
+                    style={{ width: `${Math.round(audioPeakLevel * 100)}%` }}
+                    data-hot={audioPeakLevel > 0.85 ? 'true' : 'false'}
+                  />
+                </div>
                 <span className="project-group-badge">
                   {`${activeSeq.fps} fps · ${Math.round(totalSec * activeSeq.fps)}f (${formatFeetFrames(Math.round(totalSec * activeSeq.fps))}) · ${activeSeq.aspectRatio}`}
                 </span>
@@ -1612,6 +2243,18 @@ export function PrevisEditor({
               <div className="previs-edit-bar">
                 <button type="button" onClick={handleRazorSplit} disabled={activeSeq.clips.length === 0}>
                   {copy.previsSplitAtPlayhead}
+                </button>
+                <button type="button" onClick={handleJoinThroughEdit} disabled={!selectedClipId}>
+                  {copy.previsJoinThroughEdit}
+                </button>
+                <button type="button" onClick={handleFreezeFrame} disabled={activeSeq.clips.length === 0}>
+                  {copy.previsFreezeFrameAction}
+                </button>
+                <button type="button" aria-pressed={slipMode} onClick={() => setSlipMode((v) => !v)}>
+                  {copy.previsSlipMode}
+                </button>
+                <button type="button" aria-pressed={rippleTrim} onClick={() => setRippleTrim((v) => !v)}>
+                  {copy.previsRippleTrimToggle}
                 </button>
                 <button type="button" onClick={handleQuickMarker}>
                   {copy.previsAddMarker}
@@ -1622,7 +2265,43 @@ export function PrevisEditor({
                 <button type="button" aria-pressed={showBurnIn} onClick={() => setShowBurnIn((v) => !v)}>
                   {copy.previsBurnInToggle}
                 </button>
+                <label className="previs-guide-select">
+                  <span className="sr-only">{copy.previsMonitorGuides}</span>
+                  <select
+                    className="ui-select-pill"
+                    aria-label={copy.previsMonitorGuides}
+                    value={guideOverlay}
+                    onChange={(event) => setGuideOverlay(event.target.value as MonitorGuideMode)}
+                  >
+                    {MONITOR_GUIDES.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {`${copy.previsMonitorGuides}: ${guideLabel(mode)}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" aria-expanded={showShortcuts} onClick={() => setShowShortcuts((v) => !v)}>
+                  {copy.previsShortcutsToggle}
+                </button>
               </div>
+
+              {showShortcuts ? (
+                <div className="previs-shortcuts-panel" role="region" aria-label={copy.previsShortcutsToggle}>
+                  <span><strong>Space</strong> Play/Pause</span>
+                  <span><strong>J / K / L</strong> Shuttle (−4×..4×)</span>
+                  <span><strong>← / →</strong> ±1 frame</span>
+                  <span><strong>↑ / ↓</strong> Prev/Next cut</span>
+                  <span><strong>, / .</strong> Nudge clip ±1f</span>
+                  <span><strong>S</strong> Split</span>
+                  <span><strong>M</strong> Marker</span>
+                  <span><strong>I / O</strong> Mark In/Out</span>
+                  <span><strong>Alt+Drag</strong> Slip take</span>
+                  <span><strong>Shift+Trim</strong> Ripple trim</span>
+                  <span><strong>Shift+Click</strong> Multi-select</span>
+                  <span><strong>Shift+Z</strong> Fit zoom</span>
+                  <span><strong>Del / Shift+Del</strong> Lift / Ripple</span>
+                </div>
+              ) : null}
             </>
           )}
         </div>
@@ -1653,7 +2332,36 @@ export function PrevisEditor({
           {!activeSeq ? (
             <p className="help">{copy.previsEmptySequenceList}</p>
           ) : inspectorTab === 'clip' ? (
-            selectedClip ? (
+            validMultiSelection.length > 1 ? (
+              <div className="previs-inspector-body">
+                <p className="project-group-badge">
+                  {fill(copy.previsMultiSelectSummary, { count: String(validMultiSelection.length) })}
+                </p>
+                <p className="help">Drag any selected clip or press , / . to slide all selected clips together.</p>
+                <div className="previs-clip-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitSequence(deleteClipsBatch(activeSeq, validMultiSelection, 'lift'))
+                      selectSingleClip(null)
+                    }}
+                  >
+                    {copy.previsClipLiftDelete}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitSequence(
+                        deleteClipsBatch(activeSeq, validMultiSelection, 'ripple', { respectSyncLock: true }),
+                      )
+                      selectSingleClip(null)
+                    }}
+                  >
+                    {copy.previsClipRippleDelete}
+                  </button>
+                </div>
+              </div>
+            ) : selectedClip ? (
               <div className="previs-inspector-body">
                 <div className="ui-prop-item">
                   <span className="ui-prop-label">{copy.previsClipName}</span>
@@ -1670,6 +2378,35 @@ export function PrevisEditor({
                     }}
                   />
                 </div>
+
+                {/* Take / Version Stack (Board <-> Test Footage A/B toggle) */}
+                {selectedClip.versions && selectedClip.versions.length > 1 ? (
+                  <div className="ui-prop-item">
+                    <span className="ui-prop-label">{copy.previsClipVersionsHeading}</span>
+                    <div className="previs-version-chips">
+                      {selectedClip.versions.map((ver, idx) => (
+                        <button
+                          key={ver.id}
+                          type="button"
+                          className="ui-chip-btn"
+                          aria-pressed={selectedClip.activeVersionId === ver.id}
+                          onClick={() => {
+                            const next = switchClipVersion(activeSeq, selectedClip.id, ver.id)
+                            commitSequence(next)
+                            setStatus(
+                              fill(copy.previsVersionSwitchedStatus, {
+                                name: selectedClip.name,
+                                version: ver.name || `v${idx + 1}`,
+                              }),
+                            )
+                          }}
+                        >
+                          {`${idx === 0 ? 'v1' : `v${idx + 1}`}: ${ver.name}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 <label>
                   {copy.previsClipTrack}
@@ -1718,7 +2455,11 @@ export function PrevisEditor({
                       onBlur={(event) => {
                         const val = Number(event.target.value)
                         if (!Number.isFinite(val) || val <= 0) return
-                        commitSequence(trimClipEnd(activeSeq, selectedClip.id, val))
+                        commitSequence(
+                          rippleTrim
+                            ? rippleTrimClipEnd(activeSeq, selectedClip.id, val, { respectSyncLock: true })
+                            : trimClipEnd(activeSeq, selectedClip.id, val),
+                        )
                       }}
                     />
                   </label>
@@ -1736,7 +2477,7 @@ export function PrevisEditor({
                       onBlur={(event) => {
                         const val = Number(event.target.value)
                         if (!Number.isFinite(val) || val < 0) return
-                        updateSelectedClip((clip) => ({ ...clip, sourceInSec: snapToFrame(val, activeSeq.fps) }))
+                        commitSequence(slipClip(activeSeq, selectedClip.id, val - selectedClip.sourceInSec))
                       }}
                     />
                   </label>
@@ -1824,66 +2565,43 @@ export function PrevisEditor({
                   </label>
                 ) : null}
 
-                {selectedClip.kind !== 'audio' ? (
-                  <div className="previs-field-row">
-                    <label>
-                      {copy.previsClipOpacity}
-                      <div className="ui-range-row">
-                        <input
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          value={selectedClip.opacity ?? 1}
-                          onChange={(event) =>
-                            updateSelectedClip((clip) => ({ ...clip, opacity: Number(event.target.value) }))
-                          }
-                        />
-                        <span className="ui-range-val">{`${Math.round((selectedClip.opacity ?? 1) * 100)}%`}</span>
-                      </div>
-                    </label>
-                    <label>
-                      {copy.previsClipScale}
-                      <div className="ui-range-row">
-                        <input
-                          type="range"
-                          min={0.25}
-                          max={2.5}
-                          step={0.05}
-                          value={selectedClip.scale ?? 1}
-                          onChange={(event) =>
-                            updateSelectedClip((clip) => ({ ...clip, scale: Number(event.target.value) }))
-                          }
-                        />
-                        <span className="ui-range-val">{`${Math.round((selectedClip.scale ?? 1) * 100)}%`}</span>
-                      </div>
-                    </label>
-                  </div>
-                ) : null}
-
                 {selectedClip.kind === 'audio' || selectedClip.kind === 'video' ? (
-                  <div className="previs-field-row">
-                    <label>
-                      {copy.previsClipVolume}
-                      <div className="ui-range-row">
-                        <input
-                          type="range"
-                          min={0}
-                          max={2}
-                          step={0.05}
-                          value={selectedClip.volume ?? 1}
-                          onChange={(event) =>
-                            updateSelectedClip((clip) => ({ ...clip, volume: Number(event.target.value) }))
-                          }
-                        />
-                        <span className="ui-range-val">{`${Math.round((selectedClip.volume ?? 1) * 100)}%`}</span>
-                      </div>
-                    </label>
-                    <SwitchControl
-                      checked={Boolean(selectedClip.muted)}
-                      label={copy.previsClipMuted}
-                      onChange={(next) => updateSelectedClip((clip) => ({ ...clip, muted: next }))}
-                    />
+                  <div className="previs-audio-controls">
+                    <div className="previs-field-row">
+                      <label>
+                        {copy.previsClipVolume}
+                        <div className="ui-range-row">
+                          <input
+                            type="range"
+                            min={0}
+                            max={2}
+                            step={0.05}
+                            value={selectedClip.volume ?? 1}
+                            onChange={(event) =>
+                              updateSelectedClip((clip) => ({ ...clip, volume: Number(event.target.value) }))
+                            }
+                          />
+                          <span className="ui-range-val">{`${Math.round((selectedClip.volume ?? 1) * 100)}%`}</span>
+                        </div>
+                      </label>
+                      <SwitchControl
+                        checked={Boolean(selectedClip.muted)}
+                        label={copy.previsClipMuted}
+                        onChange={(next) => updateSelectedClip((clip) => ({ ...clip, muted: next }))}
+                      />
+                    </div>
+                    <div className="previs-bin-io-row">
+                      {selectedClip.mediaHash ? (
+                        <button type="button" onClick={() => void handleNormalizeSelectedClip()}>
+                          {copy.previsNormalizeAudioAction}
+                        </button>
+                      ) : null}
+                      {selectedClip.kind === 'video' && selectedClip.mediaHash && selectedClip.hasAudio !== false ? (
+                        <button type="button" onClick={handleDetachAudio}>
+                          {copy.previsDetachAudioAction}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
 
@@ -1900,6 +2618,251 @@ export function PrevisEditor({
                       }
                     />
                   </div>
+                ) : null}
+
+                {/* Framing & Retiming disclosure keeps primary inspector clean */}
+                {selectedClip.kind !== 'audio' ? (
+                  <details className="previs-inspector-details">
+                    <summary>{`${copy.previsClipFitMode} & ${copy.previsClipSpeed}`}</summary>
+                    <div className="previs-inspector-body">
+                      <div className="ui-prop-item">
+                        <span className="ui-prop-label">{copy.previsClipFitMode}</span>
+                        <SegmentedControl<PrevisClipFit>
+                          size="sm"
+                          ariaLabel={copy.previsClipFitMode}
+                          value={selectedClip.fit ?? 'contain'}
+                          options={previsClipFits.map((fit) => ({
+                            value: fit,
+                            label: fit === 'contain' ? 'Fit' : 'Fill',
+                          }))}
+                          onChange={(fit) => updateSelectedClip((clip) => ({ ...clip, fit }))}
+                        />
+                      </div>
+
+                      <div className="previs-bin-io-row">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedClip((clip) => ({
+                              ...clip,
+                              rotation: (((clip.rotation ?? 0) + 90) % 360) as PrevisClipRotation,
+                            }))
+                          }
+                        >
+                          {`${copy.previsClipRotation} (${selectedClip.rotation ?? 0}°)`}
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={Boolean(selectedClip.flipH)}
+                          onClick={() => updateSelectedClip((clip) => ({ ...clip, flipH: !clip.flipH }))}
+                        >
+                          {copy.previsClipFlipH}
+                        </button>
+                      </div>
+
+                      <div className="previs-field-row">
+                        <label>
+                          {copy.previsClipOpacity}
+                          <div className="ui-range-row">
+                            <input
+                              type="range"
+                              min={0}
+                              max={1}
+                              step={0.05}
+                              value={selectedClip.opacity ?? 1}
+                              onChange={(event) =>
+                                updateSelectedClip((clip) => ({ ...clip, opacity: Number(event.target.value) }))
+                              }
+                            />
+                            <span className="ui-range-val">{`${Math.round((selectedClip.opacity ?? 1) * 100)}%`}</span>
+                          </div>
+                        </label>
+                        <label>
+                          {copy.previsClipScale}
+                          <div className="ui-range-row">
+                            <input
+                              type="range"
+                              min={0.25}
+                              max={2.5}
+                              step={0.05}
+                              value={selectedClip.scale ?? 1}
+                              onChange={(event) =>
+                                updateSelectedClip((clip) => ({ ...clip, scale: Number(event.target.value) }))
+                              }
+                            />
+                            <span className="ui-range-val">{`${Math.round((selectedClip.scale ?? 1) * 100)}%`}</span>
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="previs-field-row">
+                        <label>
+                          {copy.previsClipPanX}
+                          <div className="ui-range-row">
+                            <input
+                              type="range"
+                              min={-1}
+                              max={1}
+                              step={0.05}
+                              value={selectedClip.panX ?? 0}
+                              onChange={(event) =>
+                                updateSelectedClip((clip) => ({ ...clip, panX: Number(event.target.value) }))
+                              }
+                            />
+                            <span className="ui-range-val">{`${Math.round((selectedClip.panX ?? 0) * 100)}%`}</span>
+                          </div>
+                        </label>
+                        <label>
+                          {copy.previsClipPanY}
+                          <div className="ui-range-row">
+                            <input
+                              type="range"
+                              min={-1}
+                              max={1}
+                              step={0.05}
+                              value={selectedClip.panY ?? 0}
+                              onChange={(event) =>
+                                updateSelectedClip((clip) => ({ ...clip, panY: Number(event.target.value) }))
+                              }
+                            />
+                            <span className="ui-range-val">{`${Math.round((selectedClip.panY ?? 0) * 100)}%`}</span>
+                          </div>
+                        </label>
+                      </div>
+
+                      {selectedClip.kind === 'video' ? (
+                        <>
+                          <label>
+                            {`${copy.previsClipSpeed} (${Math.round((selectedClip.speed ?? 1) * 100)}%)`}
+                            <div className="previs-version-chips">
+                              {SPEED_PRESETS.map((rate) => (
+                                <button
+                                  key={rate}
+                                  type="button"
+                                  className="ui-chip-btn"
+                                  aria-pressed={!selectedClip.freezeFrame && Math.abs((selectedClip.speed ?? 1) - rate) < 0.01}
+                                  onClick={() =>
+                                    updateSelectedClip((clip) => ({ ...clip, speed: rate, freezeFrame: false }))
+                                  }
+                                >
+                                  {`${Math.round(rate * 100)}%`}
+                                </button>
+                              ))}
+                            </div>
+                          </label>
+                          <SwitchControl
+                            checked={Boolean(selectedClip.freezeFrame)}
+                            label={copy.previsClipFreezeToggle}
+                            onChange={(next) => updateSelectedClip((clip) => ({ ...clip, freezeFrame: next }))}
+                          />
+                        </>
+                      ) : null}
+                    </div>
+                  </details>
+                ) : null}
+
+                {/* Camera / Lens / Take / Source FPS metadata for test footage */}
+                {selectedClip.kind === 'video' || selectedClip.kind === 'image' ? (
+                  <details className="previs-inspector-details">
+                    <summary>{copy.previsClipTechMetaHeading}</summary>
+                    <div className="previs-inspector-body">
+                      <div className="previs-field-row">
+                        <div className="ui-prop-item">
+                          <span className="ui-prop-label">{copy.previsClipCamera}</span>
+                          <InlineInput
+                            key={`${selectedClip.id}:cam`}
+                            ariaLabel={copy.previsClipCamera}
+                            placeholder="A-Cam"
+                            value={selectedClip.camera ?? ''}
+                            onCommit={(next) => {
+                              const val = next.trim()
+                              updateSelectedClip((clip) => {
+                                const updated = { ...clip }
+                                if (val) updated.camera = val
+                                else delete updated.camera
+                                return updated
+                              })
+                            }}
+                          />
+                        </div>
+                        <div className="ui-prop-item">
+                          <span className="ui-prop-label">{copy.previsClipLens}</span>
+                          <InlineInput
+                            key={`${selectedClip.id}:lens`}
+                            ariaLabel={copy.previsClipLens}
+                            placeholder="35mm"
+                            value={selectedClip.lens ?? ''}
+                            onCommit={(next) => {
+                              const val = next.trim()
+                              updateSelectedClip((clip) => {
+                                const updated = { ...clip }
+                                if (val) updated.lens = val
+                                else delete updated.lens
+                                return updated
+                              })
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div className="previs-field-row">
+                        <div className="ui-prop-item">
+                          <span className="ui-prop-label">{copy.previsClipTake}</span>
+                          <InlineInput
+                            key={`${selectedClip.id}:take`}
+                            ariaLabel={copy.previsClipTake}
+                            placeholder="Tk 3"
+                            value={selectedClip.take ?? ''}
+                            onCommit={(next) => {
+                              const val = next.trim()
+                              updateSelectedClip((clip) => {
+                                const updated = { ...clip }
+                                if (val) updated.take = val
+                                else delete updated.take
+                                return updated
+                              })
+                            }}
+                          />
+                        </div>
+                        <label>
+                          {copy.previsClipSourceFps}
+                          <input
+                            type="number"
+                            min={1}
+                            max={240}
+                            step={1}
+                            key={`${selectedClip.id}:srcfps:${selectedClip.sourceFps ?? ''}`}
+                            defaultValue={selectedClip.sourceFps ? String(selectedClip.sourceFps) : ''}
+                            placeholder="60"
+                            onBlur={(event) => {
+                              const val = Number(event.target.value)
+                              updateSelectedClip((clip) => {
+                                const updated = { ...clip }
+                                if (Number.isFinite(val) && val > 0 && val <= 240) updated.sourceFps = val
+                                else delete updated.sourceFps
+                                return updated
+                              })
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {selectedClip.kind === 'video' && selectedClip.sourceFps && selectedClip.sourceFps !== activeSeq.fps ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const conformSpeed = Number(
+                              Math.max(0.1, Math.min(8, activeSeq.fps / selectedClip.sourceFps!)).toFixed(2),
+                            )
+                            updateSelectedClip((clip) => ({ ...clip, speed: conformSpeed, freezeFrame: false }))
+                            setStatus(
+                              `Conformed ${selectedClip.sourceFps}fps take to ${activeSeq.fps}fps (${Math.round(conformSpeed * 100)}% speed).`,
+                            )
+                          }}
+                        >
+                          {`${copy.previsClipConformFps} (${Math.round((activeSeq.fps / selectedClip.sourceFps) * 100)}%)`}
+                        </button>
+                      ) : null}
+                    </div>
+                  </details>
                 ) : null}
 
                 {scenes.length > 0 ? (
@@ -1992,7 +2955,7 @@ export function PrevisEditor({
                     onClick={() => {
                       const res = duplicateClip(activeSeq, selectedClip.id)
                       commitSequence(res.sequence)
-                      if (res.duplicateId) setSelectedClipId(res.duplicateId)
+                      if (res.duplicateId) selectSingleClip(res.duplicateId)
                     }}
                   >
                     {copy.previsClipDuplicate}
@@ -2001,7 +2964,7 @@ export function PrevisEditor({
                     type="button"
                     onClick={() => {
                       commitSequence(deleteClip(activeSeq, selectedClip.id, 'lift'))
-                      setSelectedClipId(null)
+                      selectSingleClip(null)
                     }}
                   >
                     {copy.previsClipLiftDelete}
@@ -2009,8 +2972,8 @@ export function PrevisEditor({
                   <button
                     type="button"
                     onClick={() => {
-                      commitSequence(deleteClip(activeSeq, selectedClip.id, 'ripple'))
-                      setSelectedClipId(null)
+                      commitSequence(deleteClip(activeSeq, selectedClip.id, 'ripple', { respectSyncLock: true }))
+                      selectSingleClip(null)
                     }}
                   >
                     {copy.previsClipRippleDelete}
@@ -2162,6 +3125,15 @@ export function PrevisEditor({
                   {copy.previsMarkerAddAction}
                 </button>
               </form>
+              {activeSeq.markers.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={exportingNle}
+                  onClick={() => void runNleExport('spotting')}
+                >
+                  {copy.previsExportSpottingCsv}
+                </button>
+              ) : null}
               {activeSeq.markers.length === 0 ? (
                 <p className="help">{copy.previsMarkersEmpty}</p>
               ) : (
@@ -2198,6 +3170,20 @@ export function PrevisEditor({
             </div>
           ) : (
             <div className="previs-inspector-body">
+              <div className="ui-prop-item">
+                <span className="ui-prop-label">{copy.previsExportRangeScope}</span>
+                <SegmentedControl<ExportRangeScope>
+                  size="sm"
+                  ariaLabel={copy.previsExportRangeScope}
+                  value={exportRangeScope}
+                  options={[
+                    { value: 'full', label: copy.previsExportScopeFull },
+                    { value: 'inout', label: copy.previsExportScopeInOut, disabled: !activeInOut },
+                  ]}
+                  onChange={setExportRangeScope}
+                />
+              </div>
+
               <section className="previs-export-group">
                 <h3>{copy.previsExportNleHeading}</h3>
                 <p className="help">{copy.previsExportNleHelp}</p>
@@ -2209,6 +3195,13 @@ export function PrevisEditor({
                     onClick={() => void runNleExport('bundle')}
                   >
                     {copy.previsExportBundleZip}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingNle}
+                    onClick={() => void runNleExport('timelines')}
+                  >
+                    {copy.previsExportTimelinesZip}
                   </button>
                   <button type="button" disabled={exportingNle} onClick={() => void runNleExport('fcpxml')}>
                     {copy.previsExportFcpxml}
@@ -2317,6 +3310,45 @@ export function PrevisEditor({
             >
               {copy.previsAddAudioTrack}
             </button>
+
+            {/* Timeline In/Out range controls */}
+            <div className="previs-range-actions">
+              <button type="button" onClick={handleMarkTimelineIn}>
+                {copy.previsMarkIn}
+              </button>
+              <button type="button" onClick={handleMarkTimelineOut}>
+                {copy.previsMarkOut}
+              </button>
+              {activeInOut ? (
+                <>
+                  <button type="button" onClick={() => togglePlay(1, false, activeInOut)}>
+                    {copy.previsPlayInOut}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitSequence(deleteRange(activeSeq, activeInOut.inSec, activeInOut.outSec, 'lift'))
+                      selectSingleClip(null)
+                    }}
+                  >
+                    {copy.previsLiftRange}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitSequence(deleteRange(activeSeq, activeInOut.inSec, activeInOut.outSec, 'ripple'))
+                      selectSingleClip(null)
+                    }}
+                  >
+                    {copy.previsRippleRange}
+                  </button>
+                  <button type="button" onClick={handleClearTimelineInOut}>
+                    {copy.previsClearInOut}
+                  </button>
+                </>
+              ) : null}
+            </div>
+
             <label className="previs-scrubber-range">
               <span>{copy.previsScrubPlayhead}</span>
               <input
@@ -2358,9 +3390,41 @@ export function PrevisEditor({
               >
                 +
               </button>
+              <button type="button" className="ui-chip-btn" onClick={() => setZoom(1)}>
+                {copy.previsFitZoomAction}
+              </button>
               <span className="ui-range-val">{`${Math.round(zoom * 100)}%`}</span>
             </div>
           </div>
+
+          {/* Live Drag / Trim / Slip HUD */}
+          {dragHudText ? (
+            <div className="previs-drag-hud" role="status" aria-live="polite">
+              {dragHudText}
+            </div>
+          ) : null}
+
+          {/* Scene Runtime vs. Script Estimate Navigation Strip */}
+          {sceneSummary.length > 0 ? (
+            <div className="previs-scene-strip" aria-label="Scene runtime comparison">
+              {sceneSummary.map((entry) => {
+                const over = entry.cutDurationSec > entry.scriptEstimateSec * 1.15
+                return (
+                  <button
+                    key={entry.sceneId}
+                    type="button"
+                    className="previs-scene-chip"
+                    data-over={over ? 'true' : 'false'}
+                    title={`${entry.heading} — Cut ${entry.cutDurationSec}s vs Script est ${entry.scriptEstimateSec}s`}
+                    onClick={() => seekTo(entry.firstStartSec)}
+                  >
+                    <strong>{`Sc ${entry.sceneNumber}`}</strong>
+                    <span>{`${Math.round(entry.cutDurationSec)}s / ~${entry.scriptEstimateSec}s`}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
 
           <div className="previs-timeline-scroll">
             <div className="previs-timeline-grid">
@@ -2374,6 +3438,16 @@ export function PrevisEditor({
                   style={{ width: `${zoom * 100}%` }}
                   onPointerDown={seekFromRulerPointer}
                 >
+                  {activeInOut ? (
+                    <div
+                      className="previs-ruler-inout"
+                      style={{
+                        left: `${(activeInOut.inSec / timelineSpanSec) * 100}%`,
+                        width: `${Math.max(0.5, ((activeInOut.outSec - activeInOut.inSec) / timelineSpanSec) * 100)}%`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   {rulerTicks.map((sec) => (
                     <span
                       key={sec}
@@ -2412,6 +3486,7 @@ export function PrevisEditor({
                 const trackClips = activeSeq.clips
                   .filter((clip) => clip.trackId === track.id)
                   .sort((a, b) => a.startSec - b.startSec)
+                const syncLocked = isTrackSyncLocked(track)
                 return (
                   <div key={track.id} className="previs-track-row" data-kind={track.kind}>
                     <div className="previs-track-header">
@@ -2443,6 +3518,15 @@ export function PrevisEditor({
                         </button>
                         <button
                           type="button"
+                          aria-pressed={syncLocked}
+                          aria-label={`${copy.previsTrackSyncLock} ${track.name}`}
+                          title={copy.previsTrackSyncLock}
+                          onClick={() => updateTrack(track.id, (t) => ({ ...t, syncLock: !isTrackSyncLocked(t) }))}
+                        >
+                          ⇅
+                        </button>
+                        <button
+                          type="button"
                           aria-label={`${copy.previsTrackCloseGaps} ${track.name}`}
                           title={copy.previsTrackCloseGaps}
                           onClick={() => commitSequence(closeTrackGaps(activeSeq, track.id))}
@@ -2464,10 +3548,18 @@ export function PrevisEditor({
                     <div className="previs-track-lane-viewport">
                       <div
                         className="previs-track-lane"
+                        data-track-id={track.id}
                         data-locked={track.locked ? 'true' : 'false'}
                         data-muted={track.muted ? 'true' : 'false'}
                         style={{ width: `${zoom * 100}%` }}
-                        onClick={() => setSelectedClipId(null)}
+                        onDragOver={(event) => {
+                          if (!track.locked && event.dataTransfer.types.includes(BIN_DRAG_MIME)) {
+                            event.preventDefault()
+                            event.dataTransfer.dropEffect = 'copy'
+                          }
+                        }}
+                        onDrop={(event) => handleLaneDrop(event, track)}
+                        onClick={() => selectSingleClip(null)}
                       >
                         <div
                           className="previs-playhead-line"
@@ -2477,8 +3569,18 @@ export function PrevisEditor({
                         {trackClips.map((clip) => {
                           const leftPct = (clip.startSec / timelineSpanSec) * 100
                           const widthPct = Math.max(1.2, (clip.durationSec / timelineSpanSec) * 100)
-                          const isSelected = selectedClipId === clip.id
+                          const isSelected = validMultiSelection.includes(clip.id)
                           const linkedScene = clip.sceneId ? sceneById.get(clip.sceneId) : undefined
+                          const waveform =
+                            clip.kind === 'audio' && clip.mediaHash ? waveformsByHash[clip.mediaHash] : undefined
+                          const speed = clipPlaybackSpeed(clip)
+                          const badge = clip.freezeFrame
+                            ? 'HOLD'
+                            : Math.abs(speed - 1) > 0.01
+                              ? `${Math.round(speed * 100)}%`
+                              : clip.versions && clip.versions.length > 1
+                                ? `v${Math.max(1, clip.versions.findIndex((v) => v.id === clip.activeVersionId) + 1)}`
+                                : null
                           return (
                             <div
                               key={clip.id}
@@ -2488,10 +3590,22 @@ export function PrevisEditor({
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                               onClick={(event) => {
                                 event.stopPropagation()
-                                setSelectedClipId(clip.id)
+                                if (event.shiftKey || event.ctrlKey || event.metaKey) return
+                                selectSingleClip(clip.id)
                                 setInspectorTab('clip')
                               }}
                             >
+                              {waveform ? (
+                                <span className="previs-clip-waveform" aria-hidden="true">
+                                  {waveform.map((amp, i) => (
+                                    <span
+                                      key={i}
+                                      className="previs-wave-bar"
+                                      style={{ height: `${Math.round(amp * 100)}%` }}
+                                    />
+                                  ))}
+                                </span>
+                              ) : null}
                               <button
                                 type="button"
                                 className="previs-trim-handle previs-trim-start"
@@ -2501,16 +3615,19 @@ export function PrevisEditor({
                               <button
                                 type="button"
                                 className="previs-clip-body"
-                                title={`${clip.name} (${track.name}, ${clip.durationSec.toFixed(1)}s)`}
+                                title={`${clip.name} (${track.name}, ${formatSmpteTimecode(clip.durationSec, activeSeq.fps, 0)})`}
                                 onPointerDown={(event) => startClipDrag(event, clip, 'move')}
                               >
                                 <span className="previs-clip-title">
                                   {clip.transitionIn ? <span aria-hidden="true">{'◐ '}</span> : null}
                                   {linkedScene ? `Sc ${linkedScene.number} · ` : ''}
                                   {clip.name}
+                                  {badge ? ` [${badge}]` : ''}
                                   {clip.transitionOut ? <span aria-hidden="true">{' ◑'}</span> : null}
                                 </span>
-                                <span className="previs-clip-dur">{`${clip.durationSec.toFixed(1)}s`}</span>
+                                <span className="previs-clip-dur">
+                                  {formatSmpteTimecode(clip.durationSec, activeSeq.fps, 0).slice(3)}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -2532,28 +3649,4 @@ export function PrevisEditor({
       ) : null}
     </section>
   )
-}
-
-function probeMediaDuration(file: File, kind: 'video' | 'audio'): Promise<number> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file)
-    const el = document.createElement(kind)
-    el.preload = 'metadata'
-    const finish = (dur: number) => {
-      el.onloadedmetadata = null
-      el.onerror = null
-      URL.revokeObjectURL(url)
-      resolve(Number.isFinite(dur) && dur > 0 ? dur : DEFAULT_STILL_DURATION_SEC)
-    }
-    el.onloadedmetadata = () => finish(el.duration)
-    el.onerror = () => finish(DEFAULT_STILL_DURATION_SEC)
-    el.src = url
-  })
-}
-
-async function probeStoredMediaDuration(hash: string, kind: 'video' | 'audio'): Promise<number> {
-  const stored = await getMedia(hash)
-  if (!stored) return DEFAULT_STILL_DURATION_SEC
-  const file = new File([stored.data], stored.name || `${kind}.bin`, { type: stored.mime })
-  return probeMediaDuration(file, kind)
 }

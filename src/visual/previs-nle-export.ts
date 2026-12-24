@@ -5,6 +5,7 @@ import type { MediaRef, PrevisClip, PrevisSequence, PrevisTrack, Project } from 
 import { getMedia } from '../store/db'
 import { copy } from '../ui/copy'
 import {
+  clipPlaybackSpeed,
   formatSmpteTimecode,
   rationalTimebase,
   resolutionDimensions,
@@ -43,11 +44,16 @@ export function buildMediaManifest(project: Project, seq: PrevisSequence): Media
   for (const clip of seq.clips) {
     if (!clip.mediaHash) continue
     const existing = byHash.get(clip.mediaHash)
-    const clipNeededDur = Math.max(clip.sourceDurationSec ?? 0, clip.sourceInSec + clip.durationSec, 1)
+    const clipHasAudio = clip.kind === 'audio' || (clip.kind === 'video' && clip.hasAudio !== false)
+    const clipNeededDur = Math.max(
+      clip.sourceDurationSec ?? 0,
+      clip.sourceInSec + clip.durationSec * Math.max(1, clipPlaybackSpeed(clip)),
+      1,
+    )
     if (existing) {
       if (clipNeededDur > existing.durationSec) existing.durationSec = clipNeededDur
       if (clip.kind === 'video' || clip.kind === 'image') existing.hasVideo = true
-      if (clip.kind === 'audio' || clip.kind === 'video') existing.hasAudio = true
+      if (clipHasAudio) existing.hasAudio = true
       continue
     }
 
@@ -76,7 +82,7 @@ export function buildMediaManifest(project: Project, seq: PrevisSequence): Media
       mime,
       displayName: clip.name || rawName,
       hasVideo: clip.kind === 'video' || clip.kind === 'image',
-      hasAudio: clip.kind === 'audio' || clip.kind === 'video',
+      hasAudio: clipHasAudio,
       durationSec: clipNeededDur,
     }
     byHash.set(clip.mediaHash, entry)
@@ -273,11 +279,30 @@ export function exportFcpxml(project: Project, seq: PrevisSequence): string {
 
     const media = clip.mediaHash ? manifest.byHash.get(clip.mediaHash) : undefined
     const scene = clip.sceneId ? sceneById.get(clip.sceneId) : undefined
-    const noteText = [scene ? `Sc ${scene.number}` : '', clip.shotNumber ? `Shot ${clip.shotNumber}` : '', clip.notes]
+    const noteText = [
+      scene ? `Sc ${scene.number}` : '',
+      clip.shotNumber ? `Shot ${clip.shotNumber}` : '',
+      clip.camera ? `Cam ${clip.camera}` : '',
+      clip.lens ? `Lens ${clip.lens}` : '',
+      clip.take ? formatTakeTag(clip.take) : '',
+      clip.notes,
+    ]
       .filter(Boolean)
       .join(' · ')
     if (noteText) {
       children.unshift(`              <note>${xmlText(noteText)}</note>`)
+    }
+
+    const speed = clipPlaybackSpeed(clip)
+    if (clip.freezeFrame || Math.abs(speed - 1) > 0.001) {
+      const srcInFrames = secToFrames(clip.sourceInSec, seq.fps)
+      const srcSpanFrames = clip.freezeFrame ? 0 : Math.max(1, Math.round(item.durationFrames * speed))
+      children.push(
+        '              <timeMap>',
+        `                <timept time="0s" value="${fcpxmlRational(srcInFrames, tb)}" interp="linear"/>`,
+        `                <timept time="${durStr}" value="${fcpxmlRational(srcInFrames + srcSpanFrames, tb)}" interp="linear"/>`,
+        '              </timeMap>',
+      )
     }
 
     const cStart = fcpxmlRational(secToFrames(clip.sourceInSec, seq.fps), tb)
@@ -329,6 +354,17 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
   const videoTracks = tracksOfKind(seq, 'video')
   const audioTracks = tracksOfKind(seq, 'audio')
   let clipItemCounter = 0
+
+  interface LinkedVideoAudioEntry {
+    videoClipItemId: string
+    videoTrackIndex: number
+    audioClipItemId: string
+    audioTrackIndex: number
+    clip: PrevisClip
+    entry: ExportMediaEntry
+  }
+  const linkedVideoAudio: LinkedVideoAudioEntry[] = []
+  const embeddedAudioTrackIndex = audioTracks.length + 1
 
   const renderRate = (indent: string) => [
     `${indent}<rate>`,
@@ -383,7 +419,7 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
     return out
   }
 
-  const renderTrackClips = (track: PrevisTrack, isAudio: boolean): string[] => {
+  const renderTrackClips = (track: PrevisTrack, isAudio: boolean, trackIndex: number): string[] => {
     const trackClips = seq.clips
       .filter((clip) => clip.trackId === track.id)
       .sort((a, b) => a.startSec - b.startSec)
@@ -395,21 +431,41 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
 
     for (const clip of trackClips) {
       clipItemCounter += 1
+      const clipItemId = `clipitem-${clipItemCounter}`
       const startFrame = secToFrames(clip.startSec, seq.fps)
       const durFrames = Math.max(1, secToFrames(clip.durationSec, seq.fps))
       const endFrame = startFrame + durFrames
       const inFrame = secToFrames(clip.sourceInSec, seq.fps)
-      const outFrame = inFrame + durFrames
+      const speed = clipPlaybackSpeed(clip)
+      const outFrame = inFrame + (clip.freezeFrame ? 1 : Math.max(1, Math.round(durFrames * speed)))
       const entry = clip.mediaHash ? manifest.byHash.get(clip.mediaHash) : undefined
       const scene = clip.sceneId ? sceneById.get(clip.sceneId) : undefined
       const comment = [
         scene ? `Sc ${scene.number}` : '',
         clip.shotNumber ? `Shot ${clip.shotNumber}` : '',
         clip.shotSize ?? '',
+        clip.camera ? `Cam ${clip.camera}` : '',
+        clip.lens ? `Lens ${clip.lens}` : '',
+        clip.take ? formatTakeTag(clip.take) : '',
+        clip.freezeFrame ? 'FREEZE' : Math.abs(speed - 1) > 0.001 ? `SPEED ${Math.round(speed * 100)}%` : '',
         clip.notes,
       ]
         .filter(Boolean)
         .join(' | ')
+
+      let pairedAudioId: string | null = null
+      if (!isAudio && clip.kind === 'video' && !clip.muted && !clip.freezeFrame && entry?.hasAudio) {
+        clipItemCounter += 1
+        pairedAudioId = `clipitem-${clipItemCounter}`
+        linkedVideoAudio.push({
+          videoClipItemId: clipItemId,
+          videoTrackIndex: trackIndex,
+          audioClipItemId: pairedAudioId,
+          audioTrackIndex: embeddedAudioTrackIndex,
+          clip,
+          entry,
+        })
+      }
 
       if (!isAudio && clip.transitionIn && clip.transitionIn.type !== 'cut' && clip.transitionIn.durationSec > 0) {
         const trDur = Math.max(1, secToFrames(clip.transitionIn.durationSec, seq.fps))
@@ -432,7 +488,7 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
       }
 
       out.push(
-        `          <clipitem id="clipitem-${clipItemCounter}">`,
+        `          <clipitem id="${clipItemId}">`,
         `            <name>${xmlText(clip.name)}</name>`,
         `            <enabled>${clip.muted ? 'FALSE' : 'TRUE'}</enabled>`,
         `            <duration>${Math.max(outFrame, durFrames)}</duration>`,
@@ -454,11 +510,41 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
           '            </effect>',
         )
       }
+      if (clip.freezeFrame || Math.abs(speed - 1) > 0.001) {
+        out.push(
+          '            <filter>',
+          '              <effect>',
+          '                <name>Time Remap</name>',
+          '                <effectid>timeremap</effectid>',
+          '                <effecttype>motion</effecttype>',
+          `                <mediatype>${isAudio ? 'audio' : 'video'}</mediatype>`,
+          '                <parameter>',
+          '                  <parameterid>speed</parameterid>',
+          `                  <value>${clip.freezeFrame ? 0 : Number((speed * 100).toFixed(2))}</value>`,
+          '                </parameter>',
+          '              </effect>',
+          '            </filter>',
+        )
+      }
       if (comment) {
         out.push(
           '            <comments>',
           `              <mastercomment1>${xmlText(comment)}</mastercomment1>`,
           '            </comments>',
+        )
+      }
+      if (pairedAudioId) {
+        out.push(
+          '            <link>',
+          `              <linkclipref>${clipItemId}</linkclipref>`,
+          '              <mediatype>video</mediatype>',
+          `              <trackindex>${trackIndex}</trackindex>`,
+          '            </link>',
+          '            <link>',
+          `              <linkclipref>${pairedAudioId}</linkclipref>`,
+          '              <mediatype>audio</mediatype>',
+          `              <trackindex>${embeddedAudioTrackIndex}</trackindex>`,
+          '            </link>',
         )
       }
       if (isAudio) {
@@ -504,9 +590,9 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
     '        </format>',
   ]
 
-  for (const track of videoTracks) {
-    lines.push(...renderTrackClips(track, false))
-  }
+  videoTracks.forEach((track, idx) => {
+    lines.push(...renderTrackClips(track, false, idx + 1))
+  })
   lines.push('      </video>')
 
   lines.push(
@@ -519,9 +605,51 @@ export function exportPremiereXml(project: Project, seq: PrevisSequence): string
     '          </samplecharacteristics>',
     '        </format>',
   )
-  for (const track of audioTracks) {
-    lines.push(...renderTrackClips(track, true))
+  audioTracks.forEach((track, idx) => {
+    lines.push(...renderTrackClips(track, true, idx + 1))
+  })
+
+  // Emit linked embedded audio track for unmuted video clips (test footage production audio)
+  if (linkedVideoAudio.length > 0) {
+    lines.push('        <track>', '          <enabled>TRUE</enabled>', '          <locked>FALSE</locked>')
+    for (const linked of linkedVideoAudio) {
+      const startFrame = secToFrames(linked.clip.startSec, seq.fps)
+      const durFrames = Math.max(1, secToFrames(linked.clip.durationSec, seq.fps))
+      const endFrame = startFrame + durFrames
+      const inFrame = secToFrames(linked.clip.sourceInSec, seq.fps)
+      const speed = clipPlaybackSpeed(linked.clip)
+      const outFrame = inFrame + Math.max(1, Math.round(durFrames * speed))
+      lines.push(
+        `          <clipitem id="${linked.audioClipItemId}">`,
+        `            <name>${xmlText(linked.clip.name)}</name>`,
+        '            <enabled>TRUE</enabled>',
+        `            <duration>${Math.max(outFrame, durFrames)}</duration>`,
+        ...renderRate('            '),
+        `            <start>${startFrame}</start>`,
+        `            <end>${endFrame}</end>`,
+        `            <in>${inFrame}</in>`,
+        `            <out>${outFrame}</out>`,
+        ...renderFileElement('            ', linked.entry),
+        '            <sourcetrack>',
+        '              <mediatype>audio</mediatype>',
+        '              <trackindex>1</trackindex>',
+        '            </sourcetrack>',
+        '            <link>',
+        `              <linkclipref>${linked.videoClipItemId}</linkclipref>`,
+        '              <mediatype>video</mediatype>',
+        `              <trackindex>${linked.videoTrackIndex}</trackindex>`,
+        '            </link>',
+        '            <link>',
+        `              <linkclipref>${linked.audioClipItemId}</linkclipref>`,
+        '              <mediatype>audio</mediatype>',
+        `              <trackindex>${linked.audioTrackIndex}</trackindex>`,
+        '            </link>',
+        '          </clipitem>',
+      )
+    }
+    lines.push('        </track>')
   }
+
   lines.push('      </audio>')
   lines.push('    </media>')
 
@@ -619,6 +747,25 @@ export function exportOtio(project: Project, seq: PrevisSequence): string {
             metadata: { kind: clip.kind, slateText: clip.slateText ?? clip.name },
           }
 
+      const clipEffects: unknown[] = []
+      const speed = clipPlaybackSpeed(clip)
+      if (clip.freezeFrame) {
+        clipEffects.push({
+          OTIO_SCHEMA: 'FreezeFrame.1',
+          name: 'Freeze Frame',
+          effect_name: 'FreezeFrame',
+          metadata: {},
+        })
+      } else if (Math.abs(speed - 1) > 0.001) {
+        clipEffects.push({
+          OTIO_SCHEMA: 'LinearTimeWarp.1',
+          name: 'Time Warp',
+          effect_name: 'LinearTimeWarp',
+          time_scalar: Number(speed.toFixed(4)),
+          metadata: {},
+        })
+      }
+
       children.push({
         OTIO_SCHEMA: 'Clip.2',
         name: clip.name,
@@ -626,7 +773,7 @@ export function exportOtio(project: Project, seq: PrevisSequence): string {
         media_reference: mediaRef,
         active_media_reference_key: 'DEFAULT_MEDIA',
         enabled: !clip.muted,
-        effects: [],
+        effects: clipEffects,
         markers: [],
         metadata: {
           avps: {
@@ -639,6 +786,18 @@ export function exportOtio(project: Project, seq: PrevisSequence): string {
             ...(clip.slateText ? { slateText: clip.slateText } : {}),
             ...(clip.opacity !== undefined ? { opacity: clip.opacity } : {}),
             ...(clip.scale !== undefined ? { scale: clip.scale } : {}),
+            ...(clip.panX !== undefined ? { panX: clip.panX } : {}),
+            ...(clip.panY !== undefined ? { panY: clip.panY } : {}),
+            ...(clip.fit ? { fit: clip.fit } : {}),
+            ...(clip.rotation ? { rotation: clip.rotation } : {}),
+            ...(clip.flipH ? { flipH: clip.flipH } : {}),
+            ...(clip.speed !== undefined ? { speed: clip.speed } : {}),
+            ...(clip.freezeFrame ? { freezeFrame: clip.freezeFrame } : {}),
+            ...(typeof clip.hasAudio === 'boolean' ? { hasAudio: clip.hasAudio } : {}),
+            ...(clip.camera ? { camera: clip.camera } : {}),
+            ...(clip.lens ? { lens: clip.lens } : {}),
+            ...(clip.take ? { take: clip.take } : {}),
+            ...(typeof clip.sourceFps === 'number' ? { sourceFps: clip.sourceFps } : {}),
             ...(clip.volume !== undefined ? { volume: clip.volume } : {}),
           },
         },
@@ -659,12 +818,81 @@ export function exportOtio(project: Project, seq: PrevisSequence): string {
           trackId: track.id,
           locked: track.locked,
           solo: track.solo,
+          ...(typeof track.syncLock === 'boolean' ? { syncLock: track.syncLock } : {}),
           volume: track.volume,
           opacity: track.opacity,
         },
       },
     }
   })
+
+  // Also append a Production Audio track for embedded unmuted video clip audio so NLEs keep camera sound
+  const embeddedVideoAudioClips = seq.clips
+    .filter((clip) => {
+      if (clip.kind !== 'video' || clip.muted || clip.freezeFrame || !clip.mediaHash) return false
+      const entry = manifest.byHash.get(clip.mediaHash)
+      return Boolean(entry?.hasAudio)
+    })
+    .sort((a, b) => a.startSec - b.startSec)
+
+  if (embeddedVideoAudioClips.length > 0) {
+    const prodChildren: unknown[] = []
+    let cursor = 0
+    for (const clip of embeddedVideoAudioClips) {
+      const clipStart = secToFrames(clip.startSec, seq.fps)
+      const clipDur = Math.max(1, secToFrames(clip.durationSec, seq.fps))
+      const sourceIn = secToFrames(clip.sourceInSec, seq.fps)
+      if (clipStart > cursor) {
+        prodChildren.push({
+          OTIO_SCHEMA: 'Gap.1',
+          name: '',
+          source_range: timeRange(0, clipStart - cursor),
+          effects: [],
+          markers: [],
+          metadata: {},
+        })
+        cursor = clipStart
+      }
+      const entry = manifest.byHash.get(clip.mediaHash!)!
+      prodChildren.push({
+        OTIO_SCHEMA: 'Clip.2',
+        name: `${clip.name} (Production Audio)`,
+        source_range: timeRange(sourceIn, clipDur),
+        media_reference: {
+          OTIO_SCHEMA: 'ExternalReference.1',
+          name: entry.fileName,
+          target_url: entry.relativePath,
+          available_range: timeRange(0, Math.max(sourceIn + clipDur, secToFrames(entry.durationSec, seq.fps))),
+          metadata: { mime: entry.mime, sha256: entry.hash },
+        },
+        active_media_reference_key: 'DEFAULT_MEDIA',
+        enabled: true,
+        effects: [],
+        markers: [],
+        metadata: { avps: { embeddedFromClipId: clip.id } },
+      })
+      cursor = Math.max(cursor, clipStart) + clipDur
+    }
+    otioTracks.push({
+      OTIO_SCHEMA: 'Track.1',
+      name: `A${tracksOfKind(seq, 'audio').length + 1} (Camera Audio)`,
+      kind: 'Audio',
+      enabled: true,
+      children: prodChildren,
+      effects: [],
+      markers: [],
+      metadata: {
+        avps: {
+          trackId: 'embedded-camera-audio',
+          locked: false,
+          solo: false,
+          volume: 1,
+          opacity: 1,
+          embeddedFromVideoTrack: true,
+        },
+      },
+    } as (typeof otioTracks)[number])
+  }
 
   const otioMarkers = seq.markers.map((marker) => ({
     OTIO_SCHEMA: 'Marker.2',
@@ -724,8 +952,13 @@ export function exportPrevisEdl(project: Project, seq: PrevisSequence): string {
     for (const clip of clips) {
       const entry = clip.mediaHash ? manifest.byHash.get(clip.mediaHash) : undefined
       const reel = (entry?.reel ?? 'AX').padEnd(8, ' ')
+      const speed = clipPlaybackSpeed(clip)
       const srcIn = formatSmpteTimecode(clip.sourceInSec, seq.fps, 0)
-      const srcOut = formatSmpteTimecode(clip.sourceInSec + clip.durationSec, seq.fps, 0)
+      const srcOut = formatSmpteTimecode(
+        clip.sourceInSec + (clip.freezeFrame ? 0 : clip.durationSec * speed),
+        seq.fps,
+        0,
+      )
       const recIn = formatSmpteTimecode(clip.startSec, seq.fps, seq.startTimecodeSec)
       const recOut = formatSmpteTimecode(clip.startSec + clip.durationSec, seq.fps, seq.startTimecodeSec)
       const num = String(eventNum).padStart(3, '0')
@@ -737,9 +970,18 @@ export function exportPrevisEdl(project: Project, seq: PrevisSequence): string {
         ? String(Math.min(999, Math.max(1, secToFrames(clip.transitionIn!.durationSec, seq.fps)))).padStart(3, '0')
         : ''
       const transCol = hasDissolve ? `D    ${transFrames}` : 'C       '
-      const chanCol = channelCode.padEnd(5, ' ')
+      // Emit channel B (V + A1/A2) for unmuted video clips that carry embedded production audio
+      const effectiveChannel =
+        channelCode === 'V' && clip.kind === 'video' && !clip.muted && !clip.freezeFrame && entry?.hasAudio
+          ? 'B'
+          : channelCode
+      const chanCol = effectiveChannel.padEnd(5, ' ')
 
       lines.push(`${num}  ${reel} ${chanCol} ${transCol} ${srcIn} ${srcOut} ${recIn} ${recOut}`)
+      if (clip.freezeFrame || Math.abs(speed - 1) > 0.001) {
+        const effFps = (seq.fps * speed).toFixed(1).padStart(5, '0')
+        lines.push(`M2   ${reel}       ${effFps}                ${srcIn}`)
+      }
       lines.push(`* FROM CLIP NAME: ${sanitizeEdlText(clip.name)}`)
       if (entry) {
         lines.push(`* SOURCE FILE: ${entry.fileName}`)
@@ -750,6 +992,9 @@ export function exportPrevisEdl(project: Project, seq: PrevisSequence): string {
         scene ? `SC ${scene.number}` : '',
         clip.shotNumber ? `SHOT ${clip.shotNumber}` : '',
         clip.shotSize ?? '',
+        clip.camera ? `CAM ${clip.camera}` : '',
+        clip.lens ? `LENS ${clip.lens}` : '',
+        clip.take ? formatTakeTag(clip.take).toUpperCase() : '',
         clip.notes,
       ]
         .map((part) => sanitizeEdlText(part))
@@ -777,14 +1022,66 @@ export function exportPrevisEdl(project: Project, seq: PrevisSequence): string {
 }
 
 /**
+ * Export timeline markers as a Spotting Sheet / Marker CSV compatible with DaVinci Resolve,
+ * Frame.io, and production spreadsheets.
+ */
+export function exportMarkersSpottingCsv(project: Project, seq: PrevisSequence): string {
+  const sceneById = new Map(project.scenes.map((scene) => [scene.id, scene]))
+  const vTracks = new Set(tracksOfKind(seq, 'video').map((t) => t.id))
+  const header = ['Timecode In', 'Timecode Out', 'Frame', 'Scene', 'Shot', 'Clip', 'Label', 'Notes', 'Color']
+  const rows: string[][] = [header]
+
+  const sorted = [...seq.markers].sort((a, b) => a.timeSec - b.timeSec)
+  for (const marker of sorted) {
+    const tcIn = formatSmpteTimecode(marker.timeSec, seq.fps, seq.startTimecodeSec)
+    const tcOut = formatSmpteTimecode(marker.timeSec + 1 / seq.fps, seq.fps, seq.startTimecodeSec)
+    const frame = String(secToFrames(marker.timeSec, seq.fps))
+    const activeClip = seq.clips.find(
+      (c) => vTracks.has(c.trackId) && marker.timeSec >= c.startSec && marker.timeSec < c.startSec + c.durationSec,
+    )
+    const scene = activeClip?.sceneId ? sceneById.get(activeClip.sceneId) : undefined
+    rows.push([
+      tcIn,
+      tcOut,
+      frame,
+      scene ? `Sc ${scene.number}` : '',
+      activeClip?.shotNumber ?? '',
+      activeClip?.name ?? '',
+      marker.label,
+      marker.notes,
+      marker.color ?? 'Cyan',
+    ])
+  }
+
+  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
+}
+
+export async function saveMarkersSpottingCsv(
+  csv: string,
+  projectTitle: string,
+  sequenceName: string,
+): Promise<'saved' | 'aborted'> {
+  return saveTextExport(csv, projectTitle, `${sequenceName} spotting sheet`, 'csv', 'text/csv', 'avps-previs-spotting-csv')
+}
+
+function csvCell(value: string): string {
+  const safe = value.replace(/\r?\n/g, ' ')
+  if (/[",]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`
+  return safe
+}
+
+/**
  * Build an all-in-one NLE transfer package (.zip) containing FCPXML, Premiere/FCP7 XML,
- * OpenTimelineIO (.otio), CMX 3600 EDL, a conform README, and all referenced source media files.
+ * OpenTimelineIO (.otio), CMX 3600 EDL, a spotting sheet CSV, a conform README, and optionally
+ * all referenced source media files (set `includeMedia: false` for lightweight timeline-only bundles).
  */
 export async function exportNleBundleZip(
   project: Project,
   seq: PrevisSequence,
   mediaOverrides?: ReadonlyMap<string, Uint8Array>,
+  options: { includeMedia?: boolean } = {},
 ): Promise<Uint8Array> {
+  const includeMedia = options.includeMedia !== false
   const manifest = buildMediaManifest(project, seq)
   const stem = safeFileStem(seq.name, 'previs-sequence')
 
@@ -793,18 +1090,21 @@ export async function exportNleBundleZip(
     [`${stem}-premiere.xml`]: strToU8(exportPremiereXml(project, seq)),
     [`${stem}.otio`]: strToU8(exportOtio(project, seq)),
     [`${stem}.edl`]: strToU8(exportPrevisEdl(project, seq)),
-    'README.txt': strToU8(buildConformReadme(project, seq, stem, manifest)),
+    [`${stem}-spotting.csv`]: strToU8(exportMarkersSpottingCsv(project, seq)),
+    'README.txt': strToU8(buildConformReadme(project, seq, stem, manifest, includeMedia)),
   }
 
-  for (const entry of manifest.entries) {
-    const override = mediaOverrides?.get(entry.hash)
-    if (override) {
-      files[entry.relativePath] = override
-      continue
-    }
-    const stored = await getMedia(entry.hash).catch(() => undefined)
-    if (stored) {
-      files[entry.relativePath] = new Uint8Array(stored.data)
+  if (includeMedia) {
+    for (const entry of manifest.entries) {
+      const override = mediaOverrides?.get(entry.hash)
+      if (override) {
+        files[entry.relativePath] = override
+        continue
+      }
+      const stored = await getMedia(entry.hash).catch(() => undefined)
+      if (stored) {
+        files[entry.relativePath] = new Uint8Array(stored.data)
+      }
     }
   }
 
@@ -821,6 +1121,7 @@ function buildConformReadme(
   seq: PrevisSequence,
   stem: string,
   manifest: MediaManifest,
+  includeMedia = true,
 ): string {
   const tcStart = formatSmpteTimecode(0, seq.fps, seq.startTimecodeSec)
   const runtime = formatSmpteTimecode(sequenceDurationSec(seq), seq.fps, 0)
@@ -835,11 +1136,11 @@ function buildConformReadme(
     `Runtime:    ${runtime}`,
     `Tracks:     ${seq.tracks.length} (${tracksOfKind(seq, 'video').length} video, ${tracksOfKind(seq, 'audio').length} audio)`,
     `Clips:      ${seq.clips.length}`,
-    `Media:      ${manifest.entries.length} bundled file(s) in ./media/`,
+    `Media:      ${includeMedia ? `${manifest.entries.length} bundled file(s) in ./media/` : `Timeline-only package (${manifest.entries.length} external media file(s) to relink)`}`,
     ``,
     `HOW TO IMPORT INTO YOUR NLE`,
     `---------------------------`,
-    `1. Unzip this entire folder to a local drive, keeping the ./media/ subfolder next to the timeline files.`,
+    `1. Unzip this entire folder to a local drive${includeMedia ? ', keeping the ./media/ subfolder next to the timeline files' : ' and relink to your local media directory when prompted'}.`,
     ``,
     `- Apple Final Cut Pro (FCPX):`,
     `  File -> Import -> XML... -> choose "${stem}.fcpxml"`,
@@ -854,6 +1155,9 @@ function buildConformReadme(
     ``,
     `- Avid Media Composer / Blender VSE / Nuke Studio / Hiero:`,
     `  Import "${stem}.otio" (OpenTimelineIO) or conform via "${stem}.edl" (CMX 3600 EDL).`,
+    ``,
+    `- Spotting Sheet / Marker Notes:`,
+    `  Open "${stem}-spotting.csv" in Resolve, Frame.io, or any spreadsheet app.`,
     ``,
   ].join('\r\n')
 }
@@ -893,17 +1197,23 @@ export async function savePrevisEdlFile(
 export async function saveNleBundleZip(
   project: Project,
   seq: PrevisSequence,
+  options: { includeMedia?: boolean } = {},
 ): Promise<'saved' | 'aborted'> {
   try {
-    const bytes = await exportNleBundleZip(project, seq)
+    const includeMedia = options.includeMedia !== false
+    const bytes = await exportNleBundleZip(project, seq, undefined, { includeMedia })
     const body = new ArrayBuffer(bytes.byteLength)
     new Uint8Array(body).set(bytes)
     await fileSave(new Blob([body], { type: 'application/zip' }), {
       description: copy.fullName,
       extensions: ['.zip'],
       mimeTypes: ['application/zip'],
-      id: 'avps-previs-nle-bundle',
-      fileName: reportFileName(project.title, `previs ${seq.name} nle bundle`, 'zip'),
+      id: includeMedia ? 'avps-previs-nle-bundle' : 'avps-previs-nle-timelines-only',
+      fileName: reportFileName(
+        project.title,
+        includeMedia ? `previs ${seq.name} nle bundle` : `previs ${seq.name} nle timelines`,
+        'zip',
+      ),
     })
     return 'saved'
   } catch (error) {
@@ -916,7 +1226,7 @@ async function saveTextExport(
   content: string,
   projectTitle: string,
   sequenceName: string,
-  ext: 'fcpxml' | 'xml' | 'otio' | 'edl',
+  ext: 'fcpxml' | 'xml' | 'otio' | 'edl' | 'csv',
   mime: string,
   id: string,
 ): Promise<'saved' | 'aborted'> {
@@ -973,6 +1283,11 @@ function encodePathUrl(relativePath: string): string {
     .split('/')
     .map((part) => encodeURIComponent(part))
     .join('/')
+}
+
+function formatTakeTag(take: string): string {
+  const trimmed = take.trim()
+  return /^(?:tk|take)\b/i.test(trimmed) ? trimmed : `Tk ${trimmed}`
 }
 
 function sanitizeEdlText(value: string): string {

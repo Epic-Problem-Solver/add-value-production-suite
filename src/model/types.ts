@@ -1147,9 +1147,34 @@ export type PrevisClipKind = (typeof previsClipKinds)[number]
 export const previsTransitionTypes = ['cut', 'dissolve', 'fade'] as const
 export type PrevisTransitionType = (typeof previsTransitionTypes)[number]
 
+export const previsClipFits = ['contain', 'cover'] as const
+export type PrevisClipFit = (typeof previsClipFits)[number]
+
+export const previsClipRotations = [0, 90, 180, 270] as const
+export type PrevisClipRotation = (typeof previsClipRotations)[number]
+
 export interface PrevisTransition {
   type: PrevisTransitionType
   durationSec: number
+}
+
+export interface PrevisClipVersion {
+  id: Id
+  name: string
+  kind: PrevisClipKind
+  mediaHash?: Id
+  sourceDurationSec?: number
+  sourceInSec: number
+  hasAudio?: boolean
+  slateText?: string
+  storyboardFrameId?: Id
+  ideaId?: Id
+  camera?: string
+  lens?: string
+  take?: string
+  sourceFps?: number
+  notes?: string
+  createdAt?: string
 }
 
 export interface PrevisTrack {
@@ -1159,6 +1184,7 @@ export interface PrevisTrack {
   muted: boolean
   solo: boolean
   locked: boolean
+  syncLock?: boolean
   volume: number
   opacity: number
 }
@@ -1182,10 +1208,23 @@ export interface PrevisClip {
   transitionOut?: PrevisTransition
   volume?: number
   muted?: boolean
+  hasAudio?: boolean
   opacity?: number
   scale?: number
   panX?: number
   panY?: number
+  fit?: PrevisClipFit
+  rotation?: PrevisClipRotation
+  flipH?: boolean
+  speed?: number
+  freezeFrame?: boolean
+  camera?: string
+  lens?: string
+  take?: string
+  sourceFps?: number
+  linkedClipId?: Id
+  versions?: PrevisClipVersion[]
+  activeVersionId?: Id
   color?: string
   storyboardFrameId?: Id
   ideaId?: Id
@@ -1206,6 +1245,8 @@ export interface PrevisSequence {
   resolution: PrevisResolution
   aspectRatio: AspectRatio
   startTimecodeSec: number
+  inSec?: number
+  outSec?: number
   tracks: PrevisTrack[]
   clips: PrevisClip[]
   markers: PrevisMarker[]
@@ -1218,6 +1259,8 @@ export interface PrevisSequencePatch {
   resolution?: PrevisResolution
   aspectRatio?: AspectRatio
   startTimecodeSec?: number
+  inSec?: number | null
+  outSec?: number | null
   tracks?: PrevisTrack[]
   clips?: PrevisClip[]
   markers?: PrevisMarker[]

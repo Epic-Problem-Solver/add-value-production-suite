@@ -3,6 +3,7 @@ import {
   type AspectRatio,
   type PrevisClip,
   type PrevisClipKind,
+  type PrevisClipVersion,
   type PrevisFramerate,
   type PrevisMarker,
   type PrevisResolution,
@@ -20,6 +21,8 @@ export const DEFAULT_PREVIS_ASPECT: AspectRatio = '16:9'
 export const DEFAULT_PREVIS_START_TC_SEC = 3600 // 01:00:00:00 industry standard NLE sequence start
 export const DEFAULT_STILL_DURATION_SEC = 3
 
+const GENERIC_TEST_FOOTAGE_NOTE = 'Pre-vis test footage attached'
+
 export interface RationalTimebase {
   fps: PrevisFramerate
   timebase: number
@@ -36,6 +39,7 @@ export interface ActiveVideoLayer {
   sourceSec: number
   effectiveOpacity: number
   fadeBlackAlpha: number
+  isTransitionOutgoing?: boolean
 }
 
 export interface ActiveAudioLayer {
@@ -44,6 +48,28 @@ export interface ActiveAudioLayer {
   localSec: number
   sourceSec: number
   effectiveGain: number
+  playbackRate: number
+}
+
+export interface SceneRuntimeEntry {
+  sceneId: string
+  sceneNumber: string
+  heading: string
+  cutDurationSec: number
+  scriptEstimateSec: number
+  firstStartSec: number
+  clipCount: number
+}
+
+/** Return effective playback speed for a clip (0 when frozen, clamped 0.1..8 otherwise). */
+export function clipPlaybackSpeed(clip: PrevisClip): number {
+  if (clip.freezeFrame) return 0
+  return Math.max(0.1, Math.min(8, clip.speed ?? 1))
+}
+
+/** Return whether a track participates in sync-locked ripple edits (defaults to true). */
+export function isTrackSyncLocked(track: PrevisTrack): boolean {
+  return track.syncLock !== false
 }
 
 /** Map a supported sequence frame rate to exact NLE rational timebase parameters. */
@@ -199,10 +225,10 @@ export function createDefaultPrevisSequence(
     aspectRatio: options.aspectRatio ?? DEFAULT_PREVIS_ASPECT,
     startTimecodeSec: options.startTimecodeSec ?? DEFAULT_PREVIS_START_TC_SEC,
     tracks: [
-      { id: ids(), name: 'V1', kind: 'video', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
-      { id: ids(), name: 'V2', kind: 'video', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
-      { id: ids(), name: 'A1', kind: 'audio', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
-      { id: ids(), name: 'A2', kind: 'audio', muted: false, solo: false, locked: false, volume: 1, opacity: 1 },
+      { id: ids(), name: 'V1', kind: 'video', muted: false, solo: false, locked: false, syncLock: true, volume: 1, opacity: 1 },
+      { id: ids(), name: 'V2', kind: 'video', muted: false, solo: false, locked: false, syncLock: true, volume: 1, opacity: 1 },
+      { id: ids(), name: 'A1', kind: 'audio', muted: false, solo: false, locked: false, syncLock: true, volume: 1, opacity: 1 },
+      { id: ids(), name: 'A2', kind: 'audio', muted: false, solo: false, locked: false, syncLock: true, volume: 1, opacity: 1 },
     ],
     clips: [],
     markers: [],
@@ -349,25 +375,69 @@ export function clipTransitionEnvelope(
 
 /**
  * Return all visible video layers at `timeSec`, ordered bottom-to-top (V1 first, V2 on top, etc.)
- * so a compositor can paint them sequentially with opacity & transitions.
+ * so a compositor can paint them sequentially with opacity & true cross-dissolve transitions.
  */
 export function activeVideoClipsAt(seq: PrevisSequence, timeSec: number): ActiveVideoLayer[] {
   const videoTracks = tracksOfKind(seq, 'video')
   const layers: ActiveVideoLayer[] = []
+  const touchEps = oneFrameSec(seq.fps) * 1.5
+
   for (const track of videoTracks) {
     if (!isTrackActive(seq, track)) continue
-    const matching = seq.clips
-      .filter((clip) => clip.trackId === track.id && timeSec >= clip.startSec && timeSec < clip.startSec + clip.durationSec)
-      .sort((a, b) => a.startSec - b.startSec)
-    for (const clip of matching) {
+    const trackClips = seq.clips
+      .filter((clip) => clip.trackId === track.id)
+      .sort((a, b) => a.startSec - b.startSec || a.id.localeCompare(b.id))
+
+    for (let i = 0; i < trackClips.length; i += 1) {
+      const clip = trackClips[i]!
+      if (timeSec < clip.startSec || timeSec >= clip.startSec + clip.durationSec) continue
       const localSec = Math.max(0, timeSec - clip.startSec)
       const env = clipTransitionEnvelope(clip, localSec)
       const baseOpacity = Math.max(0, Math.min(1, (clip.opacity ?? 1) * track.opacity))
+
+      // True cross-dissolve: if this clip dissolves in and touches the preceding clip on the same track,
+      // keep the outgoing clip visible underneath during the transition window.
+      if (
+        clip.transitionIn &&
+        clip.transitionIn.type === 'dissolve' &&
+        clip.transitionIn.durationSec > 0 &&
+        i > 0
+      ) {
+        const transDur = Math.min(clip.transitionIn.durationSec, clip.durationSec / 2)
+        const prev = trackClips[i - 1]!
+        const prevEnd = prev.startSec + prev.durationSec
+        if (localSec < transDur && Math.abs(prevEnd - clip.startSec) <= touchEps) {
+          const prevSpeed = clipPlaybackSpeed(prev)
+          const rawPrevSource = prev.sourceInSec + (prev.durationSec + localSec) * prevSpeed
+          const clampedPrevSource =
+            typeof prev.sourceDurationSec === 'number'
+              ? Math.max(0, Math.min(prev.sourceDurationSec, rawPrevSource))
+              : rawPrevSource
+          const prevOpacity = Math.max(0, Math.min(1, (prev.opacity ?? 1) * track.opacity))
+          layers.push({
+            clip: prev,
+            track,
+            localSec: prev.durationSec + localSec,
+            sourceSec: clampedPrevSource,
+            effectiveOpacity: prevOpacity,
+            fadeBlackAlpha: 0,
+            isTransitionOutgoing: true,
+          })
+        }
+      }
+
+      const speed = clipPlaybackSpeed(clip)
+      const rawSource = clip.sourceInSec + localSec * speed
+      const clampedSource =
+        typeof clip.sourceDurationSec === 'number'
+          ? Math.max(0, Math.min(clip.sourceDurationSec, rawSource))
+          : rawSource
+
       layers.push({
         clip,
         track,
         localSec,
-        sourceSec: clip.sourceInSec + localSec,
+        sourceSec: clampedSource,
         effectiveOpacity: baseOpacity * env.opacityFactor,
         fadeBlackAlpha: env.fadeBlackAlpha,
       })
@@ -376,25 +446,27 @@ export function activeVideoClipsAt(seq: PrevisSequence, timeSec: number): Active
   return layers
 }
 
-/** Return all audible clips (audio tracks + unmuted video clips) active at `timeSec`. */
+/** Return all audible clips (audio tracks + unmuted video clips with audio) active at `timeSec`. */
 export function activeAudioClipsAt(seq: PrevisSequence, timeSec: number): ActiveAudioLayer[] {
   const trackById = new Map(seq.tracks.map((track) => [track.id, track]))
   const layers: ActiveAudioLayer[] = []
   for (const clip of seq.clips) {
-    if (clip.muted) continue
+    if (clip.muted || clip.freezeFrame || clip.hasAudio === false) continue
     if (clip.kind !== 'audio' && clip.kind !== 'video') continue
     const track = trackById.get(clip.trackId)
     if (!track || !isTrackActive(seq, track)) continue
     if (timeSec < clip.startSec || timeSec >= clip.startSec + clip.durationSec) continue
     const localSec = Math.max(0, timeSec - clip.startSec)
     const env = clipTransitionEnvelope(clip, localSec)
+    const speed = clipPlaybackSpeed(clip)
     const gain = Math.max(0, Math.min(2, (clip.volume ?? 1) * track.volume)) * env.opacityFactor * (1 - env.fadeBlackAlpha)
     layers.push({
       clip,
       track,
       localSec,
-      sourceSec: clip.sourceInSec + localSec,
+      sourceSec: clip.sourceInSec + localSec * speed,
       effectiveGain: gain,
+      playbackRate: speed,
     })
   }
   return layers
@@ -418,13 +490,62 @@ export function collectSnapTargets(
   return [...targets].sort((a, b) => a - b)
 }
 
-/** Move a clip to a new start time and/or compatible track, with optional magnetic snapping. */
+function findNearestCollisionFreeStart(
+  seq: PrevisSequence,
+  trackId: string,
+  excludeIds: ReadonlySet<string>,
+  desiredStartSec: number,
+  durationSec: number,
+): number {
+  const eps = 1e-4
+  const others = seq.clips
+    .filter((item) => item.trackId === trackId && !excludeIds.has(item.id))
+    .sort((a, b) => a.startSec - b.startSec)
+
+  const fits = (candidate: number): boolean => {
+    if (candidate < -eps) return false
+    const end = candidate + durationSec
+    for (const other of others) {
+      if (candidate < other.startSec + other.durationSec - eps && end > other.startSec + eps) {
+        return false
+      }
+    }
+    return true
+  }
+
+  const clampedDesired = Math.max(0, desiredStartSec)
+  if (fits(clampedDesired)) return clampedDesired
+
+  // Gather candidate collision-free slots directly before/after each clip on the track
+  const candidates = new Set<number>([0])
+  for (const other of others) {
+    const before = other.startSec - durationSec
+    if (before >= 0) candidates.add(before)
+    candidates.add(other.startSec + other.durationSec)
+  }
+
+  let best = clampedDesired
+  let bestDist = Number.POSITIVE_INFINITY
+  for (const cand of candidates) {
+    if (!fits(cand)) continue
+    const dist = Math.abs(cand - clampedDesired)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = cand
+    }
+  }
+  if (Number.isFinite(bestDist)) return best
+  const last = others[others.length - 1]
+  return last ? last.startSec + last.durationSec : clampedDesired
+}
+
+/** Move a clip to a new start time and/or compatible track, with optional magnetic snapping and overlap prevention. */
 export function moveClip(
   seq: PrevisSequence,
   clipId: string,
   targetTrackId: string,
   rawStartSec: number,
-  options: { snapThresholdSec?: number; snapTargets?: readonly number[] } = {},
+  options: { snapThresholdSec?: number; snapTargets?: readonly number[]; allowOverlap?: boolean } = {},
 ): PrevisSequence {
   const clip = seq.clips.find((item) => item.id === clipId)
   if (!clip) return seq
@@ -453,6 +574,10 @@ export function moveClip(
     start = snapped
   }
 
+  if (!options.allowOverlap) {
+    start = findNearestCollisionFreeStart(seq, targetTrackId, new Set([clipId]), start, clip.durationSec)
+  }
+
   start = snapToFrame(start, seq.fps)
   return {
     ...seq,
@@ -462,7 +587,7 @@ export function moveClip(
   }
 }
 
-/** Non-destructively trim the left (in) edge of a clip while keeping its out point anchored in time. */
+/** Non-destructively trim the left (in) edge of a clip while keeping its out point anchored in time and avoiding overlaps. */
 export function trimClipStart(seq: PrevisSequence, clipId: string, newStartSec: number): PrevisSequence {
   const clip = seq.clips.find((item) => item.id === clipId)
   if (!clip) return seq
@@ -472,15 +597,27 @@ export function trimClipStart(seq: PrevisSequence, clipId: string, newStartSec: 
   const minDur = oneFrameSec(seq.fps)
   const clipEnd = clip.startSec + clip.durationSec
   const isTimedMedia = clip.kind === 'video' || clip.kind === 'audio'
+  const speed = clipPlaybackSpeed(clip)
 
-  // Earliest allowed startSec (cannot trim before timeline 0, or before sourceInSec = 0 on timed media)
-  const earliestBySource = isTimedMedia ? clip.startSec - clip.sourceInSec : 0
-  const earliest = Math.max(0, earliestBySource)
+  // Cannot overlap the previous clip on the same track
+  let prevEnd = 0
+  for (const other of seq.clips) {
+    if (other.trackId !== clip.trackId || other.id === clip.id) continue
+    const end = other.startSec + other.durationSec
+    if (end <= clip.startSec + 1e-4 && end > prevEnd) prevEnd = end
+  }
+
+  // Earliest allowed startSec (cannot trim before timeline 0, previous clip, or before sourceInSec = 0 on timed media)
+  const earliestBySource = isTimedMedia && speed > 0 ? clip.startSec - clip.sourceInSec / speed : 0
+  const earliest = Math.max(0, earliestBySource, prevEnd)
   const latest = Math.max(earliest, clipEnd - minDur)
   const clampedStart = snapToFrame(Math.max(earliest, Math.min(latest, newStartSec)), seq.fps)
   const delta = clampedStart - clip.startSec
   const nextDuration = snapToFrame(Math.max(minDur, clipEnd - clampedStart), seq.fps)
-  const nextSourceIn = isTimedMedia ? Math.max(0, snapToFrame(clip.sourceInSec + delta, seq.fps)) : clip.sourceInSec
+  const nextSourceIn =
+    isTimedMedia && speed > 0
+      ? Math.max(0, snapToFrame(clip.sourceInSec + delta * speed, seq.fps))
+      : clip.sourceInSec
 
   return {
     ...seq,
@@ -497,7 +634,7 @@ export function trimClipStart(seq: PrevisSequence, clipId: string, newStartSec: 
   }
 }
 
-/** Non-destructively trim the right (out) edge of a clip. */
+/** Non-destructively trim the right (out) edge of a clip without overlapping the next clip on the track. */
 export function trimClipEnd(seq: PrevisSequence, clipId: string, newDurationSec: number): PrevisSequence {
   const clip = seq.clips.find((item) => item.id === clipId)
   if (!clip) return seq
@@ -506,15 +643,100 @@ export function trimClipEnd(seq: PrevisSequence, clipId: string, newDurationSec:
 
   const minDur = oneFrameSec(seq.fps)
   const isTimedMedia = clip.kind === 'video' || clip.kind === 'audio'
+  const speed = clipPlaybackSpeed(clip)
   const maxBySource =
-    isTimedMedia && typeof clip.sourceDurationSec === 'number'
-      ? Math.max(minDur, clip.sourceDurationSec - clip.sourceInSec)
+    isTimedMedia && speed > 0 && typeof clip.sourceDurationSec === 'number'
+      ? Math.max(minDur, (clip.sourceDurationSec - clip.sourceInSec) / speed)
       : Number.POSITIVE_INFINITY
-  const clampedDur = snapToFrame(Math.max(minDur, Math.min(maxBySource, newDurationSec)), seq.fps)
+
+  let maxByNeighbor = Number.POSITIVE_INFINITY
+  for (const other of seq.clips) {
+    if (other.trackId !== clip.trackId || other.id === clip.id) continue
+    if (other.startSec >= clip.startSec + clip.durationSec - 1e-4) {
+      const limit = other.startSec - clip.startSec
+      if (limit < maxByNeighbor) maxByNeighbor = limit
+    }
+  }
+
+  const maxAllowed = Math.max(minDur, Math.min(maxBySource, maxByNeighbor))
+  const clampedDur = snapToFrame(Math.max(minDur, Math.min(maxAllowed, newDurationSec)), seq.fps)
 
   return {
     ...seq,
     clips: seq.clips.map((item) => (item.id === clipId ? { ...item, durationSec: clampedDur } : item)),
+  }
+}
+
+/** Trim the right edge of a clip and ripple downstream clips (and sync-locked tracks/markers) by the duration delta. */
+export function rippleTrimClipEnd(
+  seq: PrevisSequence,
+  clipId: string,
+  newDurationSec: number,
+  options: { respectSyncLock?: boolean } = {},
+): PrevisSequence {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip) return seq
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (!track || track.locked) return seq
+
+  const minDur = oneFrameSec(seq.fps)
+  const isTimedMedia = clip.kind === 'video' || clip.kind === 'audio'
+  const speed = clipPlaybackSpeed(clip)
+  const maxBySource =
+    isTimedMedia && speed > 0 && typeof clip.sourceDurationSec === 'number'
+      ? Math.max(minDur, (clip.sourceDurationSec - clip.sourceInSec) / speed)
+      : Number.POSITIVE_INFINITY
+
+  const nextDur = snapToFrame(Math.max(minDur, Math.min(maxBySource, newDurationSec)), seq.fps)
+  const delta = snapToFrame(nextDur - clip.durationSec, seq.fps)
+  if (Math.abs(delta) < 1e-6) return seq
+
+  const oldEnd = clip.startSec + clip.durationSec - 1e-4
+  const trackById = new Map(seq.tracks.map((item) => [item.id, item]))
+  const syncRipple = options.respectSyncLock === true && isTrackSyncLocked(track)
+
+  return {
+    ...seq,
+    clips: seq.clips.map((item) => {
+      if (item.id === clipId) return { ...item, durationSec: nextDur }
+      const itemTrack = trackById.get(item.trackId)
+      if (!itemTrack || itemTrack.locked) return item
+      const affects = item.trackId === clip.trackId || (syncRipple && isTrackSyncLocked(itemTrack))
+      if (affects && item.startSec >= oldEnd) {
+        return { ...item, startSec: snapToFrame(Math.max(0, item.startSec + delta), seq.fps) }
+      }
+      return item
+    }),
+    markers: syncRipple
+      ? seq.markers.map((marker) =>
+          marker.timeSec >= oldEnd
+            ? { ...marker, timeSec: snapToFrame(Math.max(0, marker.timeSec + delta), seq.fps) }
+            : marker,
+        )
+      : seq.markers,
+  }
+}
+
+/** Slip a timed clip's source window (`sourceInSec`) while keeping its timeline start and duration fixed. */
+export function slipClip(seq: PrevisSequence, clipId: string, deltaSourceSec: number): PrevisSequence {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip) return seq
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (track?.locked) return seq
+  if (clip.kind !== 'video' && clip.kind !== 'audio') return seq
+
+  const speed = clipPlaybackSpeed(clip)
+  const usedSourceSpan = clip.freezeFrame ? 0 : clip.durationSec * speed
+  const maxSourceIn =
+    typeof clip.sourceDurationSec === 'number'
+      ? Math.max(0, clip.sourceDurationSec - usedSourceSpan)
+      : Number.POSITIVE_INFINITY
+  const nextSourceIn = snapToFrame(Math.max(0, Math.min(maxSourceIn, clip.sourceInSec + deltaSourceSec)), seq.fps)
+  if (Math.abs(nextSourceIn - clip.sourceInSec) < 1e-6) return seq
+
+  return {
+    ...seq,
+    clips: seq.clips.map((item) => (item.id === clipId ? { ...item, sourceInSec: nextSourceIn } : item)),
   }
 }
 
@@ -539,6 +761,7 @@ export function splitClipAtTime(
   }
 
   const isTimedMedia = clip.kind === 'video' || clip.kind === 'audio'
+  const speed = clipPlaybackSpeed(clip)
   const rightId = ids()
   const leftClip: PrevisClip = {
     ...clip,
@@ -552,7 +775,8 @@ export function splitClipAtTime(
     id: rightId,
     startSec: snapped,
     durationSec: rightDur,
-    sourceInSec: isTimedMedia ? snapToFrame(clip.sourceInSec + leftDur, seq.fps) : clip.sourceInSec,
+    sourceInSec:
+      isTimedMedia && speed > 0 ? snapToFrame(clip.sourceInSec + leftDur * speed, seq.fps) : clip.sourceInSec,
   }
   delete rightClip.transitionIn
 
@@ -602,27 +826,44 @@ export function razorAtPlayhead(
   return { sequence: current, splitCount, lastRightId }
 }
 
-/** Delete a clip in either Lift mode (leaves a gap) or Ripple mode (pulls downstream clips on the track earlier). */
-export function deleteClip(seq: PrevisSequence, clipId: string, mode: 'lift' | 'ripple'): PrevisSequence {
+/** Delete a clip in either Lift mode (leaves a gap) or Ripple mode (pulls downstream clips earlier, honoring sync-lock). */
+export function deleteClip(
+  seq: PrevisSequence,
+  clipId: string,
+  mode: 'lift' | 'ripple',
+  options: { respectSyncLock?: boolean } = {},
+): PrevisSequence {
   const target = seq.clips.find((clip) => clip.id === clipId)
   if (!target) return seq
   const track = seq.tracks.find((item) => item.id === target.trackId)
-  if (track?.locked) return seq
+  if (!track || track.locked) return seq
 
   const remaining = seq.clips.filter((clip) => clip.id !== clipId)
   if (mode === 'lift') {
     return { ...seq, clips: remaining }
   }
   const targetEnd = target.startSec + target.durationSec - 1e-6
+  const trackById = new Map(seq.tracks.map((item) => [item.id, item]))
+  const syncRipple = options.respectSyncLock === true && isTrackSyncLocked(track)
+
   return {
     ...seq,
     clips: remaining.map((clip) => {
-      if (clip.trackId !== target.trackId) return clip
-      if (clip.startSec >= targetEnd) {
+      const clipTrack = trackById.get(clip.trackId)
+      if (!clipTrack || clipTrack.locked) return clip
+      const affects = clip.trackId === target.trackId || (syncRipple && isTrackSyncLocked(clipTrack))
+      if (affects && clip.startSec >= targetEnd) {
         return { ...clip, startSec: snapToFrame(Math.max(0, clip.startSec - target.durationSec), seq.fps) }
       }
       return clip
     }),
+    markers: syncRipple
+      ? seq.markers.map((marker) =>
+          marker.timeSec >= targetEnd
+            ? { ...marker, timeSec: snapToFrame(Math.max(0, marker.timeSec - target.durationSec), seq.fps) }
+            : marker,
+        )
+      : seq.markers,
   }
 }
 
@@ -652,18 +893,47 @@ export interface ClipMediaReplacement {
   kind: PrevisClipKind
   mediaHash?: string
   sourceDurationSec?: number
+  sourceInSec?: number
+  hasAudio?: boolean
   ideaId?: string
   notes?: string
+  camera?: string
+  lens?: string
+  take?: string
+  sourceFps?: number
+  shortTakeMode?: 'shrink' | 'hold'
+}
+
+function snapshotClipToVersion(clip: PrevisClip, ids: () => string): PrevisClipVersion {
+  return {
+    id: clip.activeVersionId ?? ids(),
+    name: clip.name,
+    kind: clip.kind,
+    ...(clip.mediaHash ? { mediaHash: clip.mediaHash } : {}),
+    ...(typeof clip.sourceDurationSec === 'number' ? { sourceDurationSec: clip.sourceDurationSec } : {}),
+    sourceInSec: clip.sourceInSec,
+    ...(typeof clip.hasAudio === 'boolean' ? { hasAudio: clip.hasAudio } : {}),
+    ...(clip.slateText ? { slateText: clip.slateText } : {}),
+    ...(clip.storyboardFrameId ? { storyboardFrameId: clip.storyboardFrameId } : {}),
+    ...(clip.ideaId ? { ideaId: clip.ideaId } : {}),
+    ...(clip.camera ? { camera: clip.camera } : {}),
+    ...(clip.lens ? { lens: clip.lens } : {}),
+    ...(clip.take ? { take: clip.take } : {}),
+    ...(typeof clip.sourceFps === 'number' ? { sourceFps: clip.sourceFps } : {}),
+    ...(clip.notes ? { notes: clip.notes } : {}),
+  }
 }
 
 /**
  * Swap a clip's media for test footage or a board still while keeping timeline
- * position, duration, scene/shot identity, and transitions.
+ * position, duration, scene/shot identity, editorial notes, transitions, and a
+ * switchable Board <-> Test Footage version stack.
  */
 export function replaceClipMedia(
   seq: PrevisSequence,
   clipId: string,
   replacement: ClipMediaReplacement,
+  ids: () => string = newId,
 ): PrevisSequence {
   const clip = seq.clips.find((item) => item.id === clipId)
   if (!clip) return seq
@@ -676,28 +946,81 @@ export function replaceClipMedia(
     isTimedMedia && typeof replacement.sourceDurationSec === 'number' && replacement.sourceDurationSec > 0
       ? snapToFrame(replacement.sourceDurationSec, seq.fps)
       : undefined
-  const maxDur = sourceDurationSec ?? Number.POSITIVE_INFINITY
-  const durationSec = snapToFrame(Math.max(oneFrameSec(seq.fps), Math.min(clip.durationSec, maxDur)), seq.fps)
+  const rawSourceIn = Math.max(0, replacement.sourceInSec ?? 0)
+  const sourceInSec = isTimedMedia
+    ? snapToFrame(
+        sourceDurationSec !== undefined
+          ? Math.min(rawSourceIn, Math.max(0, sourceDurationSec - oneFrameSec(seq.fps)))
+          : rawSourceIn,
+        seq.fps,
+      )
+    : 0
+  const availableFromIn =
+    sourceDurationSec !== undefined ? Math.max(oneFrameSec(seq.fps), sourceDurationSec - sourceInSec) : Number.POSITIVE_INFINITY
+  const shortTakeHold = replacement.shortTakeMode === 'hold' && availableFromIn < clip.durationSec
+  const durationSec = shortTakeHold
+    ? clip.durationSec
+    : snapToFrame(Math.max(oneFrameSec(seq.fps), Math.min(clip.durationSec, availableFromIn)), seq.fps)
 
   return {
     ...seq,
     clips: seq.clips.map((item) => {
       if (item.id !== clipId) return item
+
+      // Record current clip state in the version stack so directors can A/B toggle Board <-> Test Footage
+      const existingVersions = item.versions ? item.versions.map((v) => ({ ...v })) : []
+      if (existingVersions.length === 0) {
+        existingVersions.push(snapshotClipToVersion(item, ids))
+      }
+
+      const incomingNotes = replacement.notes?.trim() ?? ''
+      const shouldKeepExistingNotes =
+        item.notes.trim().length > 0 &&
+        (incomingNotes.length === 0 || incomingNotes === GENERIC_TEST_FOOTAGE_NOTE)
+      const nextNotes = shouldKeepExistingNotes ? item.notes : incomingNotes || item.notes
+
+      const newVerId = ids()
+      const newName = replacement.name?.trim() || item.name
+      const newVersion: PrevisClipVersion = {
+        id: newVerId,
+        name: newName,
+        kind: replacement.kind,
+        ...(replacement.mediaHash ? { mediaHash: replacement.mediaHash } : {}),
+        ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
+        sourceInSec,
+        ...(typeof replacement.hasAudio === 'boolean' ? { hasAudio: replacement.hasAudio } : {}),
+        ...(replacement.kind === 'slate' ? { slateText: newName } : {}),
+        ...(replacement.ideaId ? { ideaId: replacement.ideaId } : {}),
+        ...(replacement.camera ? { camera: replacement.camera } : {}),
+        ...(replacement.lens ? { lens: replacement.lens } : {}),
+        ...(replacement.take ? { take: replacement.take } : {}),
+        ...(typeof replacement.sourceFps === 'number' ? { sourceFps: replacement.sourceFps } : {}),
+        ...(incomingNotes && incomingNotes !== GENERIC_TEST_FOOTAGE_NOTE ? { notes: incomingNotes } : {}),
+      }
+
       const next: PrevisClip = {
         ...item,
-        name: replacement.name?.trim() || item.name,
+        name: newName,
         kind: replacement.kind,
-        sourceInSec: 0,
+        sourceInSec,
         durationSec,
-        notes: replacement.notes ?? item.notes,
+        notes: nextNotes,
+        versions: [...existingVersions, newVersion],
+        activeVersionId: newVerId,
       }
       if (replacement.mediaHash) next.mediaHash = replacement.mediaHash
       else delete next.mediaHash
       if (sourceDurationSec !== undefined) next.sourceDurationSec = sourceDurationSec
       else delete next.sourceDurationSec
+      if (typeof replacement.hasAudio === 'boolean') next.hasAudio = replacement.hasAudio
+      else delete next.hasAudio
       if (replacement.ideaId) next.ideaId = replacement.ideaId
+      if (replacement.camera) next.camera = replacement.camera
+      if (replacement.lens) next.lens = replacement.lens
+      if (replacement.take) next.take = replacement.take
+      if (typeof replacement.sourceFps === 'number') next.sourceFps = replacement.sourceFps
       if (replacement.kind === 'slate') {
-        next.slateText = replacement.name?.trim() || item.slateText || item.name
+        next.slateText = newName || item.slateText || item.name
       } else {
         delete next.slateText
       }
@@ -716,6 +1039,61 @@ export function replaceClipMedia(
         delete next.scale
         delete next.panX
         delete next.panY
+      }
+      return next
+    }),
+  }
+}
+
+/** Switch a clip to another stored version in its take stack (e.g., toggle Board <-> Test Footage). */
+export function switchClipVersion(seq: PrevisSequence, clipId: string, versionId: string): PrevisSequence {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip || !clip.versions || clip.versions.length === 0) return seq
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (!track || track.locked) return seq
+  const target = clip.versions.find((ver) => ver.id === versionId)
+  if (!target || !clipCompatibleWithTrack(target.kind, track.kind)) return seq
+
+  return {
+    ...seq,
+    clips: seq.clips.map((item) => {
+      if (item.id !== clipId) return item
+      // Save any updated sourceInSec back to the previously active version before switching
+      const updatedVersions = (item.versions ?? []).map((ver) =>
+        ver.id === item.activeVersionId ? { ...ver, sourceInSec: item.sourceInSec } : ver,
+      )
+      const next: PrevisClip = {
+        ...item,
+        name: target.name,
+        kind: target.kind,
+        sourceInSec: target.sourceInSec,
+        activeVersionId: target.id,
+        versions: updatedVersions,
+      }
+      if (target.mediaHash) next.mediaHash = target.mediaHash
+      else delete next.mediaHash
+      if (typeof target.sourceDurationSec === 'number') next.sourceDurationSec = target.sourceDurationSec
+      else delete next.sourceDurationSec
+      if (typeof target.hasAudio === 'boolean') next.hasAudio = target.hasAudio
+      else delete next.hasAudio
+      if (target.slateText) next.slateText = target.slateText
+      else delete next.slateText
+      if (target.storyboardFrameId) next.storyboardFrameId = target.storyboardFrameId
+      if (target.ideaId) next.ideaId = target.ideaId
+      if (target.camera) next.camera = target.camera
+      else delete next.camera
+      if (target.lens) next.lens = target.lens
+      else delete next.lens
+      if (target.take) next.take = target.take
+      else delete next.take
+      if (typeof target.sourceFps === 'number') next.sourceFps = target.sourceFps
+      else delete next.sourceFps
+      if (target.kind === 'audio' || target.kind === 'video') {
+        next.volume = item.volume ?? 1
+        next.muted = item.muted ?? false
+      } else {
+        delete next.volume
+        delete next.muted
       }
       return next
     }),
@@ -784,6 +1162,7 @@ export function addTrackToSequence(
     muted: false,
     solo: false,
     locked: false,
+    syncLock: true,
     volume: 1,
     opacity: 1,
   }
@@ -838,4 +1217,537 @@ export function addMarkerToSequence(
     ...seq,
     markers: [...seq.markers, marker].sort((a, b) => a.timeSec - b.timeSec),
   }
+}
+
+/**
+ * Detach embedded audio from a video clip onto an unlocked audio track (enabling J-cuts and L-cuts).
+ * Mutes the video clip's embedded audio and links both clips via `linkedClipId`.
+ */
+export function detachAudioFromClip(
+  seq: PrevisSequence,
+  clipId: string,
+  ids: () => string = newId,
+): { sequence: PrevisSequence; audioClipId: string | null } {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip || clip.kind !== 'video' || !clip.mediaHash || clip.hasAudio === false) {
+    return { sequence: seq, audioClipId: null }
+  }
+  const sourceTrack = seq.tracks.find((item) => item.id === clip.trackId)
+  if (sourceTrack?.locked) return { sequence: seq, audioClipId: null }
+
+  let working = seq
+  const audioTracks = tracksOfKind(working, 'audio').filter((t) => !t.locked)
+  // Pick the first unlocked audio track that has room at clip.startSec..clip.endSec, else add one
+  const eps = 1e-4
+  let targetTrack = audioTracks.find((t) => {
+    const busy = working.clips.some(
+      (c) =>
+        c.trackId === t.id &&
+        c.startSec < clip.startSec + clip.durationSec - eps &&
+        c.startSec + c.durationSec > clip.startSec + eps,
+    )
+    return !busy
+  })
+  if (!targetTrack) {
+    working = addTrackToSequence(working, 'audio', undefined, ids)
+    targetTrack = tracksOfKind(working, 'audio').slice(-1)[0]!
+  }
+
+  const audioClipId = ids()
+  const audioClip: PrevisClip = {
+    id: audioClipId,
+    trackId: targetTrack.id,
+    name: `${clip.name} (Audio)`,
+    kind: 'audio',
+    mediaHash: clip.mediaHash,
+    ...(typeof clip.sourceDurationSec === 'number' ? { sourceDurationSec: clip.sourceDurationSec } : {}),
+    sourceInSec: clip.sourceInSec,
+    startSec: clip.startSec,
+    durationSec: clip.durationSec,
+    ...(clip.sceneId ? { sceneId: clip.sceneId } : {}),
+    ...(clip.shotNumber ? { shotNumber: clip.shotNumber } : {}),
+    notes: clip.notes,
+    volume: clip.volume ?? 1,
+    muted: false,
+    ...(typeof clip.speed === 'number' ? { speed: clip.speed } : {}),
+    linkedClipId: clip.id,
+  }
+
+  return {
+    sequence: {
+      ...working,
+      clips: [
+        ...working.clips.map((item) =>
+          item.id === clipId ? { ...item, muted: true, linkedClipId: audioClipId } : item,
+        ),
+        audioClip,
+      ],
+    },
+    audioClipId,
+  }
+}
+
+/**
+ * Place a clip onto the timeline using 3-point placement verbs:
+ * - 'append': places after the last clip on target track
+ * - 'insert': splits overlapping clips at startSec and ripples downstream clips (honoring sync-lock)
+ * - 'overwrite': trims/removes any clips on target track overlapped by the new clip
+ */
+export function insertClipAtTime(
+  seq: PrevisSequence,
+  newClip: PrevisClip,
+  mode: 'insert' | 'overwrite' | 'append',
+  options: { respectSyncLock?: boolean } = {},
+  ids: () => string = newId,
+): PrevisSequence {
+  const track = seq.tracks.find((item) => item.id === newClip.trackId)
+  if (!track || track.locked || !clipCompatibleWithTrack(newClip.kind, track.kind)) return seq
+
+  if (mode === 'append') {
+    const startSec = trackEndSec(seq, newClip.trackId)
+    return {
+      ...seq,
+      clips: [...seq.clips, { ...newClip, startSec }],
+    }
+  }
+
+  const atSec = snapToFrame(Math.max(0, newClip.startSec), seq.fps)
+  const dur = snapToFrame(Math.max(oneFrameSec(seq.fps), newClip.durationSec), seq.fps)
+  const placed: PrevisClip = { ...newClip, startSec: atSec, durationSec: dur }
+
+  if (mode === 'insert') {
+    const syncRipple = options.respectSyncLock === true && isTrackSyncLocked(track)
+    const trackById = new Map(seq.tracks.map((item) => [item.id, item]))
+    const affectedTrackIds = new Set<string>([track.id])
+    if (syncRipple) {
+      for (const t of seq.tracks) {
+        if (!t.locked && isTrackSyncLocked(t)) affectedTrackIds.add(t.id)
+      }
+    }
+
+    // First split any clip on affected tracks that spans `atSec`
+    let working = seq
+    const spanning = working.clips.filter(
+      (c) =>
+        affectedTrackIds.has(c.trackId) &&
+        atSec - c.startSec >= oneFrameSec(seq.fps) &&
+        c.startSec + c.durationSec - atSec >= oneFrameSec(seq.fps),
+    )
+    for (const c of spanning) {
+      working = splitClipAtTime(working, c.id, atSec, ids).sequence
+    }
+
+    const eps = 1e-4
+    return {
+      ...working,
+      clips: [
+        ...working.clips.map((c) => {
+          const ct = trackById.get(c.trackId)
+          if (!ct || ct.locked || !affectedTrackIds.has(c.trackId)) return c
+          if (c.startSec >= atSec - eps) {
+            return { ...c, startSec: snapToFrame(c.startSec + dur, seq.fps) }
+          }
+          return c
+        }),
+        placed,
+      ],
+      markers: syncRipple
+        ? working.markers.map((marker) =>
+            marker.timeSec >= atSec - eps
+              ? { ...marker, timeSec: snapToFrame(marker.timeSec + dur, seq.fps) }
+              : marker,
+          )
+        : working.markers,
+    }
+  }
+
+  // Overwrite mode: clear `[atSec, atSec + dur]` on the target track
+  const endSec = snapToFrame(atSec + dur, seq.fps)
+  const minDur = oneFrameSec(seq.fps)
+  const eps = 1e-4
+  const nextClips: PrevisClip[] = []
+  for (const c of seq.clips) {
+    if (c.trackId !== newClip.trackId) {
+      nextClips.push(c)
+      continue
+    }
+    const cEnd = c.startSec + c.durationSec
+    if (cEnd <= atSec + eps || c.startSec >= endSec - eps) {
+      // No overlap
+      nextClips.push(c)
+      continue
+    }
+    const isTimed = c.kind === 'video' || c.kind === 'audio'
+    const speed = clipPlaybackSpeed(c)
+    // Left remnant
+    if (c.startSec < atSec - minDur * 0.5) {
+      const leftDur = snapToFrame(atSec - c.startSec, seq.fps)
+      if (leftDur >= minDur) {
+        const left: PrevisClip = { ...c, durationSec: leftDur }
+        delete left.transitionOut
+        nextClips.push(left)
+      }
+    }
+    // Right remnant
+    if (cEnd > endSec + minDur * 0.5) {
+      const rightDur = snapToFrame(cEnd - endSec, seq.fps)
+      const trimDelta = endSec - c.startSec
+      if (rightDur >= minDur) {
+        const right: PrevisClip = {
+          ...c,
+          id: c.startSec < atSec - minDur * 0.5 ? ids() : c.id,
+          startSec: endSec,
+          durationSec: rightDur,
+          sourceInSec: isTimed && speed > 0 ? snapToFrame(c.sourceInSec + trimDelta * speed, seq.fps) : c.sourceInSec,
+        }
+        delete right.transitionIn
+        nextClips.push(right)
+      }
+    }
+  }
+  nextClips.push(placed)
+  return { ...seq, clips: nextClips }
+}
+
+/** Heal a through-edit by merging a clip with an immediately touching adjacent clip from the same source. */
+export function joinThroughEdit(
+  seq: PrevisSequence,
+  clipId: string,
+): { sequence: PrevisSequence; joinedClipId: string | null } {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip) return { sequence: seq, joinedClipId: null }
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (!track || track.locked) return { sequence: seq, joinedClipId: null }
+
+  const onTrack = seq.clips
+    .filter((item) => item.trackId === clip.trackId)
+    .sort((a, b) => a.startSec - b.startSec)
+  const idx = onTrack.findIndex((item) => item.id === clipId)
+  if (idx < 0) return { sequence: seq, joinedClipId: null }
+
+  const eps = oneFrameSec(seq.fps) * 1.5
+  const canJoin = (left: PrevisClip, right: PrevisClip): boolean => {
+    if (left.kind !== right.kind) return false
+    if ((left.mediaHash ?? '') !== (right.mediaHash ?? '')) return false
+    if ((left.speed ?? 1) !== (right.speed ?? 1)) return false
+    if (Boolean(left.freezeFrame) !== Boolean(right.freezeFrame)) return false
+    if (Math.abs(left.startSec + left.durationSec - right.startSec) > eps) return false
+    if (left.kind === 'video' || left.kind === 'audio') {
+      const speed = clipPlaybackSpeed(left)
+      const expectedSourceIn = left.sourceInSec + left.durationSec * speed
+      if (Math.abs(expectedSourceIn - right.sourceInSec) > eps * Math.max(1, speed)) return false
+    }
+    return true
+  }
+
+  let pair: [PrevisClip, PrevisClip] | null = null
+  if (idx + 1 < onTrack.length && canJoin(clip, onTrack[idx + 1]!)) {
+    pair = [clip, onTrack[idx + 1]!]
+  } else if (idx > 0 && canJoin(onTrack[idx - 1]!, clip)) {
+    pair = [onTrack[idx - 1]!, clip]
+  }
+  if (!pair) return { sequence: seq, joinedClipId: null }
+
+  const [left, right] = pair
+  const merged: PrevisClip = {
+    ...left,
+    durationSec: snapToFrame(left.durationSec + right.durationSec, seq.fps),
+    ...(right.transitionOut ? { transitionOut: { ...right.transitionOut } } : {}),
+  }
+  if (!right.transitionOut) delete merged.transitionOut
+
+  return {
+    sequence: {
+      ...seq,
+      clips: seq.clips.filter((item) => item.id !== right.id).map((item) => (item.id === left.id ? merged : item)),
+    },
+    joinedClipId: left.id,
+  }
+}
+
+/** Insert a freeze-frame hold clip at `playheadSec` from a video/image clip, rippling downstream clips. */
+export function createFreezeFrameAtPlayhead(
+  seq: PrevisSequence,
+  clipId: string,
+  playheadSec: number,
+  holdDurationSec = 2,
+  options: { respectSyncLock?: boolean } = {},
+  ids: () => string = newId,
+): { sequence: PrevisSequence; holdClipId: string | null } {
+  const clip = seq.clips.find((item) => item.id === clipId)
+  if (!clip || (clip.kind !== 'video' && clip.kind !== 'image')) {
+    return { sequence: seq, holdClipId: null }
+  }
+  const track = seq.tracks.find((item) => item.id === clip.trackId)
+  if (!track || track.locked) return { sequence: seq, holdClipId: null }
+
+  const snapped = snapToFrame(playheadSec, seq.fps)
+  const local = snapped - clip.startSec
+  if (local < 0 || local > clip.durationSec) {
+    return { sequence: seq, holdClipId: null }
+  }
+
+  const speed = clipPlaybackSpeed(clip)
+  const frozenSourceIn =
+    clip.kind === 'video' ? snapToFrame(clip.sourceInSec + local * speed, seq.fps) : clip.sourceInSec
+  const holdDur = snapToFrame(Math.max(oneFrameSec(seq.fps), holdDurationSec), seq.fps)
+  const holdId = ids()
+  const holdClip: PrevisClip = {
+    ...clip,
+    id: holdId,
+    name: `${clip.name} (Hold)`,
+    startSec: snapped,
+    durationSec: holdDur,
+    sourceInSec: frozenSourceIn,
+    freezeFrame: true,
+    muted: true,
+    hasAudio: false,
+  }
+  delete holdClip.transitionIn
+  delete holdClip.transitionOut
+  delete holdClip.linkedClipId
+
+  const next = insertClipAtTime(seq, holdClip, 'insert', options, ids)
+  return { sequence: next, holdClipId: holdId }
+}
+
+/** Lift or ripple-delete a marked `[inSec, outSec]` range across all unlocked tracks. */
+export function deleteRange(
+  seq: PrevisSequence,
+  inSec: number,
+  outSec: number,
+  mode: 'lift' | 'ripple',
+  ids: () => string = newId,
+): PrevisSequence {
+  const start = snapToFrame(Math.max(0, Math.min(inSec, outSec)), seq.fps)
+  const end = snapToFrame(Math.max(inSec, outSec), seq.fps)
+  const span = snapToFrame(end - start, seq.fps)
+  const minDur = oneFrameSec(seq.fps)
+  if (span < minDur) return seq
+
+  const lockedTracks = new Set(seq.tracks.filter((t) => t.locked).map((t) => t.id))
+  const eps = 1e-4
+  const nextClips: PrevisClip[] = []
+
+  for (const c of seq.clips) {
+    if (lockedTracks.has(c.trackId)) {
+      nextClips.push(c)
+      continue
+    }
+    const cEnd = c.startSec + c.durationSec
+    if (cEnd <= start + eps) {
+      nextClips.push(c)
+      continue
+    }
+    if (c.startSec >= end - eps) {
+      nextClips.push(
+        mode === 'ripple'
+          ? { ...c, startSec: snapToFrame(Math.max(0, c.startSec - span), seq.fps) }
+          : c,
+      )
+      continue
+    }
+
+    const isTimed = c.kind === 'video' || c.kind === 'audio'
+    const speed = clipPlaybackSpeed(c)
+    // Left part before `start`
+    const hasLeft = c.startSec < start - minDur * 0.5
+    if (hasLeft) {
+      const leftDur = snapToFrame(start - c.startSec, seq.fps)
+      if (leftDur >= minDur) {
+        const left: PrevisClip = { ...c, durationSec: leftDur }
+        delete left.transitionOut
+        nextClips.push(left)
+      }
+    }
+    // Right part after `end`
+    if (cEnd > end + minDur * 0.5) {
+      const rightDur = snapToFrame(cEnd - end, seq.fps)
+      const trimDelta = end - c.startSec
+      if (rightDur >= minDur) {
+        const rightStart = mode === 'ripple' ? start : end
+        const right: PrevisClip = {
+          ...c,
+          id: hasLeft ? ids() : c.id,
+          startSec: snapToFrame(rightStart, seq.fps),
+          durationSec: rightDur,
+          sourceInSec: isTimed && speed > 0 ? snapToFrame(c.sourceInSec + trimDelta * speed, seq.fps) : c.sourceInSec,
+        }
+        delete right.transitionIn
+        nextClips.push(right)
+      }
+    }
+  }
+
+  const nextMarkers = seq.markers
+    .filter((m) => !(m.timeSec >= start - eps && m.timeSec < end - eps))
+    .map((m) =>
+      mode === 'ripple' && m.timeSec >= end - eps
+        ? { ...m, timeSec: snapToFrame(Math.max(0, m.timeSec - span), seq.fps) }
+        : m,
+    )
+
+  const cleared: PrevisSequence = {
+    ...seq,
+    clips: nextClips,
+    markers: nextMarkers,
+  }
+  if (mode === 'ripple') {
+    delete cleared.inSec
+    delete cleared.outSec
+  }
+  return cleared
+}
+
+/** Move multiple selected clips together by `deltaSec`, keeping relative offsets intact. */
+export function moveClipsBatch(
+  seq: PrevisSequence,
+  clipIds: readonly string[],
+  rawDeltaSec: number,
+): PrevisSequence {
+  const idSet = new Set(clipIds)
+  if (idSet.size === 0) return seq
+  const lockedTracks = new Set(seq.tracks.filter((t) => t.locked).map((t) => t.id))
+  const moving = seq.clips.filter((c) => idSet.has(c.id) && !lockedTracks.has(c.trackId))
+  if (moving.length === 0) return seq
+
+  const minStart = Math.min(...moving.map((c) => c.startSec))
+  const clampedDelta = snapToFrame(Math.max(-minStart, rawDeltaSec), seq.fps)
+  if (Math.abs(clampedDelta) < 1e-6) return seq
+
+  // Reject move if any moving clip would collide with a non-moving clip on the same track
+  const eps = 1e-4
+  for (const c of moving) {
+    const nextStart = c.startSec + clampedDelta
+    const nextEnd = nextStart + c.durationSec
+    const collides = seq.clips.some(
+      (other) =>
+        other.trackId === c.trackId &&
+        !idSet.has(other.id) &&
+        nextStart < other.startSec + other.durationSec - eps &&
+        nextEnd > other.startSec + eps,
+    )
+    if (collides) return seq
+  }
+
+  return {
+    ...seq,
+    clips: seq.clips.map((c) =>
+      idSet.has(c.id) && !lockedTracks.has(c.trackId)
+        ? { ...c, startSec: snapToFrame(Math.max(0, c.startSec + clampedDelta), seq.fps) }
+        : c,
+    ),
+  }
+}
+
+/** Delete multiple selected clips in Lift or Ripple mode. */
+export function deleteClipsBatch(
+  seq: PrevisSequence,
+  clipIds: readonly string[],
+  mode: 'lift' | 'ripple',
+  options: { respectSyncLock?: boolean } = {},
+): PrevisSequence {
+  // Delete right-to-left so ripple offsets don't shift unvisited target IDs incorrectly
+  const targets = seq.clips
+    .filter((c) => clipIds.includes(c.id))
+    .sort((a, b) => b.startSec - a.startSec)
+  let current = seq
+  for (const target of targets) {
+    current = deleteClip(current, target.id, mode, options)
+  }
+  return current
+}
+
+/**
+ * Slice a sequence to an `[inSec, outSec]` range (rebasing start to `0` and shifting `startTimecodeSec`),
+ * ready for partial Screening Video export or partial NLE interchange export.
+ */
+export function sliceSequenceToRange(seq: PrevisSequence, inSec: number, outSec: number): PrevisSequence {
+  const start = snapToFrame(Math.max(0, Math.min(inSec, outSec)), seq.fps)
+  const end = snapToFrame(Math.max(inSec, outSec), seq.fps)
+  const minDur = oneFrameSec(seq.fps)
+  if (end - start < minDur) return seq
+
+  const eps = 1e-4
+  const slicedClips: PrevisClip[] = []
+
+  for (const c of seq.clips) {
+    const cStart = c.startSec
+    const cEnd = c.startSec + c.durationSec
+    const overlapStart = Math.max(cStart, start)
+    const overlapEnd = Math.min(cEnd, end)
+    const overlapDur = snapToFrame(overlapEnd - overlapStart, seq.fps)
+    if (overlapDur < minDur - eps) continue
+
+    const isTimed = c.kind === 'video' || c.kind === 'audio'
+    const speed = clipPlaybackSpeed(c)
+    const trimLeft = Math.max(0, overlapStart - cStart)
+    const next: PrevisClip = {
+      ...c,
+      startSec: snapToFrame(overlapStart - start, seq.fps),
+      durationSec: overlapDur,
+      sourceInSec: isTimed && speed > 0 ? snapToFrame(c.sourceInSec + trimLeft * speed, seq.fps) : c.sourceInSec,
+    }
+    if (trimLeft > eps) delete next.transitionIn
+    if (overlapEnd < cEnd - eps) delete next.transitionOut
+    slicedClips.push(next)
+  }
+
+  const slicedMarkers: PrevisMarker[] = seq.markers
+    .filter((m) => m.timeSec >= start - eps && m.timeSec <= end + eps)
+    .map((m) => ({
+      ...m,
+      timeSec: snapToFrame(Math.max(0, m.timeSec - start), seq.fps),
+    }))
+
+  const sliced: PrevisSequence = {
+    ...seq,
+    startTimecodeSec: seq.startTimecodeSec + start,
+    clips: slicedClips,
+    markers: slicedMarkers,
+  }
+  delete sliced.inSec
+  delete sliced.outSec
+  return sliced
+}
+
+/** Summarize each scene's cut runtime on the timeline compared to its script page estimate (1 page = 60s). */
+export function computeSceneRuntimeSummary(seq: PrevisSequence, project: Project): SceneRuntimeEntry[] {
+  const sceneById = new Map(project.scenes.map((scene) => [scene.id, scene]))
+  const v1 = tracksOfKind(seq, 'video')[0]
+  const byScene = new Map<string, { cutDurationSec: number; firstStartSec: number; clipCount: number }>()
+
+  for (const clip of seq.clips) {
+    if (!clip.sceneId) continue
+    if (v1 && clip.kind === 'audio') continue
+    const prev = byScene.get(clip.sceneId)
+    if (prev) {
+      prev.cutDurationSec += clip.durationSec
+      prev.firstStartSec = Math.min(prev.firstStartSec, clip.startSec)
+      prev.clipCount += 1
+    } else {
+      byScene.set(clip.sceneId, {
+        cutDurationSec: clip.durationSec,
+        firstStartSec: clip.startSec,
+        clipCount: 1,
+      })
+    }
+  }
+
+  const out: SceneRuntimeEntry[] = []
+  for (const [sceneId, stats] of byScene.entries()) {
+    const scene = sceneById.get(sceneId)
+    if (!scene) continue
+    const scriptEstimateSec = Math.max(5, Math.round((Math.max(1, scene.eighths) / 8) * 60))
+    out.push({
+      sceneId,
+      sceneNumber: scene.number,
+      heading: scene.heading,
+      cutDurationSec: Number(stats.cutDurationSec.toFixed(2)),
+      scriptEstimateSec,
+      firstStartSec: stats.firstStartSec,
+      clipCount: stats.clipCount,
+    })
+  }
+  return out.sort((a, b) => a.firstStartSec - b.firstStartSec)
 }

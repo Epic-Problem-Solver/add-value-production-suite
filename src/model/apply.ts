@@ -638,6 +638,7 @@ class Draft {
           ...clip,
           ...(clip.transitionIn ? { transitionIn: { ...clip.transitionIn } } : {}),
           ...(clip.transitionOut ? { transitionOut: { ...clip.transitionOut } } : {}),
+          ...(clip.versions ? { versions: clip.versions.map((ver) => ({ ...ver })) } : {}),
         })),
         markers: existing.markers.map((marker) => ({ ...marker })),
       }
@@ -1795,6 +1796,7 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
           name: clip.name.trim(),
           ...(clip.transitionIn ? { transitionIn: { ...clip.transitionIn } } : {}),
           ...(clip.transitionOut ? { transitionOut: { ...clip.transitionOut } } : {}),
+          ...(clip.versions ? { versions: clip.versions.map((ver) => ({ ...ver })) } : {}),
         })),
         markers: command.sequence.markers.map((marker) => ({ ...marker, label: marker.label.trim() })),
       }
@@ -1811,6 +1813,8 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       if (command.patch.resolution !== undefined) seq.resolution = command.patch.resolution
       if (command.patch.aspectRatio !== undefined) seq.aspectRatio = command.patch.aspectRatio
       if (command.patch.startTimecodeSec !== undefined) seq.startTimecodeSec = command.patch.startTimecodeSec
+      writeOptional(seq, 'inSec', command.patch.inSec)
+      writeOptional(seq, 'outSec', command.patch.outSec)
       const nextTracks = command.patch.tracks
         ? command.patch.tracks.map((track) => ({ ...track, name: track.name.trim() }))
         : seq.tracks
@@ -1820,6 +1824,7 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
             name: clip.name.trim(),
             ...(clip.transitionIn ? { transitionIn: { ...clip.transitionIn } } : {}),
             ...(clip.transitionOut ? { transitionOut: { ...clip.transitionOut } } : {}),
+            ...(clip.versions ? { versions: clip.versions.map((ver) => ({ ...ver })) } : {}),
           }))
         : seq.clips
       const nextMarkers = command.patch.markers
