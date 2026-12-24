@@ -6997,7 +6997,7 @@ html[data-posture='phone'] .project-search-kbd {
   margin-top: var(--space-1);
   margin-left: var(--space-3);
   padding-left: var(--space-2);
-  border-left: var(--focus-ring-width) solid color-mix(in srgb, var(--phase-color-active) 55%, var(--color-border));
+  border-left: var(--focus-ring-width) solid color-mix(in srgb, var(--phase-color-active) 72%, transparent);
   transform: translateY(-0.3rem);
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -7013,11 +7013,12 @@ html[data-posture='phone'] .project-search-kbd {
   transition:
     background-color 140ms ease,
     color 140ms ease,
+    box-shadow 160ms ease,
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-section-group .nav-phase-items a:hover {
-  background: var(--color-surface-2);
+  background: color-mix(in srgb, var(--phase-color) 26%, var(--color-surface-2));
   color: var(--color-text);
   transform: translateX(0.15rem);
 }
@@ -10294,28 +10295,59 @@ html[data-posture='phone'] .editor-toolbar-right {
 
 .nav-rail-btn {
   border-radius: var(--radius-button);
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 180ms ease,
+    transform 100ms ease;
+}
+
+.nav-rail-btn[data-phase] {
+  background: color-mix(in srgb, var(--phase-color) 14%, transparent);
+  border-color: color-mix(in srgb, var(--phase-color) 32%, transparent);
+  color: var(--color-text);
+  box-shadow: inset var(--accent-bar-width) 0 0 var(--phase-color-active);
+}
+
+.nav-rail-btn[data-phase] .phase-icon {
+  color: color-mix(in srgb, var(--phase-color-active) 78%, var(--color-text));
 }
 
 .nav-rail-btn[data-phase].has-current {
   color: var(--color-text);
-  border-color: color-mix(in srgb, var(--phase-color-active) 55%, var(--color-border));
-  background: color-mix(in srgb, var(--phase-color) 16%, transparent);
+  border-color: color-mix(in srgb, var(--phase-color-active) 68%, var(--color-border));
+  background: color-mix(in srgb, var(--phase-color) 28%, transparent);
+  box-shadow: inset var(--accent-bar-width) 0 0 var(--phase-color-active);
 }
 
-.nav-rail-btn[data-phase]:hover {
+.nav-rail-btn[data-phase]:hover,
+.nav-rail-btn[data-phase]:focus-visible {
   background: var(--phase-color);
   color: var(--phase-ink);
-  border-color: var(--phase-color);
+  border-color: var(--phase-color-active);
+  box-shadow: 0 0.25rem 0.85rem color-mix(in srgb, var(--phase-color-active) 38%, transparent);
 }
 
-.nav-rail-btn[data-phase].active,
+.nav-rail-btn[data-phase]:hover .phase-icon,
+.nav-rail-btn[data-phase]:focus-visible .phase-icon,
+.nav-rail-btn[data-phase].active .phase-icon {
+  color: var(--phase-ink);
+}
+
+.nav-rail-btn[data-phase].active {
+  background: var(--phase-color-active);
+  color: var(--phase-ink);
+  border-color: color-mix(in srgb, var(--phase-ink) 40%, var(--phase-color-active));
+  font-weight: 700;
+  box-shadow: 0 0.35rem 1.1rem color-mix(in srgb, var(--phase-color-active) 44%, transparent);
+}
+
 .nav-rail-btn[data-phase].active:hover {
   background: var(--phase-color-active);
   color: var(--phase-ink);
   border-color: var(--phase-ink-muted);
-  font-weight: 700;
-  box-shadow: var(--shadow-soft);
+  box-shadow: 0 0.45rem 1.35rem color-mix(in srgb, var(--phase-color-active) 58%, transparent);
 }
 
 .nav-section-group[data-phase] .nav-phase-items a[aria-current='page'] {
@@ -10324,6 +10356,12 @@ html[data-posture='phone'] .editor-toolbar-right {
   font-weight: 700;
   box-shadow: none;
   border-radius: var(--radius-button);
+}
+
+.nav-section-group[data-phase] .nav-phase-items a[aria-current='page']:hover {
+  background: var(--phase-color-active);
+  color: var(--phase-ink);
+  box-shadow: 0 0.2rem 0.75rem color-mix(in srgb, var(--phase-color-active) 40%, transparent);
 }
 
 .screen-header {
