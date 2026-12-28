@@ -441,6 +441,14 @@ class Draft {
         })),
         ...(existing.axisActorIds ? { axisActorIds: [existing.axisActorIds[0], existing.axisActorIds[1]] } : {}),
         ...(existing.layers ? { layers: { ...existing.layers } } : {}),
+        ...(existing.snapshots
+          ? {
+              snapshots: existing.snapshots.map((snap) => ({
+                ...snap,
+                items: snap.items.map((item) => ({ ...item })),
+              })),
+            }
+          : {}),
       }
       list[index] = cloned
       this.editedFloorPlans.add(index)
@@ -1414,6 +1422,7 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
       writeOptional(plan, 'durationSec', command.patch.durationSec)
       writeOptional(plan, 'axisActorIds', command.patch.axisActorIds)
       writeOptional(plan, 'layers', command.patch.layers)
+      writeOptional(plan, 'snapshots', command.patch.snapshots)
       return
     }
     case 'remove-floor-plan': {

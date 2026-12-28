@@ -660,6 +660,7 @@ const floorPlanItemSchema = z.strictObject({
   shotSize: z.string().optional(),
   cameraRig: z.enum(cameraRigKinds).optional(),
   trackTargetId: id.optional(),
+  followTargetId: id.optional(),
   elementId: id.optional(),
   stance: z.enum(actorStances).optional(),
   lightKind: z.enum(lightFixtureKinds).optional(),
@@ -671,6 +672,13 @@ const floorPlanItemSchema = z.strictObject({
   notes: z.string().optional(),
   path: z.array(motionWaypointSchema).optional(),
   locked: z.boolean().optional(),
+})
+
+const floorPlanSnapshotSchema = z.strictObject({
+  id,
+  name: text,
+  createdAt: z.string(),
+  items: z.array(floorPlanItemSchema),
 })
 
 const floorPlanSchema = z.strictObject({
@@ -689,6 +697,7 @@ const floorPlanSchema = z.strictObject({
   durationSec: z.number().finite().positive().max(600).optional(),
   axisActorIds: z.tuple([id, id]).optional(),
   layers: floorPlanLayersSchema.optional(),
+  snapshots: z.array(floorPlanSnapshotSchema).optional(),
 })
 const snapshotSchema = z.strictObject({
   id,
@@ -1800,6 +1809,7 @@ const floorPlanPatchSchema = z
     durationSec: z.number().finite().positive().max(600).nullable().optional(),
     axisActorIds: z.tuple([id, id]).nullable().optional(),
     layers: floorPlanLayersSchema.nullable().optional(),
+    snapshots: z.array(floorPlanSnapshotSchema).nullable().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 

@@ -109,6 +109,22 @@ test('Shot Designer: room template, motion paths, camera auto-track, 180-degree 
 
   await openSection(page, 'Shot designer')
   await expect(page.getByRole('heading', { name: 'Shot designer', level: 1 })).toBeVisible()
+
+  // Test Setups tab: Scene Freeze snapshot + Coverage Template insertion
+  await page.getByRole('tab', { name: 'Setups' }).click()
+  await page.getByPlaceholder(copy.shotDesignerFreezePlaceholder).fill('Option A — Original')
+  await page.getByRole('button', { name: copy.shotDesignerFreezeSave }).click()
+  await expect(page.locator('.sd-freeze-list')).toContainText('Option A — Original')
+
+  const beforeTemplate = await page.locator('.floorplan-item').count()
+  await page.getByRole('button', { name: /2-Person OTS/ }).click()
+  await expect(page.locator('.floorplan-item')).toHaveCount(beforeTemplate + 4)
+
+  // Floating quick-action bar appears for selected items; Restore snapshot brings back original count
+  await expect(page.locator('.sd-float-actions')).toBeVisible()
+  await page.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.locator('.floorplan-item')).toHaveCount(beforeTemplate)
+
   await page.setViewportSize({ width: 360, height: 800 })
   expect(await fits(page)).toBe(true)
   await axe(page, 'shot designer 360px')

@@ -56,7 +56,7 @@ export function callSheetHtmlName(date: string | undefined, dayNumber: number): 
 export function reportFileName(
   title: string,
   label: string,
-  extension: 'pdf' | 'csv' | 'edl' | 'webm' | 'mp4' | 'svg' | 'ics' | 'fcpxml' | 'xml' | 'otio' | 'zip' = 'pdf',
+  extension: 'pdf' | 'csv' | 'edl' | 'webm' | 'mp4' | 'svg' | 'png' | 'ics' | 'fcpxml' | 'xml' | 'otio' | 'zip' = 'pdf',
 ): string {
   const cleaned = stripWindowsName(title).replace(/[. ]+$/g, '').trim()
   const base = cleaned.length > 0 ? cleaned : 'project'

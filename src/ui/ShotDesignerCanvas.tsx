@@ -151,6 +151,7 @@ export function MotionPathOverlay({
           transform={`translate(${wp.x}, ${wp.y})`}
           onPointerDown={(event) => onWaypointPointerDown(item, wp, event)}
         >
+          <circle r={22} className="sd-hit-target" />
           <circle r={9} className="sd-waypoint-dot" style={{ stroke: strokeColor }} />
           <text y={3.5} textAnchor="middle" className="sd-waypoint-label">
             {wp.label || `M${idx + 1}`}
@@ -161,7 +162,7 @@ export function MotionPathOverlay({
   )
 }
 
-/** Renders an on-canvas rotation handle extending from the selected item. */
+/** Renders an on-canvas rotation handle with an enlarged touch hit target. */
 export function RotationHandle({
   x,
   y,
@@ -174,13 +175,128 @@ export function RotationHandle({
   onPointerDown: (event: ReactPointerEvent<SVGGElement>) => void
 }) {
   const rad = (rotation * Math.PI) / 180
-  const dist = 36
+  const dist = 38
   const hx = x + Math.cos(rad) * dist
   const hy = y + Math.sin(rad) * dist
   return (
     <g className="sd-rot-handle" onPointerDown={onPointerDown}>
       <line x1={x} y1={y} x2={hx} y2={hy} className="sd-rot-stem" />
-      <circle cx={hx} cy={hy} r={6} className="sd-rot-knob" />
+      <circle cx={hx} cy={hy} r={22} className="sd-hit-target" />
+      <circle cx={hx} cy={hy} r={7} className="sd-rot-knob" />
+    </g>
+  )
+}
+
+/** Draggable endpoint handles for walls, doors, windows, and movement arrows. */
+export function SegmentEndpointHandles({
+  item,
+  onEndPointerDown,
+}: {
+  item: FloorPlanItem
+  onEndPointerDown: (end: 'start' | 'end', event: ReactPointerEvent<SVGGElement>) => void
+}) {
+  if (item.kind !== 'wall' && item.kind !== 'door' && item.kind !== 'window' && item.kind !== 'arrow') {
+    return null
+  }
+  const len = item.length ?? (item.kind === 'wall' ? 160 : item.kind === 'door' ? 64 : 90)
+  const { start, end } = segmentEndpoints(item.x, item.y, item.rotation, len)
+  return (
+    <g className="sd-endpoint-handles">
+      <g className="sd-endpoint-handle" onPointerDown={(event) => onEndPointerDown('start', event)}>
+        <circle cx={start.x} cy={start.y} r={22} className="sd-hit-target" />
+        <circle cx={start.x} cy={start.y} r={6} className="sd-endpoint-knob" />
+      </g>
+      <g className="sd-endpoint-handle" onPointerDown={(event) => onEndPointerDown('end', event)}>
+        <circle cx={end.x} cy={end.y} r={22} className="sd-hit-target" />
+        <circle cx={end.x} cy={end.y} r={6} className="sd-endpoint-knob" />
+      </g>
+    </g>
+  )
+}
+
+/** Draggable FOV / Light Beam corner handles to resize focal length or beam spread live on canvas. */
+export function ConeResizeHandles({
+  item,
+  onConePointerDown,
+}: {
+  item: FloorPlanItem
+  onConePointerDown: (event: ReactPointerEvent<SVGGElement>) => void
+}) {
+  const cone =
+    item.kind === 'camera'
+      ? cameraWedgePoints(item)
+      : item.kind === 'light'
+        ? lightBeamPoints(item)
+        : null
+  if (!cone) return null
+  return (
+    <g className="sd-cone-handles">
+      <g className="sd-cone-handle" onPointerDown={onConePointerDown}>
+        <circle cx={cone.left.x} cy={cone.left.y} r={22} className="sd-hit-target" />
+        <circle cx={cone.left.x} cy={cone.left.y} r={5.5} className="sd-cone-knob" />
+      </g>
+      <g className="sd-cone-handle" onPointerDown={onConePointerDown}>
+        <circle cx={cone.right.x} cy={cone.right.y} r={22} className="sd-hit-target" />
+        <circle cx={cone.right.x} cy={cone.right.y} r={5.5} className="sd-cone-knob" />
+      </g>
+    </g>
+  )
+}
+
+/** Live wall-drawing preview while click-dragging to draw a wall. */
+export function WallDraftOverlay({
+  start,
+  end,
+  label,
+}: {
+  start: { x: number; y: number }
+  end: { x: number; y: number }
+  label: string
+}) {
+  const midX = (start.x + end.x) / 2
+  const midY = (start.y + end.y) / 2
+  return (
+    <g pointerEvents="none" aria-hidden="true">
+      <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="sd-wall-draft" />
+      <circle cx={start.x} cy={start.y} r={5} className="sd-endpoint-knob" />
+      <circle cx={end.x} cy={end.y} r={5} className="sd-endpoint-knob" />
+      <rect x={midX - 36} y={midY - 22} width={72} height={18} rx={9} className="sd-hud-pill" />
+      <text x={midX} y={midY - 9} textAnchor="middle" className="sd-hud-text">
+        {label}
+      </text>
+    </g>
+  )
+}
+
+/** Marquee box-select rectangle while dragging on empty canvas in Select mode. */
+export function MarqueeRectOverlay({
+  x1,
+  y1,
+  x2,
+  y2,
+}: {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}) {
+  const x = Math.min(x1, x2)
+  const y = Math.min(y1, y2)
+  const w = Math.abs(x2 - x1)
+  const h = Math.abs(y2 - y1)
+  if (w < 3 && h < 3) return null
+  return <rect x={x} y={y} width={w} height={h} className="sd-marquee-rect" pointerEvents="none" />
+}
+
+/** Floating live numeric HUD badge while rotating, resizing FOV, or dragging walls. */
+export function LiveHudOverlay({ x, y, text }: { x: number; y: number; text: string }) {
+  const w = Math.max(64, text.length * 7.2 + 18)
+  return (
+    <g transform={`translate(${x}, ${y - 32})`} pointerEvents="none" aria-hidden="true">
+      <rect x={-w / 2} y={-11} width={w} height={22} rx={11} className="sd-hud-pill" />
+      <text y={4} textAnchor="middle" className="sd-hud-text">
+        {text}
+      </text>
     </g>
   )
 }

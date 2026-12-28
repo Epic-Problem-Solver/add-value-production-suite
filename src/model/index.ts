@@ -222,6 +222,7 @@ export type {
   FloorPlanItemKind,
   FloorPlanLayers,
   FloorPlanPatch,
+  FloorPlanSnapshot,
   FloorPlanUnit,
   GearItem,
   GearItemPatch,

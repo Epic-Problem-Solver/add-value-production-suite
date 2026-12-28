@@ -180,9 +180,13 @@
   --sd-light-warm: #ea580c;
   --sd-light-cool: #06b6d4;
   --sd-light-negative: #1f2937;
-  --sd-canvas-min-h: 420px;
-  --sd-inspector-w: 312px;
+  --sd-canvas-min-h: 460px;
+  --sd-canvas-min-h-mobile: 320px;
+  --sd-dock-w: 112px;
+  --sd-inspector-w: 300px;
   --sd-swatch-size: 20px;
+  --sd-hud-bg: #161618;
+  --sd-hud-ink: #f2f2f0;
 }
 
 /* Compact: wide window and a fine pointer with hover (mouse or trackpad). */

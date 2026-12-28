@@ -10,21 +10,29 @@ import {
 import { floorPlanPdf } from '../../src/pdf/floorplan'
 import {
   addWaypointToItem,
+  applyMoveWithFollowers,
+  beamFromDragPoint,
   buildPullFromShotListPatch,
   buildSyncToShotListCommands,
   computeAxis180,
+  COVERAGE_TEMPLATES,
   createFloorPlanItem,
   createRoomWalls,
+  createTemplateItems,
   doorGeometry,
+  endpointsToSegment,
   evaluateItemPose,
   evaluatePlanPoses,
   floorPlanToSvg,
+  fovFromDragPoint,
   isCameraAcrossAxis,
   LAYER_PRESETS,
   lensToFovDeg,
   lerpAngle,
   lightBeamPoints,
   snapToGrid,
+  snapToWallEndpoints,
+  zoomViewportAroundPoint,
 } from '../../src/visual/floorplan'
 
 const fontBytes = new Uint8Array(readFileSync('src/pdf/script-latin-400.ttf'))
@@ -281,5 +289,76 @@ describe('Shot Designer engine, animation, 180-degree line, and Shot List sync',
     })
     expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe('%PDF-')
     expect(pdfBytes.byteLength).toBeGreaterThan(2000)
+  })
+
+  it('builds coverage templates, moves follow-locked cameras with actors, and persists Scene Freeze snapshots', () => {
+    let seq = 0
+    const makeId = () => `tpl-${++seq}`
+    for (const tpl of COVERAGE_TEMPLATES) {
+      const items = createTemplateItems(tpl.id, 480, 300, makeId, [])
+      expect(items.length).toBeGreaterThanOrEqual(3)
+      expect(items.some((i) => i.kind === 'camera')).toBe(true)
+    }
+
+    // 2-Person OTS attaches OTS cameras to their anchor actors via followTargetId
+    const ots = createTemplateItems('ots-two-person', 480, 300, makeId, [])
+    const actorA = ots.find((i) => i.label === 'Actor A')!
+    const otsB = ots.find((i) => i.label === 'OTS B')!
+    expect(otsB.followTargetId).toBe(actorA.id)
+
+    const moved = applyMoveWithFollowers(ots, new Set([actorA.id]), 40, -20, 960, 600)
+    const movedActorA = moved.find((i) => i.id === actorA.id)!
+    const movedOtsB = moved.find((i) => i.id === otsB.id)!
+    expect(movedActorA.x).toBe(actorA.x + 40)
+    expect(movedOtsB.x).toBe(otsB.x + 40)
+    expect(movedOtsB.y).toBe(otsB.y - 20)
+
+    // Scene Freeze snapshot validates and persists through apply()
+    let project = makeProject()
+    const plan: FloorPlan = {
+      id: 'fp-freeze',
+      name: 'Freeze Test',
+      notes: '',
+      width: 960,
+      height: 600,
+      items: ots,
+      snapshots: [{ id: 'snap-1', name: 'Option A', createdAt: '2026-12-28T00:00:00.000Z', items: ots }],
+    }
+    project = apply(project, { type: 'add-floor-plan', floorPlan: plan })
+    const validated = validate(project)
+    expect(validated.floorPlans?.[0]?.snapshots).toHaveLength(1)
+  })
+
+  it('computes wall endpoint segments, magnetic corner snapping, live FOV/beam handles, and cursor zoom', () => {
+    const seg = endpointsToSegment({ x: 100, y: 200 }, { x: 260, y: 200 })
+    expect(seg).toEqual({ x: 180, y: 200, rotation: 0, length: 160 })
+
+    const existingWall: FloorPlan['items'][number] = {
+      id: 'w1',
+      kind: 'wall',
+      label: 'Wall 1',
+      x: 180,
+      y: 200,
+      rotation: 0,
+      length: 160,
+    }
+    const snapped = snapToWallEndpoints({ x: 254, y: 205 }, [existingWall])
+    expect(snapped).toEqual({ x: 260, y: 200 })
+
+    const cam = createFloorPlanItem('camera', 0, 200, 200, 'c1')
+    const fov = fovFromDragPoint(cam, { x: 350, y: 275 })
+    expect(fov.fovRange).toBeGreaterThan(150)
+    expect(fov.fovDeg).toBeGreaterThan(40)
+    expect(fov.lens).toMatch(/mm$/)
+
+    const light = createFloorPlanItem('light', 0, 200, 200, 'l1')
+    const beam = beamFromDragPoint({ ...light, rotation: 0 }, { x: 320, y: 240 })
+    expect(beam.beamDeg).toBeGreaterThan(20)
+    expect(beam.beamRange).toBeGreaterThan(100)
+
+    // Cursor-centered zoom keeps the point under the cursor invariant
+    const zoomed = zoomViewportAroundPoint({ x: 0, y: 0 }, 1, 2, { fx: 0.5, fy: 0.5 }, 960, 600)
+    expect(zoomed.zoom).toBe(2)
+    expect(zoomed.pan).toEqual({ x: 240, y: 150 })
   })
 })

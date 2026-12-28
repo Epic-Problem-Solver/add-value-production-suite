@@ -1196,6 +1196,425 @@ export async function saveFloorPlanSvg(
   }
 }
 
+/** Rasterize a standalone SVG diagram to a crisp 2x PNG image and save it. */
+export async function saveFloorPlanPng(
+  svg: string,
+  width: number,
+  height: number,
+  projectTitle: string,
+  planName: string,
+): Promise<'saved' | 'aborted'> {
+  const scale = 2
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Failed to render diagram SVG for PNG export.'))
+      el.src = url
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(200, Math.round(width * scale))
+    canvas.height = Math.max(200, Math.round(height * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas 2D context unavailable.')
+    ctx.fillStyle = 'rgb(255,255,255)'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    const pngBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('PNG encoding failed.'))), 'image/png')
+    })
+    await fileSave(pngBlob, {
+      description: copy.fullName,
+      extensions: ['.png'],
+      mimeTypes: ['image/png'],
+      id: 'avps-floor-plan-png',
+      fileName: reportFileName(projectTitle, `shot diagram ${planName}`, 'png'),
+    })
+    return 'saved'
+  } catch (error) {
+    if (isAbort(error)) return 'aborted'
+    throw error
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Convert two arbitrary endpoints into centered segment geometry (x, y, rotation, length). */
+export function endpointsToSegment(
+  start: PlanPoint,
+  end: PlanPoint,
+): { x: number; y: number; rotation: number; length: number } {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const length = Math.max(20, Math.round(Math.hypot(dx, dy)))
+  const rotation = Math.round(angleBetween(start, end))
+  return {
+    x: Math.round((start.x + end.x) / 2),
+    y: Math.round((start.y + end.y) / 2),
+    rotation,
+    length,
+  }
+}
+
+/** Magnetically snap a dragged endpoint to nearby wall/door/window corners. */
+export function snapToWallEndpoints(
+  point: PlanPoint,
+  items: readonly FloorPlanItem[],
+  excludeId?: string,
+  threshold = 14,
+): PlanPoint {
+  let best = point
+  let bestDist = threshold
+  for (const item of items) {
+    if (item.id === excludeId) continue
+    if (item.kind !== 'wall' && item.kind !== 'door' && item.kind !== 'window') continue
+    const { start, end } = segmentEndpoints(item.x, item.y, item.rotation, item.length ?? 140)
+    for (const candidate of [start, end]) {
+      const dist = Math.hypot(candidate.x - point.x, candidate.y - point.y)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = { x: Math.round(candidate.x), y: Math.round(candidate.y) }
+      }
+    }
+  }
+  return best
+}
+
+/** Find the closest standard cinema focal length for a given horizontal FOV in degrees. */
+export function nearestLensForFov(fovDeg: number): string {
+  let bestLens: string = DESIGNER_LENSES[4]
+  let bestDiff = Infinity
+  for (const lens of DESIGNER_LENSES) {
+    const diff = Math.abs(lensToFovDeg(lens) - fovDeg)
+    if (diff < bestDiff) {
+      bestDiff = diff
+      bestLens = lens
+    }
+  }
+  return bestLens
+}
+
+/** Compute updated camera FOV angle, throw range, and closest cinema lens from dragging an FOV corner. */
+export function fovFromDragPoint(
+  cam: Pick<FloorPlanItem, 'x' | 'y' | 'rotation'>,
+  dragPt: PlanPoint,
+): { fovDeg: number; fovRange: number; lens: string } {
+  const dist = Math.hypot(dragPt.x - cam.x, dragPt.y - cam.y)
+  const fovRange = Math.max(45, Math.min(500, Math.round(dist)))
+  const ptAngle = angleBetween(cam, dragPt)
+  const halfAngle = Math.abs(shortestAngleDelta(cam.rotation, ptAngle))
+  const fovDeg = Math.max(10, Math.min(140, Math.round(halfAngle * 2)))
+  return { fovDeg, fovRange, lens: nearestLensForFov(fovDeg) }
+}
+
+/** Compute updated light beam angle & throw range from dragging a beam edge handle. */
+export function beamFromDragPoint(
+  light: Pick<FloorPlanItem, 'x' | 'y' | 'rotation'>,
+  dragPt: PlanPoint,
+): { beamDeg: number; beamRange: number } {
+  const dist = Math.hypot(dragPt.x - light.x, dragPt.y - light.y)
+  const beamRange = Math.max(35, Math.min(400, Math.round(dist)))
+  const ptAngle = angleBetween(light, dragPt)
+  const halfAngle = Math.abs(shortestAngleDelta(light.rotation, ptAngle))
+  const beamDeg = Math.max(10, Math.min(150, Math.round(halfAngle * 2)))
+  return { beamDeg, beamRange }
+}
+
+/** Zoom a viewBox smoothly while keeping anchorPlanPt stationary under the cursor/pinch center. */
+export function zoomViewportAroundPoint(
+  currentPan: PlanPoint,
+  currentZoom: number,
+  nextZoomRaw: number,
+  anchorFrac: { fx: number; fy: number },
+  planW: number,
+  planH: number,
+): { pan: PlanPoint; zoom: number } {
+  const nextZoom = Math.max(0.5, Math.min(3.5, Math.round(nextZoomRaw * 100) / 100))
+  const oldW = planW / currentZoom
+  const oldH = planH / currentZoom
+  const newW = planW / nextZoom
+  const newH = planH / nextZoom
+  const anchorPlanX = currentPan.x + anchorFrac.fx * oldW
+  const anchorPlanY = currentPan.y + anchorFrac.fy * oldH
+  const rawPanX = anchorPlanX - anchorFrac.fx * newW
+  const rawPanY = anchorPlanY - anchorFrac.fy * newH
+  return {
+    zoom: nextZoom,
+    pan: {
+      x: Math.max(-planW * 0.45, Math.min(planW * 0.85, rawPanX)),
+      y: Math.max(-planH * 0.45, Math.min(planH * 0.85, rawPanY)),
+    },
+  }
+}
+
+/** Translate moved items and automatically carry any cameras with followTargetId attached to them. */
+export function applyMoveWithFollowers(
+  items: readonly FloorPlanItem[],
+  movedIds: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+  planW: number,
+  planH: number,
+): FloorPlanItem[] {
+  const effectiveIds = new Set<string>(movedIds)
+  for (const item of items) {
+    if (item.followTargetId && movedIds.has(item.followTargetId) && !item.locked) {
+      effectiveIds.add(item.id)
+    }
+  }
+  return items.map((item) => {
+    if (!effectiveIds.has(item.id)) return item
+    const clamped = clampToPlan(item.x + dx, item.y + dy, planW, planH)
+    return { ...item, x: clamped.x, y: clamped.y }
+  })
+}
+
+export type CoverageTemplateId =
+  | 'ots-two-person'
+  | 'master-singles'
+  | 'diner-booth'
+  | 'walk-and-talk'
+  | 'car-interior'
+
+export interface CoverageTemplateDef {
+  id: CoverageTemplateId
+  name: string
+  description: string
+}
+
+export const COVERAGE_TEMPLATES: readonly CoverageTemplateDef[] = [
+  {
+    id: 'ots-two-person',
+    name: '2-Person OTS (Shot-Reverse-Shot)',
+    description: 'Two actors facing off with matching over-the-shoulder cameras respecting the 180° line.',
+  },
+  {
+    id: 'master-singles',
+    name: 'Master + Singles + Key Light',
+    description: 'Wide 24mm master plus two 50mm singles and a soft key/backlight setup.',
+  },
+  {
+    id: 'diner-booth',
+    name: 'Diner Booth / Table Scene',
+    description: 'Table, two seated actors, window key motivation, and 3-camera booth coverage.',
+  },
+  {
+    id: 'walk-and-talk',
+    name: 'Walk & Talk Dolly Track',
+    description: 'Two walking actors with motion marks and a tracking dolly camera auto-aimed at the lead.',
+  },
+  {
+    id: 'car-interior',
+    name: 'Car Interior (Hood + French OTS)',
+    description: 'Vehicle silhouette, driver & passenger, hood-mount two-shot, and side OTS cameras.',
+  },
+]
+
+/** Build ready-to-tweak filmmaking coverage setups centered around (centerX, centerY). */
+export function createTemplateItems(
+  templateId: CoverageTemplateId,
+  centerX: number,
+  centerY: number,
+  makeId: () => string,
+  existingItems: readonly FloorPlanItem[],
+): FloorPlanItem[] {
+  const count = (kind: FloorPlanItemKind) => existingItems.filter((item) => item.kind === kind).length
+  const cx = Math.round(centerX)
+  const cy = Math.round(centerY)
+
+  if (templateId === 'ots-two-person') {
+    const a1Id = makeId()
+    const a2Id = makeId()
+    const actor1: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor'), cx - 100, cy, a1Id, { label: 'Actor A', color: 'amber' }),
+      rotation: 0,
+    }
+    const actor2: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor') + 1, cx + 100, cy, a2Id, { label: 'Actor B', color: 'teal' }),
+      rotation: 180,
+    }
+    const cam1: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera'), cx - 155, cy + 75, makeId(), { label: 'OTS B', color: 'blue' }),
+      lens: '50mm',
+      fovDeg: 40,
+      shotSize: 'Over the shoulder',
+      rotation: Math.round(angleBetween({ x: cx - 155, y: cy + 75 }, actor2)),
+      trackTargetId: a2Id,
+      followTargetId: a1Id,
+    }
+    const cam2: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera') + 1, cx + 155, cy + 75, makeId(), { label: 'OTS A', color: 'green' }),
+      lens: '50mm',
+      fovDeg: 40,
+      shotSize: 'Over the shoulder',
+      rotation: Math.round(angleBetween({ x: cx + 155, y: cy + 75 }, actor1)),
+      trackTargetId: a1Id,
+      followTargetId: a2Id,
+    }
+    return [actor1, actor2, cam1, cam2]
+  }
+
+  if (templateId === 'master-singles') {
+    const a1Id = makeId()
+    const a2Id = makeId()
+    const actor1: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor'), cx - 90, cy - 20, a1Id, { label: 'Actor A', color: 'amber' }),
+      rotation: 0,
+    }
+    const actor2: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor') + 1, cx + 90, cy - 20, a2Id, { label: 'Actor B', color: 'teal' }),
+      rotation: 180,
+    }
+    const master: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera'), cx, cy + 160, makeId(), { label: 'Master', color: 'blue' }),
+      lens: '24mm',
+      fovDeg: 69,
+      fovRange: 200,
+      shotSize: 'Wide',
+      rotation: 270,
+    }
+    const singleA: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera') + 1, cx + 85, cy + 100, makeId(), { label: 'Single A', color: 'green' }),
+      lens: '50mm',
+      fovDeg: 40,
+      shotSize: 'Close-up',
+      rotation: Math.round(angleBetween({ x: cx + 85, y: cy + 100 }, actor1)),
+      trackTargetId: a1Id,
+    }
+    const singleB: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera') + 2, cx - 85, cy + 100, makeId(), { label: 'Single B', color: 'amber' }),
+      lens: '50mm',
+      fovDeg: 40,
+      shotSize: 'Close-up',
+      rotation: Math.round(angleBetween({ x: cx - 85, y: cy + 100 }, actor2)),
+      trackTargetId: a2Id,
+    }
+    const keyLight: FloorPlanItem = {
+      ...createFloorPlanItem('light', count('light'), cx - 165, cy - 120, makeId(), { lightKind: 'softbox', label: 'Key Softbox' }),
+      rotation: 32,
+      colorTemp: 'daylight',
+    }
+    const backLight: FloorPlanItem = {
+      ...createFloorPlanItem('light', count('light') + 1, cx + 150, cy - 130, makeId(), { lightKind: 'fresnel', label: 'Rim / Hair' }),
+      rotation: 140,
+      colorTemp: 'tungsten',
+    }
+    return [actor1, actor2, master, singleA, singleB, keyLight, backLight]
+  }
+
+  if (templateId === 'diner-booth') {
+    const a1Id = makeId()
+    const a2Id = makeId()
+    const table: FloorPlanItem = {
+      ...createFloorPlanItem('prop', count('prop'), cx, cy, makeId(), { propShape: 'table', label: 'Booth Table' }),
+      width: 96,
+      height: 54,
+    }
+    const win: FloorPlanItem = {
+      ...createFloorPlanItem('window', count('window'), cx - 150, cy, makeId(), { label: 'Diner Window' }),
+      rotation: 90,
+      length: 120,
+    }
+    const actor1: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor'), cx, cy - 58, a1Id, { label: 'Guest A', color: 'amber' }),
+      rotation: 90,
+      stance: 'seated',
+    }
+    const actor2: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor') + 1, cx, cy + 58, a2Id, { label: 'Guest B', color: 'purple' }),
+      rotation: 270,
+      stance: 'seated',
+    }
+    const twoShot: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera'), cx + 165, cy, makeId(), { label: 'Profile 2-Shot', color: 'blue' }),
+      lens: '35mm',
+      fovDeg: 54,
+      shotSize: 'Two-shot',
+      rotation: 180,
+    }
+    const singleA: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera') + 1, cx + 90, cy + 70, makeId(), { label: 'CU Guest A', color: 'green' }),
+      lens: '85mm',
+      fovDeg: 24,
+      shotSize: 'Close-up',
+      rotation: Math.round(angleBetween({ x: cx + 90, y: cy + 70 }, actor1)),
+      trackTargetId: a1Id,
+    }
+    const sunKey: FloorPlanItem = {
+      ...createFloorPlanItem('light', count('light'), cx - 220, cy - 10, makeId(), { lightKind: 'sun', label: 'Window Key' }),
+      rotation: 4,
+      colorTemp: 'daylight',
+    }
+    return [win, table, actor1, actor2, twoShot, singleA, sunKey]
+  }
+
+  if (templateId === 'walk-and-talk') {
+    const a1Id = makeId()
+    const a2Id = makeId()
+    const actor1: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor'), cx - 180, cy - 26, a1Id, { label: 'Lead A', color: 'amber' }),
+      rotation: 0,
+      path: [{ id: makeId(), x: cx + 180, y: cy - 26, t: 1, label: 'M1' }],
+    }
+    const actor2: FloorPlanItem = {
+      ...createFloorPlanItem('actor', count('actor') + 1, cx - 180, cy + 26, a2Id, { label: 'Lead B', color: 'teal' }),
+      rotation: 0,
+      path: [{ id: makeId(), x: cx + 180, y: cy + 26, t: 1, label: 'M1' }],
+    }
+    const dollyCam: FloorPlanItem = {
+      ...createFloorPlanItem('camera', count('camera'), cx - 80, cy + 115, makeId(), {
+        label: 'Lead Dolly',
+        cameraRig: 'dolly',
+        color: 'blue',
+      }),
+      lens: '35mm',
+      fovDeg: 54,
+      shotSize: 'Two-shot',
+      rotation: 250,
+      trackTargetId: a1Id,
+      path: [{ id: makeId(), x: cx + 260, y: cy + 115, t: 1, label: 'M1' }],
+    }
+    return [actor1, actor2, dollyCam]
+  }
+
+  // car-interior
+  const driverId = makeId()
+  const passId = makeId()
+  const car: FloorPlanItem = {
+    ...createFloorPlanItem('prop', count('prop'), cx, cy, makeId(), { propShape: 'vehicle', label: 'Picture Car' }),
+    width: 190,
+    height: 92,
+  }
+  const driver: FloorPlanItem = {
+    ...createFloorPlanItem('actor', count('actor'), cx + 12, cy - 20, driverId, { label: 'Driver', color: 'amber' }),
+    rotation: 0,
+    stance: 'seated',
+  }
+  const passenger: FloorPlanItem = {
+    ...createFloorPlanItem('actor', count('actor') + 1, cx + 12, cy + 20, passId, { label: 'Passenger', color: 'teal' }),
+    rotation: 0,
+    stance: 'seated',
+  }
+  const hoodMount: FloorPlanItem = {
+    ...createFloorPlanItem('camera', count('camera'), cx + 125, cy, makeId(), { label: 'Hood 2-Shot', color: 'blue' }),
+    lens: '24mm',
+    fovDeg: 69,
+    shotSize: 'Two-shot',
+    rotation: 180,
+  }
+  const sideOts: FloorPlanItem = {
+    ...createFloorPlanItem('camera', count('camera') + 1, cx + 32, cy + 88, makeId(), { label: 'Driver Single', color: 'green' }),
+    lens: '50mm',
+    fovDeg: 40,
+    shotSize: 'Close-up',
+    rotation: 260,
+    trackTargetId: driverId,
+  }
+  return [car, driver, passenger, hoodMount, sideOts]
+}
+
 function r1(value: number): string {
   return String(Math.round(value * 10) / 10)
 }

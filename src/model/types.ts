@@ -1051,6 +1051,8 @@ export interface FloorPlanItem {
   shotSize?: string
   cameraRig?: CameraRigKind
   trackTargetId?: Id
+  /** Optional actor id this camera moves with (maintains relative offset when actor is dragged). */
+  followTargetId?: Id
   elementId?: Id
   stance?: ActorStance
   lightKind?: LightFixtureKind
@@ -1062,6 +1064,13 @@ export interface FloorPlanItem {
   notes?: string
   path?: MotionWaypoint[]
   locked?: boolean
+}
+
+export interface FloorPlanSnapshot {
+  id: Id
+  name: string
+  createdAt: string
+  items: FloorPlanItem[]
 }
 
 export interface FloorPlan {
@@ -1080,6 +1089,7 @@ export interface FloorPlan {
   durationSec?: number
   axisActorIds?: [Id, Id]
   layers?: FloorPlanLayers
+  snapshots?: FloorPlanSnapshot[]
 }
 
 export interface FloorPlanPatch {
@@ -1097,6 +1107,7 @@ export interface FloorPlanPatch {
   durationSec?: number | null
   axisActorIds?: [Id, Id] | null
   layers?: FloorPlanLayers | null
+  snapshots?: FloorPlanSnapshot[] | null
 }
 
 /** Stage 8. Script text plus the scene ids it was saved with. */
