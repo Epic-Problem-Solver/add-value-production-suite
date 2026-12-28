@@ -962,8 +962,75 @@ export interface MoodBoardPatch {
   items?: MoodBoardItem[]
 }
 
-export const floorPlanItemKinds = ['wall', 'door', 'actor', 'camera', 'light', 'prop', 'arrow'] as const
+export const floorPlanItemKinds = [
+  'wall',
+  'door',
+  'window',
+  'actor',
+  'camera',
+  'light',
+  'prop',
+  'arrow',
+  'note',
+] as const
 export type FloorPlanItemKind = (typeof floorPlanItemKinds)[number]
+
+export const shotDesignerColors = ['blue', 'green', 'amber', 'red', 'purple', 'teal', 'slate'] as const
+export type ShotDesignerColor = (typeof shotDesignerColors)[number]
+
+export const cameraRigKinds = ['tripod', 'dolly', 'steadicam', 'handheld', 'crane', 'drone', 'overhead'] as const
+export type CameraRigKind = (typeof cameraRigKinds)[number]
+
+export const lightFixtureKinds = [
+  'fresnel',
+  'led-panel',
+  'softbox',
+  'tube',
+  'practical',
+  'sun',
+  'bounce',
+  'flag',
+  'silk',
+] as const
+export type LightFixtureKind = (typeof lightFixtureKinds)[number]
+
+export const lightColorTemps = ['daylight', 'tungsten', 'neutral', 'warm', 'cool', 'negative'] as const
+export type LightColorTemp = (typeof lightColorTemps)[number]
+
+export const propShapeKinds = ['box', 'table', 'chair', 'couch', 'bed', 'vehicle', 'tree'] as const
+export type PropShapeKind = (typeof propShapeKinds)[number]
+
+export const actorStances = ['standing', 'seated'] as const
+export type ActorStance = (typeof actorStances)[number]
+
+export const floorPlanUnits = ['ft', 'm'] as const
+export type FloorPlanUnit = (typeof floorPlanUnits)[number]
+
+export interface MotionWaypoint {
+  id: Id
+  x: number
+  y: number
+  /** Normalized progress along the diagram duration (0..1). */
+  t: number
+  /** Optional explicit facing/aim angle in degrees at this mark. */
+  rotation?: number
+  /** Optional mark label (e.g. "M1", "Window"). */
+  label?: string
+}
+
+export interface FloorPlanLayers {
+  grid?: boolean
+  background?: boolean
+  set?: boolean
+  props?: boolean
+  actors?: boolean
+  cameras?: boolean
+  fov?: boolean
+  lighting?: boolean
+  paths?: boolean
+  axis180?: boolean
+  labels?: boolean
+}
 
 export interface FloorPlanItem {
   id: Id
@@ -974,7 +1041,27 @@ export interface FloorPlanItem {
   rotation: number
   lens?: string
   fovDeg?: number
+  fovRange?: number
   length?: number
+  width?: number
+  height?: number
+  color?: ShotDesignerColor
+  shotId?: Id
+  shotNumber?: string
+  shotSize?: string
+  cameraRig?: CameraRigKind
+  trackTargetId?: Id
+  elementId?: Id
+  stance?: ActorStance
+  lightKind?: LightFixtureKind
+  beamDeg?: number
+  beamRange?: number
+  colorTemp?: LightColorTemp
+  propShape?: PropShapeKind
+  swingDir?: 1 | -1
+  notes?: string
+  path?: MotionWaypoint[]
+  locked?: boolean
 }
 
 export interface FloorPlan {
@@ -985,6 +1072,14 @@ export interface FloorPlan {
   width: number
   height: number
   items: FloorPlanItem[]
+  shotListId?: Id
+  backgroundImage?: Id
+  backgroundOpacity?: number
+  unit?: FloorPlanUnit
+  gridUnitSize?: number
+  durationSec?: number
+  axisActorIds?: [Id, Id]
+  layers?: FloorPlanLayers
 }
 
 export interface FloorPlanPatch {
@@ -994,6 +1089,14 @@ export interface FloorPlanPatch {
   width?: number
   height?: number
   items?: FloorPlanItem[]
+  shotListId?: Id | null
+  backgroundImage?: Id | null
+  backgroundOpacity?: number | null
+  unit?: FloorPlanUnit | null
+  gridUnitSize?: number | null
+  durationSec?: number | null
+  axisActorIds?: [Id, Id] | null
+  layers?: FloorPlanLayers | null
 }
 
 /** Stage 8. Script text plus the scene ids it was saved with. */

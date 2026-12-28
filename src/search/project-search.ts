@@ -421,7 +421,9 @@ export function searchProject(
 
   if (visible('floor-plans')) {
     for (const plan of project.floorPlans ?? []) {
-      const itemLabels = plan.items.map((item) => `${item.label} ${item.lens ?? ''}`).join(' ')
+      const itemLabels = plan.items
+        .map((item) => `${item.label} ${item.lens ?? ''} ${item.shotNumber ?? ''} ${item.notes ?? ''}`)
+        .join(' ')
       const score = matchTokens(
         [
           [plan.name, 10],

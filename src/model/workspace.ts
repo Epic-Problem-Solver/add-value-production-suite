@@ -202,7 +202,7 @@ export const MODULE_TOOL_META: Record<ModuleKey, ModuleToolMeta> = {
   },
   'floor-plans': {
     key: 'floor-plans',
-    summary: 'Block actors, cameras, and lighting on overhead set diagrams.',
+    summary: 'Design animated camera blocking, lighting plots, set diagrams, and synced shot lists.',
     hasData: (project) => (project.floorPlans?.length ?? 0) > 0,
   },
   'location-scout': {

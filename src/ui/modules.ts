@@ -7,7 +7,7 @@ export const moduleLabels: Record<ModuleKey, string> = {
   'mood-boards': 'Mood boards',
   storyboards: 'Storyboards',
   'shot-lists': 'Shot lists',
-  'floor-plans': 'Floor plans',
+  'floor-plans': 'Shot designer',
   'location-scout': 'Location scout',
   previs: 'Pre-vis',
   breakdown: 'Breakdown',

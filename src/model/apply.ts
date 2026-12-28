@@ -435,7 +435,12 @@ class Draft {
     if (!this.editedFloorPlans.has(index)) {
       const cloned: FloorPlan = {
         ...existing,
-        items: existing.items.map((item) => ({ ...item })),
+        items: existing.items.map((item) => ({
+          ...item,
+          ...(item.path ? { path: item.path.map((wp) => ({ ...wp })) } : {}),
+        })),
+        ...(existing.axisActorIds ? { axisActorIds: [existing.axisActorIds[0], existing.axisActorIds[1]] } : {}),
+        ...(existing.layers ? { layers: { ...existing.layers } } : {}),
       }
       list[index] = cloned
       this.editedFloorPlans.add(index)
@@ -1401,6 +1406,14 @@ function applyAtomic(draft: Draft, command: AtomicCommand, ids: () => string): v
         plan.items = command.patch.items
       }
       writeOptional(plan, 'sceneId', blankToNull(command.patch.sceneId))
+      writeOptional(plan, 'shotListId', blankToNull(command.patch.shotListId))
+      writeOptional(plan, 'backgroundImage', blankToNull(command.patch.backgroundImage))
+      writeOptional(plan, 'backgroundOpacity', command.patch.backgroundOpacity)
+      writeOptional(plan, 'unit', command.patch.unit)
+      writeOptional(plan, 'gridUnitSize', command.patch.gridUnitSize)
+      writeOptional(plan, 'durationSec', command.patch.durationSec)
+      writeOptional(plan, 'axisActorIds', command.patch.axisActorIds)
+      writeOptional(plan, 'layers', command.patch.layers)
       return
     }
     case 'remove-floor-plan': {

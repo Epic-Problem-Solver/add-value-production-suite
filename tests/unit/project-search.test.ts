@@ -71,7 +71,7 @@ describe('searchProject', () => {
     expect(sections).toContain('Write · Script')
     expect(sections).toContain('Write · Ideas')
     expect(sections).toContain('Plan · Locations')
-    expect(sections).toContain('Visualize · Floor plans')
+    expect(sections).toContain('Visualize · Shot designer')
 
     const locHit = hits.find((hit) => hit.sectionLabel === 'Plan · Locations')
     expect(locHit?.snippet).toContain('1 scout photo')

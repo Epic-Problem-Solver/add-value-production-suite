@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { FORMAT_VERSION } from './defaults'
 import {
+  actorStances,
   animaticAudioKinds,
   aspectRatios,
   bannerTypes,
@@ -9,6 +10,7 @@ import {
   budgetUnits,
   calendarEventKinds,
   cameraMoveEasings,
+  cameraRigKinds,
   castingNoteAuthors,
   castingRoleTypes,
   castingStages,
@@ -20,6 +22,7 @@ import {
   episodeStatuses,
   fieldIdeaKinds,
   floorPlanItemKinds,
+  floorPlanUnits,
   gearOwnerships,
   geoBorderColors,
   geoBubbleColors,
@@ -27,6 +30,8 @@ import {
   geoNodeSizes,
   importIssueKinds,
   intExts,
+  lightColorTemps,
+  lightFixtureKinds,
   moduleKeys,
   moodBoardItemKinds,
   moodBoardNoteColors,
@@ -45,11 +50,13 @@ import {
   previsTransitionTypes,
   productionFormats,
   projectPresetIds,
+  propShapeKinds,
   revisionColors,
   storyTagColors,
   scriptSources,
   shareModes,
   shotComplexities,
+  shotDesignerColors,
   taskStatuses,
   type Project,
   type Strip,
@@ -611,6 +618,29 @@ const moodBoardSchema = z.strictObject({
   items: z.array(moodBoardItemSchema),
 })
 
+const motionWaypointSchema = z.strictObject({
+  id,
+  x: z.number().finite(),
+  y: z.number().finite(),
+  t: z.number().finite().min(0).max(1),
+  rotation: z.number().finite().optional(),
+  label: z.string().optional(),
+})
+
+const floorPlanLayersSchema = z.strictObject({
+  grid: z.boolean().optional(),
+  background: z.boolean().optional(),
+  set: z.boolean().optional(),
+  props: z.boolean().optional(),
+  actors: z.boolean().optional(),
+  cameras: z.boolean().optional(),
+  fov: z.boolean().optional(),
+  lighting: z.boolean().optional(),
+  paths: z.boolean().optional(),
+  axis180: z.boolean().optional(),
+  labels: z.boolean().optional(),
+})
+
 const floorPlanItemSchema = z.strictObject({
   id,
   kind: z.enum(floorPlanItemKinds),
@@ -620,7 +650,27 @@ const floorPlanItemSchema = z.strictObject({
   rotation: z.number().finite(),
   lens: z.string().optional(),
   fovDeg: z.number().finite().positive().max(180).optional(),
+  fovRange: z.number().finite().positive().max(1200).optional(),
   length: z.number().finite().positive().optional(),
+  width: z.number().finite().positive().optional(),
+  height: z.number().finite().positive().optional(),
+  color: z.enum(shotDesignerColors).optional(),
+  shotId: id.optional(),
+  shotNumber: z.string().optional(),
+  shotSize: z.string().optional(),
+  cameraRig: z.enum(cameraRigKinds).optional(),
+  trackTargetId: id.optional(),
+  elementId: id.optional(),
+  stance: z.enum(actorStances).optional(),
+  lightKind: z.enum(lightFixtureKinds).optional(),
+  beamDeg: z.number().finite().positive().max(180).optional(),
+  beamRange: z.number().finite().positive().max(1200).optional(),
+  colorTemp: z.enum(lightColorTemps).optional(),
+  propShape: z.enum(propShapeKinds).optional(),
+  swingDir: z.union([z.literal(1), z.literal(-1)]).optional(),
+  notes: z.string().optional(),
+  path: z.array(motionWaypointSchema).optional(),
+  locked: z.boolean().optional(),
 })
 
 const floorPlanSchema = z.strictObject({
@@ -631,6 +681,14 @@ const floorPlanSchema = z.strictObject({
   width: z.number().finite().positive(),
   height: z.number().finite().positive(),
   items: z.array(floorPlanItemSchema),
+  shotListId: id.optional(),
+  backgroundImage: id.optional(),
+  backgroundOpacity: z.number().finite().min(0.05).max(1).optional(),
+  unit: z.enum(floorPlanUnits).optional(),
+  gridUnitSize: z.number().finite().positive().optional(),
+  durationSec: z.number().finite().positive().max(600).optional(),
+  axisActorIds: z.tuple([id, id]).optional(),
+  layers: floorPlanLayersSchema.optional(),
 })
 const snapshotSchema = z.strictObject({
   id,
@@ -1734,6 +1792,14 @@ const floorPlanPatchSchema = z
     width: z.number().finite().positive().optional(),
     height: z.number().finite().positive().optional(),
     items: z.array(floorPlanItemSchema).optional(),
+    shotListId: id.nullable().optional(),
+    backgroundImage: id.nullable().optional(),
+    backgroundOpacity: z.number().finite().min(0.05).max(1).nullable().optional(),
+    unit: z.enum(floorPlanUnits).nullable().optional(),
+    gridUnitSize: z.number().finite().positive().nullable().optional(),
+    durationSec: z.number().finite().positive().max(600).nullable().optional(),
+    axisActorIds: z.tuple([id, id]).nullable().optional(),
+    layers: floorPlanLayersSchema.nullable().optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Patch is empty.')
 

@@ -4626,7 +4626,7 @@ html[data-posture='phone'] .moodboard-stage .palette-panel {
   overflow-wrap: anywhere;
 }
 
-/* V1.4 2D Overhead Floor Plans */
+/* V1.4 / Shot Designer — 2D Overhead Blocking, Camera & Lighting Diagrams */
 
 .floorplan-toolbar {
   display: flex;
@@ -4635,11 +4635,37 @@ html[data-posture='phone'] .moodboard-stage .palette-panel {
   gap: var(--space-2);
 }
 
+.sd-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.sd-subbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .floorplan-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 17rem;
+  grid-template-columns: minmax(0, 1fr) var(--sd-inspector-w);
   gap: var(--space-3);
   align-items: start;
+}
+
+.sd-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 html[data-nav='bottom'] .floorplan-workspace {
@@ -4647,6 +4673,7 @@ html[data-nav='bottom'] .floorplan-workspace {
 }
 
 .floorplan-canvas-wrap {
+  position: relative;
   width: 100%;
   min-width: 0;
   border: var(--border-width) solid var(--color-border);
@@ -4659,15 +4686,33 @@ html[data-nav='bottom'] .floorplan-workspace {
   display: block;
   width: 100%;
   height: auto;
+  min-height: var(--sd-canvas-min-h);
   touch-action: none;
+}
+
+.floorplan-svg[data-mode='pan'] {
+  cursor: grab;
+}
+
+.floorplan-svg[data-mode='mark'] {
+  cursor: crosshair;
 }
 
 .floorplan-bg {
   fill: var(--color-print-paper);
 }
 
+.sd-blueprint-img {
+  pointer-events: none;
+}
+
 .floorplan-grid-line {
-  stroke: rgba(0, 0, 0, 0.1);
+  stroke: rgba(0, 0, 0, 0.08);
+  stroke-width: 1;
+}
+
+.floorplan-grid-line-major {
+  stroke: rgba(0, 0, 0, 0.16);
   stroke-width: 1;
 }
 
@@ -4679,19 +4724,26 @@ html[data-nav='bottom'] .floorplan-workspace {
   cursor: grabbing;
 }
 
+.floorplan-item[data-locked='true'] {
+  cursor: default;
+}
+
 .floorplan-item[data-selected='true'] .fp-wall,
 .floorplan-item[data-selected='true'] .fp-door,
+.floorplan-item[data-selected='true'] .fp-window,
 .floorplan-item[data-selected='true'] .fp-camera,
 .floorplan-item[data-selected='true'] .fp-light,
 .floorplan-item[data-selected='true'] .fp-actor,
 .floorplan-item[data-selected='true'] .fp-prop,
-.floorplan-item[data-selected='true'] .fp-arrow {
+.floorplan-item[data-selected='true'] .fp-arrow,
+.floorplan-item[data-selected='true'] .sd-note-box {
   stroke: var(--color-accent-pressed);
 }
 
 .floorplan-item[data-selected='true'] .fp-fov {
-  fill: rgba(230, 160, 76, 0.22);
+  fill-opacity: 0.24;
   stroke: var(--color-accent-pressed);
+  stroke-width: 1.5;
 }
 
 .fp-wall {
@@ -4703,12 +4755,30 @@ html[data-nav='bottom'] .floorplan-workspace {
 .fp-door {
   stroke: var(--color-print-ink);
   stroke-width: 3;
-  stroke-dasharray: 6 4;
+}
+
+.fp-door-opening {
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.fp-door-arc {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.fp-window {
+  fill: var(--color-print-paper);
+  stroke: var(--color-print-ink);
+  stroke-width: 1.6;
 }
 
 .fp-fov {
-  fill: rgba(0, 0, 0, 0.08);
-  stroke: rgba(0, 0, 0, 0.45);
+  fill-opacity: 0.14;
+  stroke-opacity: 0.55;
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
@@ -4719,6 +4789,61 @@ html[data-nav='bottom'] .floorplan-workspace {
   stroke-width: 1.5;
 }
 
+.sd-rig-dolly {
+  fill: none;
+  stroke: var(--color-print-ink);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
+}
+
+.sd-rig-ring {
+  fill: none;
+  stroke: var(--color-print-ink);
+  stroke-width: 1.2;
+}
+
+.sd-rig-boom {
+  stroke: var(--color-print-ink);
+  stroke-width: 2;
+}
+
+.sd-track-sightline {
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  stroke-opacity: 0.6;
+  pointer-events: none;
+}
+
+.sd-light-beam {
+  fill-opacity: 0.14;
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.sd-practical-glow {
+  fill-opacity: 0.22;
+}
+
+.sd-grip-flag {
+  stroke: var(--color-print-ink);
+  stroke-width: 5;
+  stroke-linecap: square;
+}
+
+.sd-grip-bounce {
+  stroke: var(--sd-amber);
+  stroke-width: 3.5;
+  stroke-linecap: square;
+}
+
+.sd-grip-silk {
+  stroke: var(--sd-blue);
+  stroke-width: 3;
+  stroke-dasharray: 5 3;
+}
+
 .fp-light,
 .fp-actor {
   fill: var(--color-print-paper);
@@ -4726,10 +4851,30 @@ html[data-nav='bottom'] .floorplan-workspace {
   stroke-width: 2;
 }
 
+.sd-actor-shoulders {
+  fill: rgba(0, 0, 0, 0.06);
+  stroke: var(--color-print-ink);
+  stroke-width: 1.8;
+}
+
 .fp-prop {
   fill: rgba(0, 0, 0, 0.08);
   stroke: var(--color-print-ink);
   stroke-width: 1.5;
+}
+
+.sd-prop-tree {
+  fill: rgba(30, 122, 70, 0.14);
+  stroke: var(--sd-green);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+}
+
+.sd-note-box {
+  fill: rgba(255, 243, 166, 0.72);
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
 }
 
 .fp-arrow {
@@ -4754,6 +4899,119 @@ html[data-nav='bottom'] .floorplan-workspace {
   pointer-events: none;
 }
 
+.sd-badge-text {
+  fill: var(--color-print-paper);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  user-select: none;
+  pointer-events: none;
+}
+
+.sd-axis-line {
+  stroke: var(--sd-axis-180);
+  stroke-width: 1.5;
+  stroke-dasharray: 8 6;
+  stroke-opacity: 0.75;
+}
+
+.sd-axis-pill {
+  fill: var(--sd-axis-180);
+}
+
+.sd-axis-text {
+  fill: var(--color-print-paper);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.sd-axis-warn-dot {
+  fill: var(--sd-red);
+}
+
+.sd-path-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-opacity: 0.75;
+  pointer-events: none;
+}
+
+.sd-motion-path[data-selected='true'] .sd-path-line {
+  stroke-width: 2.5;
+  stroke-opacity: 1;
+}
+
+.sd-waypoint {
+  cursor: grab;
+}
+
+.sd-waypoint:active {
+  cursor: grabbing;
+}
+
+.sd-waypoint-dot {
+  fill: var(--color-print-paper);
+  stroke-width: 2;
+}
+
+.sd-waypoint-label {
+  fill: var(--color-print-ink);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  user-select: none;
+  pointer-events: none;
+}
+
+.sd-rot-handle {
+  cursor: crosshair;
+}
+
+.sd-rot-stem {
+  stroke: var(--color-accent-pressed);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.sd-rot-knob {
+  fill: var(--color-accent);
+  stroke: var(--color-print-ink);
+  stroke-width: 1.5;
+}
+
+/* Playback transport bar */
+.sd-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.sd-transport-scrubber {
+  flex: 1 1 10rem;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sd-transport-scrubber input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sd-timecode {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--density-font-small);
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+/* Inspector & tabs */
 .floorplan-inspector {
   display: flex;
   flex-direction: column;
@@ -4776,6 +5034,24 @@ html[data-nav='bottom'] .floorplan-workspace {
   color: var(--color-text-muted);
 }
 
+.sd-inspector-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.sd-inspector-tabs button {
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
+.sd-inspector-tabs button[aria-selected='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent);
+  font-weight: 650;
+}
+
 .floorplan-inspector-fields {
   display: flex;
   flex-direction: column;
@@ -4790,10 +5066,119 @@ html[data-nav='bottom'] .floorplan-workspace {
   min-width: 0;
 }
 
-.floorplan-inspector-fields input,
+.floorplan-inspector-fields input:not([type='checkbox']):not([type='range']),
 .floorplan-inspector-fields select {
   width: 100%;
   box-sizing: border-box;
+}
+
+.sd-check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--density-font-small);
+  cursor: pointer;
+}
+
+.sd-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sd-swatch-btn {
+  width: var(--sd-swatch-size);
+  height: var(--sd-swatch-size);
+  min-height: var(--sd-swatch-size);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: var(--border-width) solid var(--color-border);
+}
+
+.sd-swatch-btn[aria-pressed='true'] {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.sd-swatch-blue { background: var(--sd-blue); }
+.sd-swatch-green { background: var(--sd-green); }
+.sd-swatch-amber { background: var(--sd-amber); }
+.sd-swatch-red { background: var(--sd-red); }
+.sd-swatch-purple { background: var(--sd-purple); }
+.sd-swatch-teal { background: var(--sd-teal); }
+.sd-swatch-slate { background: var(--sd-slate); }
+
+.sd-path-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-2);
+}
+
+.sd-mark-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sd-mark-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--density-font-small);
+}
+
+.sd-layers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.sd-shot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: left;
+}
+
+.sd-shot-dot {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.sd-shot-card-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-shot-meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.sd-axis-warn-tag {
+  color: var(--color-danger);
+  font-weight: 700;
+  font-size: var(--font-size-xs);
 }
 
 .floorplan-rotate-row,
@@ -4834,6 +5219,10 @@ html[data-nav='bottom'] .floorplan-workspace {
   color: var(--color-on-accent);
   border-color: var(--color-accent);
   font-weight: 650;
+}
+
+.floorplan-item-list button[aria-pressed='true'] .sd-shot-meta {
+  color: var(--color-on-accent);
 }
 
 /* Geographical Stripboard (Location Map) */

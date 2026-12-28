@@ -8,6 +8,7 @@ const phaseForSection: Record<string, string> = {
   'Mood boards': 'Visualize',
   Storyboards: 'Visualize',
   'Shot lists': 'Visualize',
+  'Shot designer': 'Visualize',
   'Floor plans': 'Visualize',
   'Location scout': 'Visualize',
   'Pre-vis': 'Visualize',

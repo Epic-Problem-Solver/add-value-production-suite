@@ -313,15 +313,15 @@ test('V1.4 floor plans place, drag/keyboard-nudge/rotate items, edit camera lens
   await mockSavePicker(page)
   await setupProjectWithScript(page)
 
-  await openSection(page, 'Floor plans')
-  await expect(page.getByRole('heading', { name: 'Floor plans', level: 1 })).toBeVisible()
+  await openSection(page, 'Shot designer')
+  await expect(page.getByRole('heading', { name: 'Shot designer', level: 1 })).toBeVisible()
   await expect(page.getByText(copy.floorPlansEmpty)).toBeVisible()
 
   await page.getByRole('textbox', { name: copy.floorPlanName }).fill('Barn Master')
   await page.getByRole('button', { name: copy.addFloorPlan }).click()
 
   // Add Camera via button, then Actor and Light
-  await page.getByRole('button', { name: copy.floorPlanKindCamera }).click()
+  await page.getByRole('button', { name: copy.floorPlanKindCamera, exact: true }).click()
   await page.getByRole('button', { name: copy.floorPlanAddCenter }).click()
   await expect(page.locator('.floorplan-item')).toHaveCount(1)
 
@@ -340,9 +340,9 @@ test('V1.4 floor plans place, drag/keyboard-nudge/rotate items, edit camera lens
   await expect(page.getByLabel(copy.floorPlanItemRotation)).toHaveValue('30')
 
   // Add Actor and Light
-  await page.getByRole('button', { name: copy.floorPlanKindActor }).click()
+  await page.getByRole('button', { name: copy.floorPlanKindActor, exact: true }).click()
   await page.getByRole('button', { name: copy.floorPlanAddCenter }).click()
-  await page.getByRole('button', { name: copy.floorPlanKindLight }).click()
+  await page.getByRole('button', { name: copy.floorPlanKindLight, exact: true }).click()
   await page.getByRole('button', { name: copy.floorPlanAddCenter }).click()
   await expect(page.locator('.floorplan-item')).toHaveCount(3)
 

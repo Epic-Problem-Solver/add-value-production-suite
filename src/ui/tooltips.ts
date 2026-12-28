@@ -36,7 +36,7 @@ const navTips: Record<string, string> = {
   '#/budget': 'Build a line-item production budget linked live to shoot days, cast work/hold days, and location days.',
   '#/shot-lists': 'Plan camera setups, lenses, and movements — with or without a screenplay — and export PDF or CSV.',
   '#/storyboards': 'Sketch or upload frames, play timed animatics with scratch audio, and export PDF, CSV, EDL, or WebM.',
-  '#/floor-plans': 'Block top-down 2D camera, lighting, actor, and set diagrams and export black-on-white PDF or SVG.',
+  '#/floor-plans': 'Design overhead camera blocking, animated motion paths, lighting plots, 180° line of action, and synced shot lists, with PDF or SVG export.',
   '#/reports': 'Export print-ready breakdown sheets, element/character lists, one-liners, shooting schedules, and Day Out of Days.',
   '#/call-sheets': 'Build daily call sheets from your shoot days with call times, locations, weather, and PDF/mobile HTML exports.',
   '#/set-log': 'Check off completed scenes and shots on set, export Daily Production Reports (DPR), log takes to CSV, track gear pack sheets, and print release PDFs.',
