@@ -18,7 +18,7 @@ Write or import a script, break it down, schedule your shoot, and export call sh
 
 Open beta (v0.x, current v0.2.0): the hosted app and these preview launchers are free. At v1.0.0, GitHub Releases publish source only, official builds become a one-time purchase, and the hosted site becomes an interactive sandbox. The AGPL-3.0 source stays free to build forever.
 
-- **Try in your browser:** [productionsuite.addvaluestudios.com](https://productionsuite.addvaluestudios.com/) ([launch `/app/`](https://productionsuite.addvaluestudios.com/app/))
+- **Try in your browser:** [addvalueproductionsuite.com](https://addvalueproductionsuite.com/) ([launch `/app/`](https://addvalueproductionsuite.com/app/))
 - **Desktop builds:** Grab the latest preview build from [GitHub Releases](https://github.com/Epic-Problem-Solver/add-value-production-suite/releases):
   - **Windows (x64):** Download `production-suite-*-windows-x64.zip`, unzip it, and double-click **`Production Suite.exe`**. *(Unsigned preview builds trigger SmartScreen — click **More info → Run anyway**.)*
   - **Linux (x64 / arm64):** Unzip and run `chmod +x production-suite && ./production-suite`.

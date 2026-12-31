@@ -2,6 +2,11 @@ name = "avps-sync-relay"
 main = "worker.ts"
 compatibility_date = "2026-01-01"
 
+[vars]
+# Set to "1" on your hosted production relay to require an active owner license key.
+# Leave "0" for open self-hosted deployments.
+REQUIRE_AUTH = "0"
+
 [durable_objects]
 bindings = [
   { name = "SYNC_ROOMS", class_name = "SyncRoomDurableObject" }
@@ -14,3 +19,8 @@ new_sqlite_classes = ["SyncRoomDurableObject"]
 [[r2_buckets]]
 binding = "SYNC_MEDIA"
 bucket_name = "avps-sync-media"
+
+# Uncomment after running `wrangler kv namespace create SYNC_ACCOUNTS` and paste the id:
+# [[kv_namespaces]]
+# binding = "SYNC_ACCOUNTS"
+# id = "YOUR_KV_NAMESPACE_ID"

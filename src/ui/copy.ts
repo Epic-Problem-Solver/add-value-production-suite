@@ -1943,6 +1943,18 @@ export const copy = {
   previsOtioImportedStatus: 'Imported OpenTimelineIO sequence "{name}" ({clips} clips).',
   previsOtioSyncedStatus: 'Synced timing from .otio ({clips} clips, {shots} pipeline shots updated).',
   previsOtioInvalid: 'Could not read that .otio file. Choose a valid OpenTimelineIO Timeline.1 JSON file.',
+  // Cloud Sync Key, Quotas & Call Sheet SMS Safeguards
+  liveSyncAuthKeyLabel: 'Cloud Sync key (optional)',
+  liveSyncAuthKeyPlaceholder: 'Paste Polar license key — leave blank for self-hosted relays',
+  liveSyncAuthKeyHelp:
+    'Stored only on this device (never inside .avps files). Required only for hosted Cloud Sync; crew joining your room never need a key.',
+  liveSyncCheckAccount: 'Check plan & usage',
+  liveSyncAccountError: 'Could not verify Cloud Sync key with this relay.',
+  callSheetSendEmailLabel: 'Send via email',
+  callSheetSendSmsLabel: 'Also send automated SMS (Studio / SMS credits)',
+  callSheetSendSmsHint:
+    'Off by default so you never burn SMS credits accidentally. Crew can also be texted free via the one-tap Text button below.',
+  callSheetDispatchTextLink: 'Text',
 } as const
 
 export function fill(template: string, values: Record<string, string>): string {

@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { callSheetView } from '../callsheet/document'
 import { phoneCallSheetHtml } from '../export/callsheet-html'
 import type { CallSheet, Contact, Project } from '../model'
-import { relayHttpBase } from './protocol'
+import { readSyncAuthKey } from './prefs'
+import { relayHttpBase, syncAuthHeaders } from './protocol'
 
 export type RecipientReceiptStatus = 'pending' | 'sent' | 'opened' | 'confirmed'
 
@@ -173,6 +174,28 @@ export function buildCallSheetDispatchPayload(
   }
 }
 
+async function readRelayError(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await response.json()) as { error?: unknown }
+    if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim()
+  } catch {
+    // ignore non-JSON error bodies
+  }
+  return `${fallback} (${response.status}).`
+}
+
+export function buildSmsComposeHref(
+  phone: string,
+  title: string,
+  dayLabel: string,
+  callTime: string,
+  url: string,
+): string {
+  const digits = phone.replace(/[^+\d]/g, '')
+  const body = `${title} (${dayLabel}): Your call time is ${callTime}. View & confirm: ${url}`
+  return `sms:${digits}?&body=${encodeURIComponent(body)}`
+}
+
 export async function publishCallSheet(
   relayUrl: string,
   payload: PublishCallSheetPayload,
@@ -180,11 +203,14 @@ export async function publishCallSheet(
   const base = relayHttpBase(relayUrl)
   const response = await fetch(`${base}/callsheets`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      ...syncAuthHeaders(readSyncAuthKey()),
+    },
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
-    throw new Error(`Call sheet publish failed (${response.status}).`)
+    throw new Error(await readRelayError(response, 'Call sheet publish failed'))
   }
   const json: unknown = await response.json()
   return callSheetDispatchStatusSchema.parse(json)
@@ -195,9 +221,11 @@ export async function fetchCallSheetStatus(
   dispatchId: string,
 ): Promise<CallSheetDispatchStatus> {
   const base = relayHttpBase(relayUrl)
-  const response = await fetch(`${base}/callsheets/${encodeURIComponent(dispatchId)}/status`)
+  const response = await fetch(`${base}/callsheets/${encodeURIComponent(dispatchId)}/status`, {
+    headers: syncAuthHeaders(readSyncAuthKey()),
+  })
   if (!response.ok) {
-    throw new Error(`Unable to fetch call sheet receipts (${response.status}).`)
+    throw new Error(await readRelayError(response, 'Unable to fetch call sheet receipts'))
   }
   const json: unknown = await response.json()
   return callSheetDispatchStatusSchema.parse(json)
@@ -206,16 +234,23 @@ export async function fetchCallSheetStatus(
 export async function sendCallSheetNotifications(
   relayUrl: string,
   dispatchId: string,
-  options: { onlyUnconfirmed?: boolean } = {},
+  options: { onlyUnconfirmed?: boolean; sendEmail?: boolean; sendSms?: boolean } = {},
 ): Promise<CallSheetDispatchStatus> {
   const base = relayHttpBase(relayUrl)
   const response = await fetch(`${base}/callsheets/${encodeURIComponent(dispatchId)}/notify`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ onlyUnconfirmed: Boolean(options.onlyUnconfirmed) }),
+    headers: {
+      'content-type': 'application/json',
+      ...syncAuthHeaders(readSyncAuthKey()),
+    },
+    body: JSON.stringify({
+      onlyUnconfirmed: Boolean(options.onlyUnconfirmed),
+      sendEmail: options.sendEmail !== false,
+      sendSms: options.sendSms === true,
+    }),
   })
   if (!response.ok) {
-    throw new Error(`Call sheet delivery failed (${response.status}).`)
+    throw new Error(await readRelayError(response, 'Call sheet delivery failed'))
   }
   const json: unknown = await response.json()
   return callSheetDispatchStatusSchema.parse(json)

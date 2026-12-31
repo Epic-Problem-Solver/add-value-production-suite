@@ -37,16 +37,71 @@ interface CfDurableObjectNamespace {
 
 interface CfR2ObjectBody {
   arrayBuffer(): Promise<ArrayBuffer>
+  text(): Promise<string>
+}
+
+interface CfR2ListResult {
+  objects: Array<{ key: string; size: number; uploaded?: Date }>
 }
 
 interface CfR2Bucket {
   put(key: string, value: ArrayBuffer | ReadableStream | string): Promise<unknown>
   get(key: string): Promise<CfR2ObjectBody | null>
+  list?(options?: { prefix?: string; limit?: number }): Promise<CfR2ListResult>
 }
+
+interface CfKVNamespace {
+  get(key: string): Promise<string | null>
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
+}
+
+type PlanTier = 'indie' | 'studio'
+
+interface StoredAccount {
+  key: string
+  plan: PlanTier
+  status: 'active' | 'canceled' | 'revoked'
+  email?: string
+  storageBytes: number
+  usageMonth: string
+  emailsSent: number
+  smsSent: number
+  smsCredits: number
+  updatedAt: string
+}
+
+interface PlanLimits {
+  storageLimitBytes: number
+  emailLimit: number
+  smsLimit: number
+  backupRetentionDays: number
+}
+
+const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
+  indie: {
+    storageLimitBytes: 10 * 1024 * 1024 * 1024, // 10 GB
+    emailLimit: 100,
+    smsLimit: 0,
+    backupRetentionDays: 30,
+  },
+  studio: {
+    storageLimitBytes: 100 * 1024 * 1024 * 1024, // 100 GB
+    emailLimit: 1000,
+    smsLimit: 200,
+    backupRetentionDays: 365,
+  },
+}
+
+const MAX_MEDIA_BLOB_BYTES = 50 * 1024 * 1024 // 50 MB hard cap per blob
 
 interface Env {
   SYNC_ROOMS: CfDurableObjectNamespace
   SYNC_MEDIA: CfR2Bucket
+  SYNC_ACCOUNTS?: CfKVNamespace
+  REQUIRE_AUTH?: string
+  POLAR_ORGANIZATION_ID?: string
+  POLAR_WEBHOOK_SECRET?: string
+  POLAR_STUDIO_PRODUCT_IDS?: string
   RESEND_API_KEY?: string
   CALLSHEET_FROM_EMAIL?: string
   TWILIO_ACCOUNT_SID?: string
@@ -157,7 +212,161 @@ const SAFE_HASH_RE = /^[A-Za-z0-9_-]{8,128}$/
 const CORS_HEADERS: Record<string, string> = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type, authorization',
+}
+
+function currentMonthKey(): string {
+  return new Date().toISOString().slice(0, 7) // YYYY-MM
+}
+
+function currentDateKey(): string {
+  return new Date().toISOString().slice(0, 10) // YYYY-MM-DD
+}
+
+function extractAuthKey(request: Request, url: URL): string | null {
+  const header = request.headers.get('authorization')?.trim()
+  if (header && header.toLowerCase().startsWith('bearer ')) {
+    const token = header.slice(7).trim()
+    if (token) return token
+  }
+  const queryKey = url.searchParams.get('key')?.trim()
+  return queryKey || null
+}
+
+function resetMonthlyCountersIfNeeded(account: StoredAccount): StoredAccount {
+  const month = currentMonthKey()
+  if (account.usageMonth === month) return account
+  return {
+    ...account,
+    usageMonth: month,
+    emailsSent: 0,
+    smsSent: 0,
+  }
+}
+
+function inferPlanFromProductId(productId: string | undefined, env: Env): PlanTier {
+  if (!productId || !env.POLAR_STUDIO_PRODUCT_IDS) return 'indie'
+  const studioIds = env.POLAR_STUDIO_PRODUCT_IDS.split(',').map((s) => s.trim()).filter(Boolean)
+  return studioIds.includes(productId) ? 'studio' : 'indie'
+}
+
+async function saveAccount(env: Env, account: StoredAccount): Promise<void> {
+  if (!env.SYNC_ACCOUNTS) return
+  await env.SYNC_ACCOUNTS.put(`acct:${account.key}`, JSON.stringify(account))
+}
+
+async function resolveOwnerAccount(
+  request: Request,
+  url: URL,
+  env: Env,
+): Promise<{ required: boolean; account: StoredAccount | null; error?: string; status?: number }> {
+  if (env.REQUIRE_AUTH !== '1') {
+    return { required: false, account: null }
+  }
+  const key = extractAuthKey(request, url)
+  if (!key) {
+    return {
+      required: true,
+      account: null,
+      status: 401,
+      error: 'Cloud Sync key required. Add your key in Settings → Live real-time sync.',
+    }
+  }
+  if (!env.SYNC_ACCOUNTS) {
+    return {
+      required: true,
+      account: null,
+      status: 503,
+      error: 'Sync relay auth store (SYNC_ACCOUNTS KV) is not configured.',
+    }
+  }
+
+  const cachedRaw = await env.SYNC_ACCOUNTS.get(`acct:${key}`)
+  if (cachedRaw) {
+    const parsed = resetMonthlyCountersIfNeeded(JSON.parse(cachedRaw) as StoredAccount)
+    if (parsed.status !== 'active') {
+      return {
+        required: true,
+        account: parsed,
+        status: 403,
+        error: 'Your Cloud Sync subscription is inactive. Renew or export your local .avps files.',
+      }
+    }
+    return { required: true, account: parsed }
+  }
+
+  // Fallback: live Polar License Key validation when POLAR_ORGANIZATION_ID is configured
+  if (env.POLAR_ORGANIZATION_ID) {
+    try {
+      const polarRes = await fetch('https://api.polar.sh/v1/customer-portal/license-keys/validate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          key,
+          organization_id: env.POLAR_ORGANIZATION_ID,
+        }),
+      })
+      if (polarRes.ok) {
+        const data = (await polarRes.json()) as {
+          status?: string
+          benefit?: { properties?: Record<string, unknown> }
+          customer?: { email?: string }
+          product_id?: string
+        }
+        if (data.status === 'granted') {
+          const account: StoredAccount = {
+            key,
+            plan: inferPlanFromProductId(data.product_id, env),
+            status: 'active',
+            ...(data.customer?.email ? { email: data.customer.email } : {}),
+            storageBytes: 0,
+            usageMonth: currentMonthKey(),
+            emailsSent: 0,
+            smsSent: 0,
+            smsCredits: 0,
+            updatedAt: new Date().toISOString(),
+          }
+          await saveAccount(env, account)
+          return { required: true, account }
+        }
+      }
+    } catch {
+      // fall through to 401
+    }
+  }
+
+  return {
+    required: true,
+    account: null,
+    status: 401,
+    error: 'Invalid or expired Cloud Sync key.',
+  }
+}
+
+async function verifyPolarWebhookSignature(
+  rawBody: string,
+  request: Request,
+  secret: string,
+): Promise<boolean> {
+  const sigHeader = request.headers.get('webhook-signature') ?? ''
+  const msgId = request.headers.get('webhook-id') ?? ''
+  const timestamp = request.headers.get('webhook-timestamp') ?? ''
+  if (!sigHeader || !msgId || !timestamp) return false
+
+  const cleanedSecret = secret.startsWith('whsec_') ? secret.slice(6) : secret
+  const keyBytes = Uint8Array.from(atob(cleanedSecret), (c) => c.charCodeAt(0))
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    keyBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signedPayload = `${msgId}.${timestamp}.${rawBody}`
+  const mac = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(signedPayload))
+  const expected = btoa(String.fromCharCode(...new Uint8Array(mac)))
+  const signatures = sigHeader.split(' ').map((part) => part.replace(/^v1,/, ''))
+  return signatures.includes(expected)
 }
 
 function randomBase64Url(bytesLen = 16): string {
@@ -281,9 +490,11 @@ function renderCfReviewPage(review: StoredClientReview, origin: string): string 
 
 export class SyncRoomDurableObject {
   private readonly ctx: CfDurableObjectState
+  private readonly env: Env
 
-  constructor(ctx: CfDurableObjectState) {
+  constructor(ctx: CfDurableObjectState, env: Env) {
     this.ctx = ctx
+    this.env = env
   }
 
   private async loadState(): Promise<RoomState> {
@@ -564,6 +775,20 @@ export class SyncRoomDurableObject {
         payload: msg.payload as StoredEncryptedPayload,
       }
       await this.saveState(state)
+      const roomId = (attachment as { roomId?: string } | null)?.roomId
+      if (roomId && SAFE_ID_RE.test(roomId) && this.env?.SYNC_MEDIA) {
+        const backupKey = `backups/${roomId}/${currentDateKey()}.json`
+        await this.env.SYNC_MEDIA.put(
+          backupKey,
+          JSON.stringify({
+            roomId,
+            date: currentDateKey(),
+            savedAt: new Date().toISOString(),
+            baseSeq: state.snapshot.baseSeq,
+            payload: state.snapshot.payload,
+          }),
+        ).catch(() => {})
+      }
       this.broadcast(ws, {
         type: 'snapshot',
         baseSeq: state.snapshot.baseSeq,
@@ -640,11 +865,105 @@ export default {
 
     const url = new URL(request.url)
     if (request.method === 'GET' && url.pathname === '/health') {
-      return jsonResponse({ ok: true, protocol: 1, runtime: 'cloudflare-workers' })
+      return jsonResponse({
+        ok: true,
+        protocol: 1,
+        runtime: 'cloudflare-workers',
+        authRequired: env.REQUIRE_AUTH === '1',
+        deliveryMode: cfDeliveryMode(env),
+      })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/account/status') {
+      if (env.REQUIRE_AUTH !== '1') {
+        return jsonResponse({
+          authRequired: false,
+          plan: 'self-hosted',
+          status: 'active',
+          storageBytes: 0,
+          storageLimitBytes: PLAN_LIMITS.studio.storageLimitBytes,
+          emailsSent: 0,
+          emailLimit: PLAN_LIMITS.studio.emailLimit,
+          smsSent: 0,
+          smsLimit: PLAN_LIMITS.studio.smsLimit,
+          smsCredits: 0,
+          backupRetentionDays: PLAN_LIMITS.studio.backupRetentionDays,
+        })
+      }
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (!auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
+      const limits = PLAN_LIMITS[auth.account.plan]
+      return jsonResponse({
+        authRequired: true,
+        plan: auth.account.plan,
+        status: auth.account.status,
+        storageBytes: auth.account.storageBytes,
+        storageLimitBytes: limits.storageLimitBytes,
+        emailsSent: auth.account.emailsSent,
+        emailLimit: limits.emailLimit,
+        smsSent: auth.account.smsSent,
+        smsLimit: limits.smsLimit,
+        smsCredits: auth.account.smsCredits,
+        backupRetentionDays: limits.backupRetentionDays,
+      })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/webhooks/polar') {
+      const rawBody = await request.text()
+      if (env.POLAR_WEBHOOK_SECRET) {
+        const valid = await verifyPolarWebhookSignature(rawBody, request, env.POLAR_WEBHOOK_SECRET)
+        if (!valid) return jsonResponse({ error: 'Invalid webhook signature' }, 401)
+      }
+      if (!env.SYNC_ACCOUNTS) {
+        return jsonResponse({ error: 'SYNC_ACCOUNTS KV not bound' }, 503)
+      }
+      const event = JSON.parse(rawBody) as {
+        type?: string
+        data?: {
+          key?: string
+          status?: string
+          product_id?: string
+          customer?: { email?: string }
+        }
+      }
+      const licenseKey = event.data?.key
+      if (licenseKey) {
+        const existingRaw = await env.SYNC_ACCOUNTS.get(`acct:${licenseKey}`)
+        const existing = existingRaw ? (JSON.parse(existingRaw) as StoredAccount) : null
+        const isRevoked =
+          event.type === 'subscription.revoked' ||
+          event.type === 'subscription.canceled' ||
+          event.data?.status === 'revoked' ||
+          event.data?.status === 'disabled'
+        const updated: StoredAccount = {
+          key: licenseKey,
+          plan: inferPlanFromProductId(event.data?.product_id, env),
+          status: isRevoked ? 'revoked' : 'active',
+          ...(event.data?.customer?.email
+            ? { email: event.data.customer.email }
+            : existing?.email
+              ? { email: existing.email }
+              : {}),
+          storageBytes: existing?.storageBytes ?? 0,
+          usageMonth: existing?.usageMonth ?? currentMonthKey(),
+          emailsSent: existing?.emailsSent ?? 0,
+          smsSent: existing?.smsSent ?? 0,
+          smsCredits: existing?.smsCredits ?? 0,
+          updatedAt: new Date().toISOString(),
+        }
+        await saveAccount(env, updated)
+      }
+      return jsonResponse({ ok: true })
     }
 
     const origin = url.origin
     if (request.method === 'POST' && url.pathname === '/callsheets') {
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (auth.required && !auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
       const payload = (await request.json()) as Record<string, unknown>
       const dispatchId =
         typeof payload.dispatchId === 'string' && SAFE_ID_RE.test(payload.dispatchId)
@@ -675,15 +994,26 @@ export default {
 
     const csNotify = url.pathname.match(/^\/callsheets\/([^/]+)\/notify$/)
     if (request.method === 'POST' && csNotify) {
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (auth.required && !auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
       const dispatchId = decodeURIComponent(csNotify[1] ?? '')
       if (!SAFE_ID_RE.test(dispatchId)) return jsonResponse({ error: 'Invalid dispatchId' }, 400)
-      const body = (await request.json().catch(() => ({}))) as { onlyUnconfirmed?: boolean }
+      const body = (await request.json().catch(() => ({}))) as {
+        onlyUnconfirmed?: boolean
+        sendEmail?: boolean
+        sendSms?: boolean
+      }
+      const allowEmail = body.sendEmail !== false
+      const allowSms = body.sendSms === true
       const stub = env.SYNC_ROOMS.get(env.SYNC_ROOMS.idFromName(`cs:${dispatchId}`))
       const getRes = await stub.fetch(new Request('https://do/__cs/get'))
       if (!getRes.ok) return jsonResponse({ error: 'Call sheet not found' }, 404)
       const dispatch = (await getRes.json()) as StoredCallSheetDispatch
       const mode = cfDeliveryMode(env)
       const now = new Date().toISOString()
+      const limits = auth.account ? PLAN_LIMITS[auth.account.plan] : null
 
       for (const recipient of dispatch.recipients) {
         if (body.onlyUnconfirmed && recipient.status === 'confirmed') continue
@@ -697,38 +1027,80 @@ export default {
         const subject = `${dispatch.title} — ${dispatch.dayLabel} Call Sheet (v${dispatch.version})`
         const msg = `${dispatch.title} (${dispatch.dayLabel}): Your call time is ${recipient.callTime}. View & confirm: ${link}`
         let delivered = false
-        if ((mode === 'email' || mode === 'email+sms') && recipient.email && env.RESEND_API_KEY && env.CALLSHEET_FROM_EMAIL) {
-          const r = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-            body: JSON.stringify({ from: env.CALLSHEET_FROM_EMAIL, to: [recipient.email], subject, text: msg }),
-          })
-          if (r.ok) {
-            delivered = true
-            recipient.deliveryChannel = 'email'
-          }
-        }
-        if ((mode === 'sms' || mode === 'email+sms') && recipient.phone && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM_NUMBER) {
-          const auth = btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`)
-          const form = new URLSearchParams({ From: env.TWILIO_FROM_NUMBER, To: recipient.phone, Body: msg })
-          const r = await fetch(
-            `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.TWILIO_ACCOUNT_SID)}/Messages.json`,
-            {
+        if (
+          allowEmail &&
+          (mode === 'email' || mode === 'email+sms') &&
+          recipient.email &&
+          env.RESEND_API_KEY &&
+          env.CALLSHEET_FROM_EMAIL
+        ) {
+          if (auth.account && limits && auth.account.emailsSent >= limits.emailLimit) {
+            recipient.lastError = `Monthly email limit (${limits.emailLimit}) reached.`
+          } else {
+            const r = await fetch('https://api.resend.com/emails', {
               method: 'POST',
-              headers: { authorization: `Basic ${auth}`, 'content-type': 'application/x-www-form-urlencoded' },
-              body: form.toString(),
-            },
-          )
-          if (r.ok) {
-            delivered = true
-            recipient.deliveryChannel = recipient.deliveryChannel ? `${recipient.deliveryChannel}+sms` : 'sms'
+              headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+              body: JSON.stringify({ from: env.CALLSHEET_FROM_EMAIL, to: [recipient.email], subject, text: msg }),
+            })
+            if (r.ok) {
+              delivered = true
+              recipient.deliveryChannel = 'email'
+              delete recipient.lastError
+              if (auth.account) auth.account.emailsSent += 1
+            } else {
+              recipient.lastError = `Email failed (${r.status})`
+            }
           }
         }
-        if (delivered || (!recipient.email && !recipient.phone)) {
+        if (
+          allowSms &&
+          (mode === 'sms' || mode === 'email+sms') &&
+          recipient.phone &&
+          env.TWILIO_ACCOUNT_SID &&
+          env.TWILIO_AUTH_TOKEN &&
+          env.TWILIO_FROM_NUMBER
+        ) {
+          const canUsePlanSms = Boolean(auth.account && limits && auth.account.smsSent < limits.smsLimit)
+          const canUseCredits = Boolean(auth.account && auth.account.smsCredits > 0)
+          if (auth.account && !canUsePlanSms && !canUseCredits) {
+            recipient.lastError = 'SMS quota reached. Upgrade to Studio or add an SMS pack.'
+          } else {
+            const authHeader = btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`)
+            const form = new URLSearchParams({
+              From: env.TWILIO_FROM_NUMBER,
+              To: recipient.phone,
+              Body: `${msg} Reply STOP to opt out.`,
+            })
+            const r = await fetch(
+              `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.TWILIO_ACCOUNT_SID)}/Messages.json`,
+              {
+                method: 'POST',
+                headers: { authorization: `Basic ${authHeader}`, 'content-type': 'application/x-www-form-urlencoded' },
+                body: form.toString(),
+              },
+            )
+            if (r.ok) {
+              delivered = true
+              recipient.deliveryChannel = recipient.deliveryChannel ? `${recipient.deliveryChannel}+sms` : 'sms'
+              delete recipient.lastError
+              if (auth.account) {
+                if (canUsePlanSms) auth.account.smsSent += 1
+                else auth.account.smsCredits = Math.max(0, auth.account.smsCredits - 1)
+              }
+            } else {
+              recipient.lastError = `SMS failed (${r.status})`
+            }
+          }
+        }
+        if (delivered || (!recipient.email && !recipient.phone) || (!allowEmail && !allowSms)) {
           recipient.sentAt = now
           if (!recipient.deliveryChannel) recipient.deliveryChannel = 'link-only'
           if (recipient.status === 'pending') recipient.status = 'sent'
         }
+      }
+      if (auth.account) {
+        auth.account.updatedAt = now
+        await saveAccount(env, auth.account)
       }
       dispatch.updatedAt = now
       await stub.fetch(
@@ -790,6 +1162,10 @@ export default {
     }
 
     if (request.method === 'POST' && url.pathname === '/reviews') {
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (auth.required && !auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
       const payload = (await request.json()) as Record<string, unknown>
       const reviewId =
         typeof payload.reviewId === 'string' && SAFE_ID_RE.test(payload.reviewId)
@@ -900,6 +1276,42 @@ export default {
       return env.SYNC_ROOMS.get(id).fetch(request)
     }
 
+    const backupsListMatch = url.pathname.match(/^\/rooms\/([^/]+)\/backups$/)
+    if (request.method === 'GET' && backupsListMatch) {
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (auth.required && !auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
+      const roomId = decodeURIComponent(backupsListMatch[1] ?? '')
+      if (!SAFE_ID_RE.test(roomId)) return jsonResponse({ error: 'Invalid roomId' }, 400)
+      const prefix = `backups/${roomId}/`
+      const listed = env.SYNC_MEDIA.list ? await env.SYNC_MEDIA.list({ prefix, limit: 365 }) : { objects: [] }
+      const dates = listed.objects
+        .map((obj) => ({
+          date: obj.key.slice(prefix.length).replace(/\.json$/, ''),
+          bytes: obj.size,
+        }))
+        .sort((a, b) => b.date.localeCompare(a.date))
+      return jsonResponse({ roomId, backups: dates })
+    }
+
+    const backupGetMatch = url.pathname.match(/^\/rooms\/([^/]+)\/backups\/(\d{4}-\d{2}-\d{2})$/)
+    if (request.method === 'GET' && backupGetMatch) {
+      const auth = await resolveOwnerAccount(request, url, env)
+      if (auth.required && !auth.account) {
+        return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+      }
+      const roomId = decodeURIComponent(backupGetMatch[1] ?? '')
+      const date = backupGetMatch[2] ?? ''
+      if (!SAFE_ID_RE.test(roomId)) return jsonResponse({ error: 'Invalid roomId' }, 400)
+      const obj = await env.SYNC_MEDIA.get(`backups/${roomId}/${date}.json`)
+      if (!obj) return jsonResponse({ error: 'Backup not found' }, 404)
+      return new Response(await obj.text(), {
+        status: 200,
+        headers: { ...CORS_HEADERS, 'content-type': 'application/json; charset=utf-8' },
+      })
+    }
+
     const mediaMatch = url.pathname.match(/^\/rooms\/([^/]+)\/media\/([^/]+)$/)
     if (mediaMatch) {
       const roomId = decodeURIComponent(mediaMatch[1] ?? '')
@@ -909,8 +1321,35 @@ export default {
       }
       const key = `${roomId}/${hash}`
       if (request.method === 'PUT') {
+        const auth = await resolveOwnerAccount(request, url, env)
+        if (auth.required && !auth.account) {
+          return jsonResponse({ error: auth.error ?? 'Unauthorized' }, auth.status ?? 401)
+        }
+        const contentLength = Number(request.headers.get('content-length') ?? 0)
+        if (contentLength > MAX_MEDIA_BLOB_BYTES) {
+          return jsonResponse({ error: 'Single file exceeds the 50 MB upload limit.' }, 413)
+        }
         const body = await request.arrayBuffer()
+        if (body.byteLength > MAX_MEDIA_BLOB_BYTES) {
+          return jsonResponse({ error: 'Single file exceeds the 50 MB upload limit.' }, 413)
+        }
+        if (auth.account) {
+          const limits = PLAN_LIMITS[auth.account.plan]
+          if (auth.account.storageBytes + body.byteLength > limits.storageLimitBytes) {
+            return jsonResponse(
+              {
+                error: `Encrypted storage limit (${Math.round(limits.storageLimitBytes / (1024 * 1024 * 1024))} GB) reached. Upgrade plan or free up media.`,
+              },
+              413,
+            )
+          }
+        }
         await env.SYNC_MEDIA.put(key, body)
+        if (auth.account) {
+          auth.account.storageBytes += body.byteLength
+          auth.account.updatedAt = new Date().toISOString()
+          await saveAccount(env, auth.account)
+        }
         return jsonResponse({ ok: true, hash, bytes: body.byteLength })
       }
       if (request.method === 'GET') {

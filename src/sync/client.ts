@@ -9,10 +9,12 @@ import {
   type StoredMedia,
 } from '../store/db'
 import { decryptBytes, decryptJson, encryptBytes, encryptJson, importRoomKey } from './crypto'
+import { readSyncAuthKey } from './prefs'
 import {
   relayMediaEndpoint,
   relayWsEndpoint,
   serverMessageSchema,
+  syncAuthHeaders,
   SYNC_PROTOCOL_VERSION,
   type ClientMessage,
   type DecryptedPresence,
@@ -317,7 +319,7 @@ export class ProjectSyncClient {
 
   private openSocket(): void {
     if (this.closed) return
-    const url = relayWsEndpoint(this.config.relayUrl, this.config.roomId)
+    const url = relayWsEndpoint(this.config.relayUrl, this.config.roomId, readSyncAuthKey())
     let socket: WebSocket
     try {
       socket = new WebSocket(url)
@@ -664,7 +666,10 @@ export class ProjectSyncClient {
         const encrypted = await encryptBytes(this.cryptoKey, framed)
         const res = await fetch(relayMediaEndpoint(this.config.relayUrl, this.config.roomId, hash), {
           method: 'PUT',
-          headers: { 'content-type': 'application/octet-stream' },
+          headers: {
+            'content-type': 'application/octet-stream',
+            ...syncAuthHeaders(readSyncAuthKey()),
+          },
           body: encrypted as BodyInit,
         })
         if (res.ok) {

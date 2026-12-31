@@ -2,10 +2,12 @@ import { newId, type Contact } from '../model'
 import { getMedia, saveMedia, saveSyncRoom, type StoredMedia } from '../store/db'
 import type { StudioCommand, StudioWorkspace } from '../studio/types'
 import { decryptBytes, decryptJson, encryptBytes, encryptJson, importRoomKey } from './crypto'
+import { readSyncAuthKey } from './prefs'
 import {
   relayMediaEndpoint,
   relayWsEndpoint,
   serverMessageSchema,
+  syncAuthHeaders,
   SYNC_PROTOCOL_VERSION,
   type ClientMessage,
   type SequencedOp,
@@ -226,7 +228,7 @@ export class StudioSyncClient {
     if (this.closed) return
     let socket: WebSocket
     try {
-      socket = new WebSocket(relayWsEndpoint(this.config.relayUrl, this.config.roomId))
+      socket = new WebSocket(relayWsEndpoint(this.config.relayUrl, this.config.roomId, readSyncAuthKey()))
     } catch (err) {
       this.updateStatus({
         state: 'reconnecting',
@@ -489,7 +491,10 @@ export class StudioSyncClient {
         const encrypted = await encryptBytes(this.cryptoKey, framed)
         const res = await fetch(relayMediaEndpoint(this.config.relayUrl, this.config.roomId, hash), {
           method: 'PUT',
-          headers: { 'content-type': 'application/octet-stream' },
+          headers: {
+            'content-type': 'application/octet-stream',
+            ...syncAuthHeaders(readSyncAuthKey()),
+          },
           body: encrypted as BodyInit,
         })
         if (res.ok) this.uploadedMedia.add(hash)

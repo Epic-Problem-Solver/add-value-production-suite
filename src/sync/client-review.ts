@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { MoodBoard, Project, ShotList, Storyboard } from '../model'
 import { getMedia } from '../store/db'
-import { relayHttpBase } from './protocol'
+import { readSyncAuthKey } from './prefs'
+import { relayHttpBase, syncAuthHeaders } from './protocol'
 
 export type ClientReviewKind = 'mood-board' | 'storyboard' | 'shot-list' | 'quote'
 export type ReviewApprovalState = 'pending' | 'approved' | 'changes-requested'
@@ -235,7 +236,10 @@ export async function publishClientReview(
   const base = relayHttpBase(relayUrl)
   const response = await fetch(`${base}/reviews`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      ...syncAuthHeaders(readSyncAuthKey()),
+    },
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
@@ -288,7 +292,10 @@ export async function resolveClientReviewComment(
     `${base}/reviews/${encodeURIComponent(reviewId)}/comments/${encodeURIComponent(commentId)}/resolve`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...syncAuthHeaders(readSyncAuthKey()),
+      },
       body: JSON.stringify({ resolved }),
     },
   )

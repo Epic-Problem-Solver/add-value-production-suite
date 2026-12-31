@@ -207,9 +207,42 @@ export function relayHttpBase(relayUrl: string): string {
   return ws.replace(/^ws/i, 'http').replace(/\/+$/, '')
 }
 
-export function relayWsEndpoint(relayUrl: string, roomId: string): string {
+export function relayWsEndpoint(relayUrl: string, roomId: string, authKey?: string): string {
   const ws = normalizeRelayUrl(relayUrl).replace(/\/+$/, '')
-  return `${ws}/rooms/${encodeURIComponent(roomId)}/ws`
+  const base = `${ws}/rooms/${encodeURIComponent(roomId)}/ws`
+  const key = authKey?.trim()
+  return key ? `${base}?key=${encodeURIComponent(key)}` : base
+}
+
+export function syncAuthHeaders(authKey?: string): Record<string, string> {
+  const key = authKey?.trim()
+  return key ? { authorization: `Bearer ${key}` } : {}
+}
+
+export interface SyncAccountStatus {
+  authRequired: boolean
+  plan: 'indie' | 'studio' | 'self-hosted'
+  status: string
+  storageBytes: number
+  storageLimitBytes: number
+  emailsSent: number
+  emailLimit: number
+  smsSent: number
+  smsLimit: number
+  smsCredits: number
+  backupRetentionDays: number
+}
+
+export async function fetchSyncAccountStatus(
+  relayUrl: string,
+  authKey?: string,
+): Promise<SyncAccountStatus | null> {
+  const http = relayHttpBase(relayUrl)
+  const response = await fetch(`${http}/account/status`, {
+    headers: syncAuthHeaders(authKey),
+  })
+  if (!response.ok) return null
+  return (await response.json()) as SyncAccountStatus
 }
 
 export function relayMediaEndpoint(relayUrl: string, roomId: string, hash: string): string {

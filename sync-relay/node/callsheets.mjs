@@ -69,8 +69,10 @@ export function renderLiveCallSheetPage(dispatch, recipient, confirmEndpoint) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(dispatch.title)}</title></head><body><main>${banner}${baseHtml}</main></body></html>`
 }
 
-async function deliverToRecipient(dispatch, recipient, url, env = process.env) {
+async function deliverToRecipient(dispatch, recipient, url, env = process.env, options = {}) {
   const mode = detectDeliveryMode(env)
+  const allowEmail = options.sendEmail !== false
+  const allowSms = options.sendSms === true
   const subject = `${dispatch.title} — ${dispatch.dayLabel} Call Sheet (v${dispatch.version})`
   const message = `${dispatch.title} (${dispatch.dayLabel}): Your call time is ${recipient.callTime}. View & confirm: ${url}`
 
@@ -82,7 +84,7 @@ async function deliverToRecipient(dispatch, recipient, url, env = process.env) {
   let lastError = ''
   const channels = []
 
-  if ((mode === 'email' || mode === 'email+sms') && recipient.email) {
+  if (allowEmail && (mode === 'email' || mode === 'email+sms') && recipient.email) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -109,13 +111,13 @@ async function deliverToRecipient(dispatch, recipient, url, env = process.env) {
     }
   }
 
-  if ((mode === 'sms' || mode === 'email+sms') && recipient.phone) {
+  if (allowSms && (mode === 'sms' || mode === 'email+sms') && recipient.phone) {
     try {
       const auth = globalThis.btoa(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`)
       const form = new globalThis.URLSearchParams({
         From: env.TWILIO_FROM_NUMBER,
         To: recipient.phone,
-        Body: message,
+        Body: `${message} Reply STOP to opt out.`,
       })
       const res = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.TWILIO_ACCOUNT_SID)}/Messages.json`,
@@ -252,12 +254,14 @@ export function createCallSheetStore(options = {}) {
     const dispatch = await load(dispatchId)
     if (!dispatch) return null
     const onlyUnconfirmed = Boolean(options?.onlyUnconfirmed)
+    const sendEmail = options?.sendEmail !== false
+    const sendSms = options?.sendSms === true
     const now = new Date().toISOString()
 
     for (const recipient of dispatch.recipients) {
       if (onlyUnconfirmed && recipient.status === 'confirmed') continue
       const url = `${baseOrigin}/callsheets/${encodeURIComponent(dispatch.dispatchId)}/r/${encodeURIComponent(recipient.token)}`
-      const result = await deliverToRecipient(dispatch, recipient, url, env)
+      const result = await deliverToRecipient(dispatch, recipient, url, env, { sendEmail, sendSms })
       if (result.ok) {
         recipient.sentAt = now
         recipient.deliveryChannel = result.channel

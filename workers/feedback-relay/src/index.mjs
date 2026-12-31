@@ -13,6 +13,8 @@
 const DEFAULT_REPO = 'Epic-Problem-Solver/add-value-production-suite'
 const DEFAULT_FEEDBACK_EMAIL = 'feedback@addvaluestudios.com'
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://addvalueproductionsuite.com',
+  'https://www.addvalueproductionsuite.com',
   'https://epic-problem-solver.github.io',
   'https://productionsuite.addvaluestudios.com',
   'http://localhost:8742',

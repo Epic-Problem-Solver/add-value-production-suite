@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Project } from '../model'
 import type { SyncRoomConfig, SyncStatusSnapshot } from '../sync'
+import { readSyncAuthKey, writeSyncAuthKey } from '../sync/prefs'
+import { fetchSyncAccountStatus, type SyncAccountStatus } from '../sync/protocol'
 import { copyTextToClipboard } from './context-menu'
 import { copy, fill } from './copy'
 import { navItemLabel } from './modules'
@@ -72,8 +74,33 @@ export function LiveSyncPanel({
   const [joinInput, setJoinInput] = useState('')
   const [joinError, setJoinError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [authKey, setAuthKey] = useState<string>(() => readSyncAuthKey())
+  const [accountStatus, setAccountStatus] = useState<SyncAccountStatus | null>(null)
+  const [accountError, setAccountError] = useState('')
+  const [checkingAccount, setCheckingAccount] = useState(false)
 
   const isConnected = Boolean(roomConfig)
+
+  async function handleCheckAccount() {
+    setAccountError('')
+    setCheckingAccount(true)
+    try {
+      const savedKey = writeSyncAuthKey(authKey)
+      setAuthKey(savedKey)
+      const result = await fetchSyncAccountStatus(relayUrl, savedKey)
+      if (!result) {
+        setAccountStatus(null)
+        setAccountError(copy.liveSyncAccountError)
+      } else {
+        setAccountStatus(result)
+      }
+    } catch {
+      setAccountStatus(null)
+      setAccountError(copy.liveSyncAccountError)
+    } finally {
+      setCheckingAccount(false)
+    }
+  }
 
   async function handleJoin() {
     setJoinError('')
@@ -133,7 +160,42 @@ export function LiveSyncPanel({
             disabled={isConnected}
           />
         </label>
+        <label className="live-sync-field">
+          <span>{copy.liveSyncAuthKeyLabel}</span>
+          <input
+            type="password"
+            value={authKey}
+            placeholder={copy.liveSyncAuthKeyPlaceholder}
+            autoComplete="off"
+            onChange={(event) => setAuthKey(event.target.value)}
+            onBlur={() => setAuthKey(writeSyncAuthKey(authKey))}
+          />
+        </label>
       </div>
+      <div className="export-actions">
+        <button
+          type="button"
+          disabled={checkingAccount}
+          onClick={() => void handleCheckAccount()}
+        >
+          {copy.liveSyncCheckAccount}
+        </button>
+        {accountStatus ? (
+          <span className="meta-pill meta-pill-accent">
+            {accountStatus.plan.toUpperCase()} ·{' '}
+            {(accountStatus.storageBytes / (1024 * 1024 * 1024)).toFixed(2)} /{' '}
+            {Math.round(accountStatus.storageLimitBytes / (1024 * 1024 * 1024))} GB ·{' '}
+            {accountStatus.emailsSent}/{accountStatus.emailLimit} emails ·{' '}
+            {accountStatus.backupRetentionDays}d backups
+          </span>
+        ) : null}
+      </div>
+      <p className="help">{copy.liveSyncAuthKeyHelp}</p>
+      {accountError ? (
+        <p className="live-sync-error" role="alert">
+          {accountError}
+        </p>
+      ) : null}
 
       {status.lastError ? (
         <p className="live-sync-error" role="alert">

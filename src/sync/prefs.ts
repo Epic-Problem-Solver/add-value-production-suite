@@ -4,6 +4,7 @@ import { DEFAULT_LOCAL_RELAY_URL, normalizeRelayUrl } from './protocol'
 const CLIENT_ID_KEY = 'avps:sync:clientId'
 const DISPLAY_NAME_KEY = 'avps:sync:displayName'
 const RELAY_URL_KEY = 'avps:sync:relayUrl'
+const AUTH_KEY_STORAGE = 'avps:sync:authKey'
 
 export function readSyncClientId(): string {
   try {
@@ -55,4 +56,23 @@ export function writeSyncRelayUrl(url: string): string {
     // ignore
   }
   return normalized
+}
+
+export function readSyncAuthKey(): string {
+  try {
+    return window.localStorage.getItem(AUTH_KEY_STORAGE)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function writeSyncAuthKey(key: string): string {
+  const cleaned = key.trim().slice(0, 256)
+  try {
+    if (cleaned) window.localStorage.setItem(AUTH_KEY_STORAGE, cleaned)
+    else window.localStorage.removeItem(AUTH_KEY_STORAGE)
+  } catch {
+    // ignore
+  }
+  return cleaned
 }

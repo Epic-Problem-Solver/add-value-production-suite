@@ -3,10 +3,13 @@ import { harvestMoon } from '../../src/sample/harvest-moon'
 import { shootDays } from '../../src/schedule/days'
 import {
   buildCallSheetDispatchPayload,
+  buildSmsComposeHref,
   fetchCallSheetStatus,
   publishCallSheet,
+  relayWsEndpoint,
   sendCallSheetNotifications,
   summarizeCallSheetReceipts,
+  syncAuthHeaders,
 } from '../../src/sync'
 import type { Contact } from '../../src/model'
 // @ts-expect-error Node relay is plain ESM .mjs
@@ -121,5 +124,29 @@ describe('automated call sheet delivery & read receipts', () => {
     } finally {
       await relay.close()
     }
+  })
+
+  it('builds one-tap sms: compose links and attaches optional sync auth credentials cleanly', () => {
+    const href = buildSmsComposeHref(
+      '+1 (555) 010-1234',
+      'Harvest Moon',
+      'Day 1',
+      '06:30',
+      'https://sync.example.com/callsheets/d1/r/t1',
+    )
+    expect(href).toMatch(/^sms:\+15550101234\?&body=/)
+    expect(decodeURIComponent(href)).toContain('Harvest Moon (Day 1): Your call time is 06:30.')
+    expect(decodeURIComponent(href)).toContain('https://sync.example.com/callsheets/d1/r/t1')
+
+    expect(syncAuthHeaders('')).toEqual({})
+    expect(syncAuthHeaders('  AVPS-INDIE-123  ')).toEqual({
+      authorization: 'Bearer AVPS-INDIE-123',
+    })
+    expect(relayWsEndpoint('wss://sync.example.com', 'room-1')).toBe(
+      'wss://sync.example.com/rooms/room-1/ws',
+    )
+    expect(relayWsEndpoint('wss://sync.example.com', 'room-1', 'AVPS-INDIE-123')).toBe(
+      'wss://sync.example.com/rooms/room-1/ws?key=AVPS-INDIE-123',
+    )
   })
 })

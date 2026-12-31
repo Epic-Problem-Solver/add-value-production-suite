@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CallSheet, Contact, Project } from '../model'
 import {
   buildCallSheetDispatchPayload,
+  buildSmsComposeHref,
   fetchCallSheetStatus,
   publishCallSheet,
   readStoredDispatchId,
@@ -56,6 +57,8 @@ export default function CallSheetDispatchPanel({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
+  const [sendEmail, setSendEmail] = useState(true)
+  const [sendSms, setSendSms] = useState(false)
 
   const refreshStatus = useCallback(
     async (targetRelay: string, dispatchId: string, silent = false) => {
@@ -118,6 +121,8 @@ export default function CallSheetDispatchPanel({
       writeStoredDispatchId(project.id, sheet.scheduleId, sheet.dayId, published.dispatchId)
       const notified = await sendCallSheetNotifications(normalized, published.dispatchId, {
         onlyUnconfirmed: false,
+        sendEmail,
+        sendSms,
       })
       setDispatch(notified)
       setNotice(
@@ -141,6 +146,8 @@ export default function CallSheetDispatchPanel({
     try {
       const updated = await sendCallSheetNotifications(relayUrl, dispatch.dispatchId, {
         onlyUnconfirmed: true,
+        sendEmail,
+        sendSms,
       })
       setDispatch(updated)
       const unconfirmed = summarizeCallSheetReceipts(updated.recipients).unconfirmed
@@ -179,6 +186,25 @@ export default function CallSheetDispatchPanel({
             onBlur={() => setRelayUrl(writeSyncRelayUrl(relayUrl))}
           />
         </label>
+        <div className="export-actions">
+          <label className="checkbox-inline">
+            <input
+              type="checkbox"
+              checked={sendEmail}
+              onChange={(event) => setSendEmail(event.target.checked)}
+            />
+            <span>{copy.callSheetSendEmailLabel}</span>
+          </label>
+          <label className="checkbox-inline">
+            <input
+              type="checkbox"
+              checked={sendSms}
+              onChange={(event) => setSendSms(event.target.checked)}
+            />
+            <span>{copy.callSheetSendSmsLabel}</span>
+          </label>
+        </div>
+        <p className="help">{copy.callSheetSendSmsHint}</p>
         <div className="export-actions">
           <button
             type="button"
@@ -274,6 +300,9 @@ export default function CallSheetDispatchPanel({
                           {receiptLabel(recipient.status)}
                           {stamp ? ` · ${stamp}` : ''}
                         </span>
+                        {recipient.lastError ? (
+                          <div className="cs-dispatch-role">{recipient.lastError}</div>
+                        ) : null}
                       </td>
                       <td>
                         <div className="cs-dispatch-link-actions">
@@ -285,6 +314,20 @@ export default function CallSheetDispatchPanel({
                               ? '✓ Copied'
                               : copy.callSheetDispatchCopyLink}
                           </button>
+                          {recipient.phone ? (
+                            <a
+                              href={buildSmsComposeHref(
+                                recipient.phone,
+                                dispatch.title,
+                                dispatch.dayLabel,
+                                recipient.callTime,
+                                recipient.url,
+                              )}
+                              className="cs-dispatch-open-link"
+                            >
+                              {copy.callSheetDispatchTextLink}
+                            </a>
+                          ) : null}
                           <a
                             href={recipient.url}
                             target="_blank"

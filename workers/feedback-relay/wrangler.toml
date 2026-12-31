@@ -4,7 +4,7 @@ compatibility_date = "2026-01-01"
 
 [vars]
 GITHUB_REPO = "Epic-Problem-Solver/add-value-production-suite"
-ALLOWED_ORIGINS = "https://epic-problem-solver.github.io,https://productionsuite.addvaluestudios.com,http://localhost:8742,http://127.0.0.1:8742,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+ALLOWED_ORIGINS = "https://addvalueproductionsuite.com,https://www.addvalueproductionsuite.com,https://epic-problem-solver.github.io,https://productionsuite.addvaluestudios.com,http://localhost:8742,http://127.0.0.1:8742,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
 FEEDBACK_EMAIL_TO = "feedback@addvaluestudios.com"
 FEEDBACK_EMAIL_FROM = "noreply@addvaluestudios.com"
 
