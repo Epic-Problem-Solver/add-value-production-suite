@@ -1458,8 +1458,13 @@ export function FloorPlans({
           <p role="status">{status}</p>
 
           {/* 3-Column Studio Workspace: Left Tool Dock | Canvas + Transport | Right Inspector */}
-          <div className="floorplan-workspace">
-            <div className="sd-tool-dock" role="toolbar" aria-label={copy.floorPlanAddTool}>
+          <div className="floorplan-workspace" data-panel-open={mobilePanelOpen ? 'true' : 'false'}>
+            <div
+              className="sd-tool-dock"
+              data-swipe-ignore="true"
+              role="toolbar"
+              aria-label={copy.floorPlanAddTool}
+            >
               <span className="sd-dock-section-label">Mode</span>
               <button
                 type="button"
@@ -1530,90 +1535,6 @@ export function FloorPlans({
 
             <div className="sd-stage-col">
               <div className="floorplan-canvas-wrap">
-                {/* Floating quick-action pill when item(s) are selected */}
-                {selectedIds.length > 0 ? (
-                  <div className="sd-float-actions" role="toolbar" aria-label="Selection quick actions">
-                    <span className="sd-float-badge">
-                      {selectedIds.length > 1
-                        ? `${selectedIds.length} selected`
-                        : selectedItem?.label || 'Selected'}
-                    </span>
-                    <button
-                      type="button"
-                      title="Rotate selection clockwise 15°"
-                      onClick={() => {
-                        updateItems(
-                          active.items.map((entry) =>
-                            selectedIdSet.has(entry.id) && !entry.locked
-                              ? { ...entry, rotation: normalizeAngle(entry.rotation + 15) }
-                              : entry,
-                          ),
-                        )
-                      }}
-                    >
-                      +15°
-                    </button>
-                    {selectedIds.length === 1 && selectedItem && PATH_CAPABLE_KINDS.has(selectedItem.kind) ? (
-                      <button
-                        type="button"
-                        title="Add motion waypoint"
-                        onClick={() => {
-                          const lastPt =
-                            selectedItem.path && selectedItem.path.length > 0
-                              ? selectedItem.path[selectedItem.path.length - 1]!
-                              : selectedItem
-                          const pos = clampToPlan(lastPt.x + 80, lastPt.y, active.width, active.height)
-                          patchItem(selectedItem.id, (cur) => addWaypointToItem(cur, pos.x, pos.y, newId()))
-                        }}
-                      >
-                        + Mark
-                      </button>
-                    ) : null}
-                    <button type="button" title="Duplicate selection" onClick={duplicateSelected}>
-                      Copy
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      title="Remove selected items"
-                      onClick={deleteSelected}
-                    >
-                      Remove
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Clear selection"
-                      onClick={() => setSelectedIds([])}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ) : null}
-
-                {modeHintText ? <div className="sd-mode-hint">{modeHintText}</div> : null}
-
-                {/* Floating bottom-right zoom pill */}
-                <div className="sd-zoom-pill" role="group" aria-label="Canvas zoom controls">
-                  <button
-                    type="button"
-                    aria-label={copy.shotDesignerZoomOut}
-                    onClick={() => adjustZoom(zoom - 0.25)}
-                  >
-                    −
-                  </button>
-                  <span className="sd-timecode">{`${Math.round(zoom * 100)}%`}</span>
-                  <button
-                    type="button"
-                    aria-label={copy.shotDesignerZoomIn}
-                    onClick={() => adjustZoom(zoom + 0.25)}
-                  >
-                    +
-                  </button>
-                  <button type="button" onClick={() => adjustZoom(1)}>
-                    {copy.shotDesignerZoomFit}
-                  </button>
-                </div>
-
                 <svg
                   ref={svgRef}
                   className="floorplan-svg"
@@ -2004,7 +1925,100 @@ export function FloorPlans({
                   {marquee ? <MarqueeRectOverlay {...marquee} /> : null}
                   {liveHud ? <LiveHudOverlay x={liveHud.x} y={liveHud.y} text={liveHud.text} /> : null}
                 </svg>
+
+                <div className="sd-canvas-controls" data-swipe-ignore="true">
+                  {modeHintText ? <div className="sd-mode-hint">{modeHintText}</div> : null}
+
+                  {/* Canvas zoom controls: floating corner pill on desktop, docked footer on mobile */}
+                  <div className="sd-zoom-pill" role="group" aria-label="Canvas zoom controls">
+                    <button
+                      type="button"
+                      aria-label={copy.shotDesignerZoomOut}
+                      onClick={() => adjustZoom(zoom - 0.25)}
+                    >
+                      −
+                    </button>
+                    <span className="sd-timecode">{`${Math.round(zoom * 100)}%`}</span>
+                    <button
+                      type="button"
+                      aria-label={copy.shotDesignerZoomIn}
+                      onClick={() => adjustZoom(zoom + 0.25)}
+                    >
+                      +
+                    </button>
+                    <button type="button" onClick={() => adjustZoom(1)}>
+                      {copy.shotDesignerZoomFit}
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {/* Docked quick-action toolbar below the canvas so it never obscures elements */}
+              {selectedIds.length > 0 ? (
+                <div
+                  className="sd-float-actions"
+                  data-swipe-ignore="true"
+                  role="toolbar"
+                  aria-label="Selection quick actions"
+                >
+                  <span className="sd-float-badge">
+                    {selectedIds.length > 1
+                      ? `${selectedIds.length} selected`
+                      : selectedItem?.label || 'Selected'}
+                  </span>
+                  <div className="sd-float-actions-buttons">
+                    <button
+                      type="button"
+                      title="Rotate selection clockwise 15°"
+                      onClick={() => {
+                        updateItems(
+                          active.items.map((entry) =>
+                            selectedIdSet.has(entry.id) && !entry.locked
+                              ? { ...entry, rotation: normalizeAngle(entry.rotation + 15) }
+                              : entry,
+                          ),
+                        )
+                      }}
+                    >
+                      +15°
+                    </button>
+                    {selectedIds.length === 1 && selectedItem && PATH_CAPABLE_KINDS.has(selectedItem.kind) ? (
+                      <button
+                        type="button"
+                        title="Add motion waypoint"
+                        onClick={() => {
+                          const lastPt =
+                            selectedItem.path && selectedItem.path.length > 0
+                              ? selectedItem.path[selectedItem.path.length - 1]!
+                              : selectedItem
+                          const pos = clampToPlan(lastPt.x + 80, lastPt.y, active.width, active.height)
+                          patchItem(selectedItem.id, (cur) => addWaypointToItem(cur, pos.x, pos.y, newId()))
+                        }}
+                      >
+                        + Mark
+                      </button>
+                    ) : null}
+                    <button type="button" title="Duplicate selection" onClick={duplicateSelected}>
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      title="Remove selected items"
+                      onClick={deleteSelected}
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Clear selection"
+                      onClick={() => setSelectedIds([])}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Animated blocking & camera playback transport bar */}
               <div className="sd-transport" role="region" aria-label="Blocking playback transport">

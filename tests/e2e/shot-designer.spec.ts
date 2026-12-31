@@ -125,6 +125,33 @@ test('Shot Designer: room template, motion paths, camera auto-track, 180-degree 
   await page.getByRole('button', { name: 'Restore' }).click()
   await expect(page.locator('.floorplan-item')).toHaveCount(beforeTemplate)
 
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('.floorplan-item[data-kind="camera"]').first().click()
+  await expect(page.locator('.sd-float-actions')).toBeVisible()
+  const portraitSvg = await page.locator('.floorplan-svg').boundingBox()
+  const portraitActions = await page.locator('.sd-float-actions').boundingBox()
+  const portraitZoom = await page.locator('.sd-zoom-pill').boundingBox()
+  expect(portraitSvg && portraitActions && portraitActions.y).toBeGreaterThanOrEqual(
+    (portraitSvg?.y ?? 0) + (portraitSvg?.height ?? 0) - 1,
+  )
+  expect(portraitSvg && portraitZoom && portraitZoom.y).toBeGreaterThanOrEqual(
+    (portraitSvg?.y ?? 0) + (portraitSvg?.height ?? 0) - 1,
+  )
+  expect(portraitActions && portraitActions.height).toBeLessThanOrEqual(84)
+  expect(await fits(page)).toBe(true)
+  await axe(page, 'shot designer mobile portrait')
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.locator('html')).toHaveAttribute('data-posture', 'phone')
+  await expect(page.locator('html')).toHaveAttribute('data-orientation', 'landscape')
+  const landscapeSvg = await page.locator('.floorplan-svg').boundingBox()
+  const landscapeActions = await page.locator('.sd-float-actions').boundingBox()
+  expect(landscapeSvg && landscapeActions && landscapeActions.y).toBeGreaterThanOrEqual(
+    (landscapeSvg?.y ?? 0) + (landscapeSvg?.height ?? 0) - 1,
+  )
+  expect(await fits(page)).toBe(true)
+  await axe(page, 'shot designer mobile landscape')
+
   await page.setViewportSize({ width: 360, height: 800 })
   expect(await fits(page)).toBe(true)
   await axe(page, 'shot designer 360px')

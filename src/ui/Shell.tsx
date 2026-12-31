@@ -48,6 +48,7 @@ import {
   readDensityMode,
   readDevicePosture,
   readNavMode,
+  readOrientation,
   subscribeChrome,
   type DensityMode,
   type DevicePosture,
@@ -331,6 +332,7 @@ export function Shell() {
       document.documentElement.dataset.nav = readNavMode()
       document.documentElement.dataset.density = mode
       document.documentElement.dataset.posture = nextPosture
+      document.documentElement.dataset.orientation = readOrientation()
       setDensity(mode)
       setPosture(nextPosture)
       if (densitySeen.current && densitySeen.current !== mode) setStatus(densitySentence(mode))
@@ -1250,8 +1252,11 @@ export function Shell() {
               </div>
               <div className="drawer-scroll">
                 {visiblePhases.map((phase) => (
-                  <div key={phase.id} className="nav-phase">
-                    <p className="drawer-phase-label">{phase.label}</p>
+                  <div key={phase.id} className="nav-phase" data-phase={phase.id}>
+                    <p className="drawer-phase-label">
+                      <PhaseIcon id={phase.id} />
+                      <span>{phase.label}</span>
+                    </p>
                     <div className="nav-phase-items">
                       {phase.items.map((id) => (
                         <a

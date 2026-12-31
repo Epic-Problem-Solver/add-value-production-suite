@@ -58,6 +58,7 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --nav-collapse: 720px;
+  --phone-landscape-max-h: 500px;
   --desktop-min: 1080px;
   --rail-width: 78px;
   --nav-panel-width: 176px;
@@ -182,6 +183,7 @@
   --sd-light-negative: #1f2937;
   --sd-canvas-min-h: 460px;
   --sd-canvas-min-h-mobile: 320px;
+  --sd-canvas-min-h-landscape: 192px;
   --sd-dock-w: 112px;
   --sd-inspector-w: 300px;
   --sd-swatch-size: 20px;

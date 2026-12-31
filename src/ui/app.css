@@ -14,6 +14,15 @@ body {
   accent-color: var(--color-accent);
 }
 
+a {
+  color: var(--color-accent-text);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--color-accent-text-hover);
+}
+
 :focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus);
   outline-offset: var(--focus-ring-offset);
@@ -244,11 +253,11 @@ html[data-nav='bottom'] .nav {
   border-top: var(--border-width) solid var(--color-border);
 }
 
-html[data-nav='bottom'] .nav-phase {
+html[data-nav='bottom'] .nav .nav-phase {
   width: 100%;
 }
 
-html[data-nav='bottom'] .nav-phase-items {
+html[data-nav='bottom'] .nav .nav-phase-items {
   flex-direction: row;
   flex-wrap: wrap;
 }
@@ -1047,7 +1056,9 @@ dialog {
   border-radius: var(--radius-card);
   padding: var(--space-5);
   max-width: min(30rem, calc(100vw - var(--space-5)));
+  max-height: calc(100dvh - var(--space-4));
   width: 100%;
+  overflow-y: auto;
   box-shadow: var(--shadow-dialog);
   box-sizing: border-box;
 }
@@ -4722,8 +4733,12 @@ html[data-nav='bottom'] .floorplan-workspace {
 
 html[data-nav='bottom'] .sd-tool-dock {
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   align-items: center;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-1);
+  scrollbar-width: thin;
 }
 
 html[data-nav='bottom'] .sd-dock-section-label,
@@ -4735,6 +4750,8 @@ html[data-nav='bottom'] .sd-dock-kbd {
 html[data-nav='bottom'] .sd-dock-btn {
   width: auto;
   flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0 var(--space-2);
 }
 
 .sd-mobile-sheet-toggle {
@@ -4743,6 +4760,7 @@ html[data-nav='bottom'] .sd-dock-btn {
 
 html[data-nav='bottom'] .sd-mobile-sheet-toggle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -4758,31 +4776,46 @@ html[data-nav='bottom'] .sd-mobile-sheet-toggle {
   background: var(--color-print-paper);
 }
 
+.sd-canvas-controls {
+  display: contents;
+}
+
 .sd-float-actions {
-  position: absolute;
-  top: var(--space-2);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  max-width: calc(100% - var(--space-4));
-  padding: var(--space-1) var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
   box-shadow: var(--shadow-soft);
 }
 
+.sd-float-actions-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sd-float-actions-buttons button {
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+
 .sd-float-badge {
-  font-size: var(--font-size-xs);
+  font-size: var(--density-font-small);
   font-weight: 700;
   color: var(--color-text);
   padding-inline: var(--space-1);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14rem;
 }
 
 .sd-zoom-pill {
@@ -4814,6 +4847,54 @@ html[data-nav='bottom'] .sd-mobile-sheet-toggle {
   pointer-events: none;
 }
 
+html[data-nav='bottom'] .sd-canvas-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+html[data-nav='bottom'] .sd-zoom-pill {
+  position: static;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-nav='bottom'] .sd-zoom-pill button {
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+
+html[data-nav='bottom'] .sd-mode-hint {
+  position: static;
+}
+
+html[data-nav='bottom'] .sd-float-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-2);
+  scrollbar-width: thin;
+}
+
+html[data-nav='bottom'] .sd-float-badge {
+  flex-shrink: 0;
+  max-width: 10rem;
+}
+
+html[data-nav='bottom'] .sd-float-actions-buttons {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
 .floorplan-svg {
   display: block;
   width: 100%;
@@ -4824,6 +4905,39 @@ html[data-nav='bottom'] .sd-mobile-sheet-toggle {
 
 html[data-nav='bottom'] .floorplan-svg {
   min-height: var(--sd-canvas-min-h-mobile);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .floorplan-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 17.5rem);
+  align-items: start;
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .floorplan-workspace[data-panel-open='false'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .sd-tool-dock {
+  grid-column: 1 / -1;
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .floorplan-svg {
+  min-height: var(--sd-canvas-min-h-landscape);
+  max-height: calc(100dvh - 11rem);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .floorplan-inspector {
+  max-height: calc(100dvh - 6.5rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 38rem) {
+  html[data-posture='phone'][data-orientation='landscape'] .floorplan-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-posture='phone'][data-orientation='landscape'] .floorplan-inspector {
+    max-height: none;
+  }
 }
 
 .floorplan-svg[data-mode='pan'] {
@@ -7426,7 +7540,7 @@ html[data-posture='phone'] .project-search-kbd {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-menu);
-  max-height: 22rem;
+  max-height: min(22rem, 65dvh);
   overflow: auto;
   padding: var(--space-1);
 }
@@ -7699,12 +7813,14 @@ html[data-posture='phone'] .project-search-kbd {
 
 .phone-drawer-left {
   left: 0;
+  padding-left: env(safe-area-inset-left, 0);
   border-right: var(--border-width) solid var(--color-border);
   transform: translateX(-105%);
 }
 
 .phone-drawer-right {
   right: 0;
+  padding-right: env(safe-area-inset-right, 0);
   border-left: var(--border-width) solid var(--color-border);
   transform: translateX(105%);
 }
@@ -7724,20 +7840,75 @@ html[data-posture='phone'] .project-search-kbd {
 
 .drawer-scroll {
   flex: 1;
-  overflow: auto;
-  padding: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-3) max(var(--space-4), env(safe-area-inset-bottom, 0));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
 .drawer-phase-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0 0 var(--space-1);
-  font-size: var(--density-font-small);
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--color-text-muted);
+}
+
+.phone-drawer .drawer-phase-label .phase-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: color-mix(in srgb, var(--phase-color-active, var(--color-text-muted)) 82%, var(--color-text));
+}
+
+.phone-drawer .nav-phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.phone-drawer .nav-phase-items {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: var(--focus-ring-width) solid color-mix(in srgb, var(--phase-color-active, var(--color-border)) 70%, transparent);
+}
+
+.phone-drawer .nav-phase-items a {
+  display: flex;
+  align-items: center;
+  min-height: var(--density-target);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--density-font-body);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.phone-drawer .nav-phase-items a:hover,
+.phone-drawer .nav-phase-items a:focus-visible {
+  background: color-mix(in srgb, var(--phase-color, var(--color-surface-2)) 24%, var(--color-surface-2));
+  border-color: color-mix(in srgb, var(--phase-color-active, var(--color-border)) 45%, transparent);
+  color: var(--color-text);
+}
+
+.phone-drawer .nav-phase-items a[aria-current='page'] {
+  background: var(--phase-color, var(--color-accent));
+  border-color: var(--phase-color-active, var(--color-accent));
+  color: var(--phase-ink, var(--color-on-accent));
+  font-weight: 700;
 }
 
 .drawer-stack {
@@ -7752,18 +7923,29 @@ html[data-posture='phone'] .project-search-kbd {
   min-height: var(--density-target);
   padding: 0 var(--density-pad-x);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-button);
   background: var(--color-surface-2);
   color: var(--color-text);
+  font-weight: 500;
   text-decoration: none;
 }
 
+.drawer-stack a:hover,
+.drawer-stack a:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
 html[data-nav='bottom'] .nav.phone-bottom-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right, 0))
+    max(var(--space-2), env(safe-area-inset-bottom, 0)) max(var(--space-2), env(safe-area-inset-left, 0));
 }
 
 .phone-bottom-bar > button,
@@ -7772,6 +7954,101 @@ html[data-nav='bottom'] .nav.phone-bottom-bar {
   min-width: 0;
   justify-content: center;
   text-align: center;
+}
+
+/* Mobile Landscape Ergonomics: compact single-row chrome & safe-area support */
+html[data-posture='phone'][data-orientation='landscape'] .topbar {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  padding: var(--space-1) max(var(--space-3), env(safe-area-inset-right, 0)) var(--space-1)
+    max(var(--space-3), env(safe-area-inset-left, 0));
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .topbar-left {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .brand span {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .project-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 9rem;
+  font-size: var(--density-font-small);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .topbar-center {
+  order: 0;
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  max-width: 18rem;
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .topbar-right {
+  margin-left: 0;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .topbar-right > button {
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .topbar-right .status {
+  display: none;
+}
+
+@media (max-width: 38rem) {
+  html[data-posture='phone'][data-orientation='landscape'] .project-title {
+    display: none;
+  }
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .screen {
+  padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right, 0)) var(--space-2)
+    max(var(--space-3), env(safe-area-inset-left, 0));
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .screen-header {
+  margin-bottom: var(--space-2);
+  gap: var(--space-2);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .screen-header h1 {
+  font-size: var(--font-size-lg);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .nav.phone-bottom-bar {
+  padding: var(--space-1) max(var(--space-3), env(safe-area-inset-right, 0))
+    max(var(--space-1), env(safe-area-inset-bottom, 0)) max(var(--space-3), env(safe-area-inset-left, 0));
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .drawer-scroll {
+  padding: var(--space-2) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom, 0));
+  gap: var(--space-2);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .moodboard-bottom-hud {
+  flex-direction: row;
+  align-items: center;
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .idea-page {
+  padding: var(--space-3) var(--space-3) var(--space-4);
+}
+
+html[data-posture='phone'][data-orientation='landscape'] .screen-script .fountain-textarea {
+  min-height: 45dvh;
 }
 
 /* Decluttered Script Editor Slim Bar & Right Inspector */

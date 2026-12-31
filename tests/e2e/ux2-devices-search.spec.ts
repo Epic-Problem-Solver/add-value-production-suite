@@ -108,10 +108,29 @@ test('Stage UX2: phone posture uses off-screen drawers, bottom bar, and field ca
   await expect(page.locator('.capture-list')).toContainText('Rain on tin roof')
   await page.locator('.idea-sidebar-close-mobile').click()
 
-  // Off-screen left Sections drawer opens and navigates
+  // Off-screen left Sections drawer opens, styles links as vertical rows, and navigates
   await page.locator('.phone-bottom-bar').getByRole('button', { name: copy.navSectionsLabel }).click()
   const leftDrawer = page.locator('.phone-drawer-left.open')
   await expect(leftDrawer).toBeVisible()
+  const drawerLayout = await leftDrawer.evaluate((drawer) => {
+    const itemsList = drawer.querySelector('.nav-phase-items')
+    const links = [...drawer.querySelectorAll<HTMLAnchorElement>('.nav-phase-items a')]
+    const first = links[0]
+    const second = links[1]
+    const firstRect = first?.getBoundingClientRect()
+    const secondRect = second?.getBoundingClientRect()
+    return {
+      flexDirection: itemsList ? getComputedStyle(itemsList).flexDirection : '',
+      textDecoration: first ? getComputedStyle(first).textDecorationLine : '',
+      minHeight: firstRect ? Math.round(firstRect.height) : 0,
+      stackedVertically: Boolean(firstRect && secondRect && secondRect.top >= firstRect.bottom - 1),
+    }
+  })
+  expect(drawerLayout.flexDirection).toBe('column')
+  expect(drawerLayout.textDecoration).toBe('none')
+  expect(drawerLayout.minHeight).toBeGreaterThanOrEqual(40)
+  expect(drawerLayout.stackedVertically).toBe(true)
+  await axe(page, 'UX2 phone sections drawer')
   await leftDrawer.getByRole('link', { name: 'Locations' }).click()
   await expect(page.getByRole('heading', { name: 'Locations', level: 1 })).toBeVisible()
 
@@ -172,4 +191,39 @@ test('Stage UX2: phone posture uses off-screen drawers, bottom bar, and field ca
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)
   expect(noOverflow).toBe(true)
   await axe(page, 'UX2 phone posture')
+})
+
+test('Stage UX2: phone landscape keeps phone posture, compact single-row header, and zero overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto('/')
+  await createNewProject(page)
+  await expect(page.locator('html')).toHaveAttribute('data-posture', 'phone')
+  await expect(page.locator('html')).toHaveAttribute('data-nav', 'bottom')
+  await expect(page.locator('html')).toHaveAttribute('data-orientation', 'landscape')
+
+  const topbarBox = await page.locator('.topbar').boundingBox()
+  expect(topbarBox && topbarBox.height).toBeLessThanOrEqual(68)
+
+  await page.locator('.phone-bottom-bar').getByRole('button', { name: copy.navSectionsLabel }).click()
+  const leftDrawer = page.locator('.phone-drawer-left.open')
+  await expect(leftDrawer).toBeVisible()
+  await leftDrawer.getByRole('link', { name: 'Ideas' }).click()
+  await expect(page.getByRole('heading', { name: 'Ideas', level: 1 })).toBeVisible()
+
+  for (const viewport of [
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(page.locator('html')).toHaveAttribute('data-posture', 'phone')
+    await expect(page.locator('html')).toHaveAttribute('data-orientation', 'landscape')
+    const noOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+    )
+    expect(noOverflow, `${viewport.width}x${viewport.height}`).toBe(true)
+  }
+
+  await axe(page, 'UX2 phone landscape')
 })
